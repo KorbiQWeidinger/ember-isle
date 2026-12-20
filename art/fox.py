@@ -15,16 +15,16 @@ def mat(name,c,r=.76,metal=0,emit=0):
   p.inputs['Emission Color'].default_value=(*rgb(c),1);p.inputs['Emission Strength'].default_value=emit
  return m
 fur=mat('Pelt',0xffffff)
-ink=mat('Sable',0x1b1113)
-nose=mat('Nose',0x211920,.38)
-eye=mat('Iris',0xbb621d,.24)
+ink=mat('Sable',0x211412)
+nose=mat('Nose',0x1b1416,.27)
+eye=mat('Iris',0xb16b30,.24)
 pupil=mat('Pupil',0x0e0a0a,.14)
 spark=mat('Catchlight',0xfff8de,.2,0,2)
 cloth=mat('Madder',0x80211a)
 hem=mat('Selvedge',0xe99950)
 cream=mat('Linen',0xffdfa9)
-brass=mat('Burnished brass',0xda8930,.31,.64)
-amber=mat('Ember',0xff7611,.19,.2,1.35)
+brass=mat('Burnished brass',0xe9a340,.35,.47)
+amber=mat('Ember',0xc5450c,.19,.28,.65)
 whisk=mat('Vibrissae',0x78513e)
 def active(o):
  b.ops.object.select_all(action='DESELECT');o.select_set(True);b.context.view_layer.objects.active=o
@@ -97,14 +97,17 @@ def paint(o,fn):
   x,y,z=v.co;c=fn(abs(x),y,z,v.normal)
   attr.data[v.index].color=(*c,1)
  for p in o.data.polygons:p.use_smooth=True
-red=rgb(0xbc541a);brown=rgb(0x7d2715);white=rgb(0xffefd9);dark=rgb(0x22171b)
+red=rgb(0xc75818);brown=rgb(0x612c13);white=rgb(0xffefd9);dark=rgb(0x22171b)
 def coat(x,y,z,n):
  c=mix(red,brown,(n.z-.44)*.86+.13*sin(y*13+x*11))
+ c=mix(c,brown,.25+.18*sin(x*51+z*28)*cos(y*37-z*23))
  if z<.72:
   c=mix(c,dark,(.56-z+.05*sin(y*24))*6)
  if y<-.48 and z>1.12:
-  c=mix(c,white,(1.229+.32*x+.017*sin(x*24)-z)*55)
+  c=mix(c,white,(1.226+.25*x+.012*sin(x*23)-z)*55)
   c=mix(c,dark,(.061-math.hypot((x-.126)*.7,(z-1.339)*1.5))*19*min(1,max(0,(-y-.709)*16)))
+  c=mix(c,dark,(.057-math.hypot((x-.125)*.86,(z-1.339)*1.6))*16*max(0,min(1,(-y-.716)*14)))
+  c=mix(c,rgb(0xffbe6e),(.033-math.hypot(x-.102,z-1.387))*18*max(0,min(1,(-y-.74)*15)))
  elif y<-.405 and z>.53:c=mix(c,white,(-y-.49+.21*(z-.68)-x*.24)*15)
  else:c=mix(c,white,(-n.z-.68)*2.8 if z>.53 else 0)
  return c
@@ -118,42 +121,22 @@ for s in [-1,1]:
  for side in [-1,1]:
   stroke('Ear edge',[(s*(.154+side*.084),-.666,1.44),(s*(.18+side*.068),-.651,1.517),(s*(.21+side*.03),-.603,1.63),(s*.227,-.571,1.704)],[.016,.013,.006,.001],ink)
  rot=(0,-s*.245,s*.65)
- oval('Lid',(s*.122,-.799,1.341),(.065,.024,.027),ink,rot,32)
- oval('Amber eye',(s*.122,-.803,1.342),(.044,.026,.023),eye,rot,32)
- oval('Pupil',(s*.131,-.819,1.343),(.017,.011,.021),pupil,rot)
- oval('Glint',(s*.132,-.829,1.351),(.005,.004,.005),spark)
- stroke('Kohl',[(s*.078,-.847,1.313),(s*.086,-.833,1.341),(s*.124,-.805,1.377),(s*.166,-.771,1.361),(s*.198,-.73,1.376)],[.002,.007,.012,.006,.001],ink)
- stroke('Smile',[(0,-1.02,1.212),(s*.06,-.976,1.197),(s*.077,-.89,1.192),(s*.105,-.795,1.203),(s*.135,-.762,1.233)],[.002,.003,.002,.0015,.001],ink)
+ oval('Lid',(s*.122,-.799,1.341),(.053,.023,.027),ink,rot,32)
+ oval('Amber eye',(s*.122,-.803,1.342),(.037,.026,.022),eye,rot,32)
+ oval('Pupil',(s*.131,-.819,1.343),(.017,.011,.019),pupil,rot)
+ oval('Glint',(s*.132,-.829,1.351),(.005,.003,.0035),spark)
+ stroke('Kohl',[(s*.078,-.847,1.313),(s*.086,-.833,1.341),(s*.124,-.805,1.377),(s*.166,-.771,1.361),(s*.198,-.73,1.376)],[.002,.004,.006,.003,.001],ink)
+ stroke('Smile',[(0,-1.02,1.203),(s*.06,-.976,1.197),(s*.077,-.89,1.192),(s*.105,-.795,1.203),(s*.135,-.762,1.208)],[.002,.003,.002,.0015,.001],ink)
  for i in range(3):
   oval('Star',(s*(.117+i*.019),-.837+i*.012,1.289+.009*abs(i-1)),(.0053,)*3,amber)
  for i in range(6):
   z=1.214+i*.005
   stroke('Whisker',[(s*.066,-.941+i*.011,z),(s*.175,-.949+i*.021,z+.014),(s*(.26+random.random()*.082),-.882+i*.02,z-.044+.018*i)],[.0014,.0009,.0002],whisk,4)
-oval('Nose',(0,-1.023,1.249),(.055,.041,.034),nose,n=32)
-for s in [-1,1]:oval('Nostril',(s*.028,-1.055,1.251),(.014,.007,.009),ink)
-# Draped scarf folds follow the rising neck.
-for j in range(5):
- pts=[]
- for i in range(51):
-  a=i*2*pi/48
-  pts.append(((.226-.009*j)*sin(a),-.456-.021*j-(.24-.008*j)*cos(a),1.004+.033*j+.041*sin(a*2+j*.64)-.066*cos(a)))
- stroke('Fold',pts,[.037]*len(pts),cloth,10)
- if j==0:stroke('Thread',[(x*1.11,y-.026*cos(i*pi/24),z-.029) for i,(x,y,z) in enumerate(pts)],[.002]*len(pts),hem)
-for j in range(2):
- vs=[];fs=[]
- for i in range(36):
-  t=i/35
-  for k in range(9):
-   v=k/8-.5
-   vs.append((-.166-t*(.19+j*.24)+.032*sin(t*9)+v*.05,-.46+t*(.92-j*.21)+.051*v*sin(t*5),1.109+t*(.09-j*.24)+.041*sin(t*8+j)+v*(.138+.052*t)+.014*cos(9*v+t*7)-max(0,t-.86)*v*v))
-   a=i*9+k
-   if i*k:fs.append((a-10,a-1,a,a-9))
- ribbon=obj('Ribbon',vs,fs,cloth)
- ribbon.data.materials.append(cream)
- for p in ribbon.data.polygons:p.material_index=int(p.index//8>28+sin(p.index%8)*1.3)
- mod(ribbon,'SOLIDIFY',thickness=.006)
-for size,y,m in [(1,-.737,brass),(.79,-.755,ink),(.71,-.764,amber),(.2,-.788,spark)]:
- vs=[(0,y,1+.11*size),(.078*size,y,1),(0,y,1-.11*size),(-.078*size,y,1),(0,y-.029*size,1),(0,y+.021*size,1)]
+oval('Nose',(0,-1.023,1.249),(.048,.038,.03),nose,n=32)
+for s in [-1,1]:oval('Nostril',(s*.025,-1.053,1.251),(.011,.005,.007),ink)
+# The scarf is simulated by fox/scarf.js. Keep the clasp on the chest bone.
+for size,y,m in [(1,-.723,brass),(.79,-.732,ink),(.71,-.739,amber),(.2,-.76,spark)]:
+ vs=[(0,y,1+.084*size),(.063*size,y,1),(0,y,1-.084*size),(-.063*size,y,1),(0,y-.029*size,1),(0,y+.021*size,1)]
  gem=obj('Sunstone',vs,[(i,4,(i+1)%4) for i in range(4)]+[(i,(i+1)%4,5) for i in range(4)],m)
  for p in gem.data.polygons:p.use_smooth=False
 nodes=fur.node_tree.nodes
@@ -187,7 +170,7 @@ for o in meshes:
    for g,w in zip(groups,((1-head)*(1-chest),(1-head)*chest,head)):
     if w>0:g.add([v.index],w,'REPLACE')
  else:
-  idx=3 if o==tail else 1 if o.name.startswith(('Sunstone','Ribbon','Fold','Thread')) else 2
+  idx=3 if o==tail else 1 if o.name.startswith('Sunstone') else 2
   groups[idx].add(list(range(len(o.data.vertices))),1,'REPLACE')
  o.modifiers.new('Pose','ARMATURE').object=rig
  o.parent=rig

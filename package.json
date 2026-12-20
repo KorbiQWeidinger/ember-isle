@@ -8,5 +8,6 @@
   "scripts": {
     "build": "vite build --base=./",
     "dev": "vite"
-  }
+  },
+  "type": "module"
 }

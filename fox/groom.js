@@ -44,13 +44,13 @@ export function groom(mesh) {
     v.set(x * 0.4, -0.54, -1);
     if (brush) {
       v.set(-0.05, -0.56, -1);
-      length = 0.147;
+      length = 0.134;
     } else if (ear) {
       v.set(s * 0.28, 1, -0.28);
       length = 0.026;
     } else if (y > 1.14 && z > 0.39) {
       const cheek = y < 1.32 && Math.abs(x) > 0.084 && z < 0.817;
-      length = cheek ? 0.055 : z > 0.78 ? 0.009 : 0.029;
+      length = cheek ? 0.047 : z > 0.78 ? 0.012 : 0.034;
       v.set(
         s * (cheek ? 1 : 0.53),
         cheek ? -0.61 : y > 1.33 ? 0.61 : -0.27,
@@ -61,12 +61,12 @@ export function groom(mesh) {
       length = y < 0.13 ? 0.008 : 0.022;
     } else if (z > 0.38) {
       v.set(x * 1.6, -1, 0.18);
-      length = 0.089;
+      length = 0.112;
     }
     if (!brush && z > 0.25 && y > 0.885 && y < 1.17) length = 0.004;
     if (ear) length *= 0.68;
     length *= 0.48 + 0.85 * rand();
-    v.addScaledVector(n, -v.dot(n) + 0.34 + rand() * 0.41);
+    v.addScaledVector(n, -v.dot(n) + 0.25 + rand() * 0.36);
     v.x += 0.34 * (rand() - 0.5);
     v.y += 0.36 * (rand() - 0.5);
     v.z += 0.32 * (rand() - 0.5);
@@ -76,7 +76,9 @@ export function groom(mesh) {
       .normalize()
       .applyAxisAngle(v, rand() * 2.9);
     const width = (0.001 + length * 0.027) / density;
-    let shade = 0.42 + rand() * 0.76;
+    let shade =
+      (0.39 + rand() * 1.04) *
+      (1 + 0.11 * Math.sin(50 * y + Math.sin(52 * x + 16 * z) * 3));
     for (let j = 0; j < 3; j++) {
       const start = 12 * i + 4 * j;
       joints.set(bones, start);
@@ -107,10 +109,29 @@ export function groom(mesh) {
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "#include <normal_fragment_begin>\nnormal *= faceDirection;",
-    );
+    shader.vertexShader =
+      "varying vec3 rootPos;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nrootPos=position;",
+      );
+    shader.fragmentShader =
+      "varying vec3 rootPos;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <opaque_fragment>",
+          `
+    float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.6);
+    float sun=clamp(normal.y*.66+normal.x*.56+.29,0.,1.);
+    float dapple=smoothstep(-.7,.7,sin(15.*rootPos.z+4.*rootPos.x)+sin(19.*rootPos.y+sin(rootPos.z*6.)));
+    outgoingLight*=vec3(1.09,1.02,1.01)*(.90+.23*dapple);
+    outgoingLight+=fresnel*sun*(vec3(.46,.29,.12)+diffuseColor.rgb*1.6);
+    #include <opaque_fragment>`,
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          "#include <normal_fragment_begin>\nnormal *= faceDirection;",
+        );
   };
   g.setAttribute("skinIndex", new T.BufferAttribute(joints, 4));
   g.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));

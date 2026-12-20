@@ -7,12 +7,8 @@
   <style>
     body {
       margin: 0;
-      background: radial-gradient(
-        ellipse at 48% 58%,
-        #b1a299,
-        #78665e 60%,
-        #463d3e
-      );
+      background: #102928 url("/glade.png") center / 100% 100% no-repeat;
+      text-shadow: 0 2px 6px #041e18;
       color: #fff3dd;
       font: 16px Georgia;
       overflow: hidden;
@@ -44,7 +40,7 @@
     }
     button {
       color: inherit;
-      background: #311f2033;
+      background: #071916aa;
       border: 1px solid #fff4;
       border-radius: 22px;
       padding: 11px 16px;
@@ -84,6 +80,43 @@
       h1 {
         font-size: 34px;
       }
+    }
+    @media (max-aspect-ratio: 1/1) {
+      body {
+        background-size: auto var(--ground, 78%);
+        background-position: 55% 0;
+      }
+      body:before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          transparent calc(var(--ground, 78%) - 10%),
+          #091c19 var(--ground, 78%)
+        );
+        pointer-events: none;
+      }
+      canvas {
+        position: relative;
+        z-index: 0;
+      }
+    }
+    header,
+    footer,
+    #motion,
+    aside {
+      z-index: 1;
+    }
+    body:after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at 53% 45%,
+        transparent 42%,
+        #00151459 99%
+      );
     }
   </style>
   <aside role="status">Loading Mara…</aside>
