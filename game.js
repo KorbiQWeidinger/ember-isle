@@ -1,10 +1,20 @@
 import * as T from "three";
-import { woman, fox } from "./models.js";
+import { woman, fox, atlases } from "./models.js";
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(34, 1, 0.05, 60),
   renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
 const canvas = renderer.domElement,
   button = document.querySelector("button");
+button.disabled = true;
+button.textContent = "Loading…";
+const maps = await atlases().catch((error) => {
+  button.textContent = "Retry loading";
+  button.disabled = false;
+  button.onclick = () => location.reload();
+  throw error;
+});
+button.disabled = false;
+button.textContent = "◇　Become the fox";
 document.body.append(canvas);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
@@ -21,23 +31,23 @@ const world = new T.Group(),
   animal = new T.Group();
 scene.add(world);
 world.add(human, animal);
-const breathe = woman(human),
-  listen = fox(animal);
-human.rotation.y = 0.27;
-animal.rotation.y = -0.88;
-scene.add(new T.HemisphereLight(0xfffaff, 0x8491c0, 1.35));
+const breathe = woman(human, maps[0]),
+  listen = fox(animal, maps[1], maps[2]);
+human.rotation.y = 0;
+animal.rotation.y = -1.29;
+scene.add(new T.HemisphereLight(0xfffaff, 0xfff0e2, 2.34));
 function sun(color, power, x, y, z) {
   const light = new T.DirectionalLight(color, power);
   light.position.set(x, y, z);
   scene.add(light);
   return light;
 }
-const key = sun(0xffdfb8, 2.38, 4, 6, 5);
+const key = sun(0xffefdf, 1.31, 4, 6, 5);
 key.castShadow = true;
 key.shadow.mapSize.set(1024, 1024);
 key.shadow.normalBias = 0.012;
-sun(0xffaa55, 4, 1, 3, -4);
-sun(0x64cdff, 2, -4, 2, -1);
+sun(0xffd9b3, 1.54, 1, 3, -4);
+sun(0xffeee0, 0.66, -4, 2, -1);
 const fire = new T.PointLight(0xff8726, 0, 4);
 scene.add(fire);
 const core = new T.Mesh(
@@ -45,23 +55,15 @@ const core = new T.Mesh(
   new T.MeshBasicMaterial({ color: 0xffe6a1 }),
 );
 scene.add(core);
-const base = new T.Mesh(
-  new T.CylinderGeometry(2.06, 2, 0.119, 96),
-  new T.MeshStandardMaterial({ color: 0x23404a, roughness: 0.65 }),
+const floor = new T.Mesh(
+  new T.PlaneGeometry(45, 45),
+  new T.ShadowMaterial({ opacity: 0.17 }),
 );
-base.position.y = -0.065;
-base.receiveShadow = true;
-scene.add(base);
-for (let r of [1.71, 1.75, 2]) {
-  const line = new T.Mesh(
-    new T.TorusGeometry(r, 0.004, 6, 120),
-    new T.MeshBasicMaterial({ color: 0xc79559 }),
-  );
-  line.rotation.x = Math.PI / 2;
-  scene.add(line);
-}
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
 let start = null,
-  target = 0,
+  target = Number(new URLSearchParams(location.search).get("form") === "fox"),
   rotation = 0,
   down = null;
 function shift() {
@@ -89,6 +91,7 @@ onkeydown = (e) => {
     if (!e.repeat) shift();
   }
 };
+if (target) button.textContent = "◇　Become human";
 let prev = false;
 const count = 1050,
   coords = new Float32Array(count * 3),
@@ -131,7 +134,7 @@ renderer.setAnimationLoop((ms) => {
     button.disabled = false;
     button.textContent = target ? "◇　Become human" : "◇　Become the fox";
   }
-  world.rotation.y = rotation + smooth(u) * Math.PI * 2;
+  world.rotation.y = rotation + smooth(Math.min(1, u * 1.48)) * Math.PI * 2;
   human.visible = amount < 0.5;
   animal.visible = !human.visible;
   human.scale.setScalar(1 - 0.99 * smooth(Math.min(1, amount * 2) ** 3));
@@ -142,17 +145,20 @@ renderer.setAnimationLoop((ms) => {
   core.rotation.y = t * 5;
   core.scale.setScalar(0.23 * burst);
   breathe(t);
-  listen(t);
-  const y = 1.54 - 0.79 * amount;
+  const leap =
+    amount > 0.5 ? Math.sin(Math.PI * Math.pow((amount - 0.5) * 2, 2)) : 0;
+  animal.position.y += leap * 0.49;
+  listen(t, leap);
+  const y = 1.54 - 0.62 * amount;
   camera.position.set(
     0,
-    y + 0.61,
-    (7.95 - 3.65 * amount) *
-      Math.max(1, (0.54 + 0.47 * amount) / camera.aspect),
+    y + 0.24,
+    (7.95 - 2.95 * amount) *
+      Math.max(1, (0.54 + 0.54 * amount) / camera.aspect),
   );
   camera.lookAt(0, y, 0);
   fire.position.set(0, y, 0.54);
-  fire.intensity = burst * 10;
+  fire.intensity = burst * 4;
   for (let i = 0; i < count; i++) {
     const [a, b, c] = seeds[i],
       ambient = i < 130;
