@@ -11,3 +11,11 @@ The lighthouse caught a wave before it could break over the harbor. Each night i
 ## Attribution
 
 All character geometry, materials and animation are original procedural work in models.js and game.js under the MIT license. The designs were developed with AI-generated concept art. No external character meshes, textures, music or animations are bundled. Three.js is distributed with its MIT notice in public/three-license.txt. Contributions should include provenance and redistribution terms for any new assets.
+
+## Fox model study
+
+Open `/fox/` to inspect the separate Blender model. Drag to orbit and pinch to zoom. The pose controls move the camera and Pause freezes the idle animation. Reduced motion starts paused.
+
+The MIT-licensed geometry, armature and materials in `public/mara.glb` were made procedurally for this project. Rebuild from the repository root with Blender 4.3.2 using `blender -b -t 4 -P art/fox.py`. Set SAVE_BLEND to an output path to also save a Blender scene. The script replaces public/mara.glb. The browser adds skinned fur in fox/groom.js, cloth shading and idle movement in fox/view.js. The GLB contains the base coat and idle rig only. The existing transformation page still uses the earlier prototype.
+
+To smoke test the viewer, serve dist on port 8290 and run `node fox-test.mjs`. Screenshots are saved one directory above the repo.

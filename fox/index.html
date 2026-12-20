@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Mara • Ember Isle</title>
+  <style>
+    body {
+      margin: 0;
+      background: radial-gradient(
+        ellipse at 48% 58%,
+        #b1a299,
+        #78665e 60%,
+        #463d3e
+      );
+      color: #fff3dd;
+      font: 16px Georgia;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+    header,
+    footer {
+      position: absolute;
+      left: 5vw;
+      pointer-events: none;
+    }
+    header {
+      top: 5vh;
+    }
+    footer {
+      bottom: 5vh;
+      display: flex;
+      gap: 6px;
+    }
+    small {
+      font: 600 10px system-ui;
+      letter-spacing: 3px;
+    }
+    h1 {
+      font: 46px Georgia;
+      margin: 4px 0;
+    }
+    button {
+      color: inherit;
+      background: #311f2033;
+      border: 1px solid #fff4;
+      border-radius: 22px;
+      padding: 11px 16px;
+      cursor: pointer;
+      pointer-events: auto;
+      font: 14px Georgia;
+    }
+    button:hover,
+    button[aria-pressed="true"] {
+      background: #ffefd6;
+      color: #432a21;
+    }
+
+    #motion {
+      position: fixed;
+      top: 5vh;
+      right: 5vw;
+    }
+    aside {
+      position: fixed;
+      top: 50%;
+      width: 100%;
+      text-align: center;
+      pointer-events: none;
+    }
+    body[data-ready] aside {
+      display: none;
+    }
+    @media (max-width: 540px) {
+      footer {
+        right: 5vw;
+        justify-content: center;
+      }
+      button {
+        padding: 10px 13px;
+      }
+      h1 {
+        font-size: 34px;
+      }
+    }
+  </style>
+  <aside role="status">Loading Mara…</aside>
+  <button id="motion">Pause</button>
+  <header>
+    <small>EMBER ISLE　 /　 01</small>
+    <h1>Mara</h1>
+  </header>
+  <footer>
+    <button>Full body</button><button>Portrait</button><button>Profile</button>
+  </footer>
+  <script type="module" src="./view.js"></script>
+</html>
