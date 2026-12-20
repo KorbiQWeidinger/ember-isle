@@ -1,0 +1,224 @@
+<!doctype html> <meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"
+/>
+<title>Ember Isle — Echoes of the Ancients</title>
+<style>
+  * {
+    box-sizing: border-box;
+    touch-action: none;
+    user-select: none;
+  }
+  body {
+    margin: 0;
+    background: #80dce1;
+    color: ivory;
+    font: 600 15px system-ui;
+    overflow: hidden;
+    text-shadow: 0 2px 4px #18292688;
+  }
+  canvas {
+    display: block;
+  }
+  header,
+  footer,
+  #stick,
+  #actions,
+  #toast {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header {
+    top: max(18px, env(safe-area-inset-top));
+    left: 4%;
+    right: 4%;
+  }
+  #life {
+    color: #ff534d;
+    font: 32px Arial;
+    letter-spacing: 3px;
+    -webkit-text-stroke: 2px #fff3da;
+    filter: drop-shadow(0 3px 1px #49232566);
+  }
+  #quest,
+  button,
+  footer,
+  #toast,
+  dialog,
+  #map,
+  #stick {
+    background: #102e32e0;
+    border: 1px solid #ffefbd99;
+    border-radius: 28px;
+    box-shadow: 0 4px 14px #11292130;
+    color: ivory;
+  }
+  #quest {
+    padding: 11px 20px;
+    margin: auto;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  b {
+    color: #ffdb77;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    padding: 12px 18px;
+  }
+  button:hover,
+  button:focus-visible,
+  button:active {
+    background: #986329;
+  }
+  #menu {
+    font-size: 22px;
+    padding: 8px;
+    width: 46px;
+  }
+  footer,
+  #toast {
+    bottom: 26px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 10px 18px;
+    font-size: 13px;
+  }
+  kbd {
+    border: 1px solid #fff9;
+    border-radius: 5px;
+    padding: 3px 6px;
+  }
+  #map {
+    border: 3px solid #ffefbd;
+    border-radius: 50%;
+    position: fixed;
+    bottom: 24px;
+    right: 4%;
+    width: 132px;
+  }
+  dialog {
+    text-align: center;
+    width: min(350px, 94vw);
+    padding: 24px;
+    background: #102e32fa;
+  }
+  dialog::backdrop {
+    background: #10282866;
+    backdrop-filter: blur(4px);
+  }
+  h1 {
+    font: 36px Georgia;
+    margin: 6px;
+    letter-spacing: 2px;
+  }
+  dialog button {
+    width: 100%;
+    margin: 4px 0;
+  }
+  p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  #stick,
+  #actions {
+    display: none;
+    bottom: 32px;
+  }
+  #stick {
+    left: 6%;
+    width: 112px;
+    height: 112px;
+    border-radius: 100%;
+    justify-content: center;
+    background: #17353760;
+  }
+  i {
+    background: #fffc;
+    border-radius: 100%;
+    width: 48px;
+    height: 48px;
+  }
+  #actions {
+    right: 5%;
+    align-items: end;
+  }
+  #actions button {
+    height: 68px;
+    width: 68px;
+    padding: 0;
+    border-radius: 100%;
+  }
+  #actions button:last-child {
+    margin-bottom: 36px;
+    width: 80px;
+    height: 80px;
+  }
+  #toast {
+    bottom: 30%;
+    pointer-events: none;
+  }
+  #toast:empty {
+    display: none;
+  }
+  @media (pointer: coarse), (max-width: 760px) {
+    #stick,
+    #actions {
+      display: flex;
+    }
+    footer {
+      display: none;
+    }
+    #map {
+      top: 80px;
+      width: 86px;
+    }
+    #quest {
+      font-size: 12px;
+      padding: 9px;
+      gap: 5px;
+    }
+    #life {
+      font-size: 21px;
+      letter-spacing: 0;
+    }
+    header {
+      gap: 4px;
+    }
+    #menu {
+      width: 38px;
+      font-size: 17px;
+    }
+  }
+</style>
+<header>
+  <div id="life"></div>
+  <div id="quest"></div>
+  <button id="menu" aria-label="Game menu">☰</button>
+</header>
+<canvas id="map" width="240" height="240"></canvas>
+<footer>
+  <kbd>W A S D</kbd> Move <kbd>Space</kbd> Slash <kbd>Shift</kbd> Dash
+</footer>
+<div id="stick"><i></i></div>
+<div id="actions">
+  <button id="dash">Dash</button><button id="hit">⚔ Slash</button>
+</div>
+<div id="toast"></div>
+<dialog>
+  <b>✧　 ◆　 ✧</b>
+  <h1>Ember Isle</h1><b>Echoes of the Ancients</b>
+  <p id="story"></p>
+  <button id="resume">Resume</button><button id="save">Download save</button
+  ><button id="openFile">Load save</button
+  ><input type="file" hidden accept=".json" /><button id="reset">
+    New adventure
+  </button>
+  <p id="statusText"></p>
+</dialog>
+<script type="module" src="/game.js"></script>
