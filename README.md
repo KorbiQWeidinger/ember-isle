@@ -1,25 +1,13 @@
-# Ember Isle — Echoes of the Ancients
+# Ember Isle · The Glass Tide
 
-A single-island 3D adventure for WebGL 2 browsers. Collect three embers, slash the large guardian and return to the northern gate. Each ember heals you. Defeat returns you to the trail with your progress intact.
+An interactive 3D character study. Tap or click to change between human and fox, drag to turn, or use Space or gamepad A. This scene does not read or overwrite saves from the island prototype. The previous game and gallery are preserved at commit 36c97ca.
 
-Run `npm ci` and `npm run dev` with Node 24. Build with `npm run build`. Serve dist over HTTP. For the smoke test serve dist on localhost port 8000 and run `node test.mjs` with Chromium at /usr/bin/chromium.
+Use Node 24, run `npm ci`, then `npm run dev`. Run `npm run build` for static hosting. For the touch smoke test, serve dist with `python3 -m http.server 8175 --directory dist` and run `node test.mjs` with Chromium at /usr/bin/chromium. GitHub Actions deploys main to Pages.
 
-## GitHub Pages
+## Story sketch
 
-Push the source including .github/workflows/pages.yml to main and set Settings → Pages → Source to GitHub Actions. Run the workflow manually if needed. The workflow publishes dist using relative URLs. No server API or player accounts are required.
+The lighthouse caught a wave before it could break over the harbor. Each night its keeper burns a memory to keep the water still. Mara, a courier, finds a parcel addressed to a sister she no longer remembers. Her fox form can follow scents left behind by people the island has forgotten.
 
-## Play
+## Attribution
 
-Move with WASD, arrows, touch joystick, D-pad or left stick. Slash with Space or A and dash with Shift or B. Open the menu with Escape, Start or ☰. On mobile pair a standard gamepad before opening the game and press a button to activate it. Support varies by browser.
-
-Progress autosaves every 2.5 seconds and on page exit in localStorage. Download a JSON backup from the menu before changing browser or device. Loading replaces current progress. Enemy health persists but enemies return to their starting positions on load.
-
-## Asset gallery
-
-Visit `/assets/` to orbit, zoom and pan across the model lineup. Fox scout is an experimental study. Game fox is the current player. Run `python3 -m http.server 8175 --directory dist` after building, then `node gallery-test.mjs` with Chromium installed.
-
-## License and asset provenance
-
-Original code and procedural models are MIT licensed (see LICENSE). The game and gallery build their meshes, colors and motion in game.js and models.js from geometry and animation math. No third-party model, texture, animation or audio files are bundled. Three.js and its addons are MIT licensed under the notice in public/three-license.txt, copied to the deployed site.
-
-Contributions should document the creator, source URL and redistribution license of any imported asset and include required notices. Only submit material you have the right to redistribute and modify.
+All character geometry, materials and animation are original procedural work in models.js and game.js under the MIT license. The designs were developed with AI-generated concept art. No external character meshes, textures, music or animations are bundled. Three.js is distributed with its MIT notice in public/three-license.txt. Contributions should include provenance and redistribution terms for any new assets.
