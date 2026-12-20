@@ -1,3 +1,17 @@
+import {
+  shape,
+  cube,
+  ball,
+  cone,
+  disc,
+  mats,
+  stone,
+  pine,
+  gate as buildGate,
+  monster,
+  ember,
+  classic,
+} from "./models.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const $ = (s) => document.querySelector(s),
@@ -40,29 +54,7 @@ function group(x = 0, z = 0, parent = scene) {
   g.position.set(x, 0, z);
   return g;
 }
-const land = group(),
-  cube = new T.BoxGeometry(),
-  ball = new T.DodecahedronGeometry(0.5),
-  cone = new T.ConeGeometry(0.5, 1, 8),
-  disc = new T.CylinderGeometry(0.5, 0.5, 1, 16),
-  gem = new T.OctahedronGeometry(0.5),
-  mats = {};
-function shape(parent, geo, color, x, y, z, w, h = w, d = w) {
-  let m = new T.Mesh(
-    geo,
-    (mats[color] ??= new T.MeshStandardMaterial({ color, flatShading: true })),
-  );
-  m.position.set(x, y, z);
-  m.scale.set(w, h, d);
-  m.castShadow = m.receiveShadow = true;
-  parent.add(m);
-  return m;
-}
-const stone = 0x758986,
-  light = 0xb1bbaa,
-  gold = 0xffac20,
-  ink = 0x252339,
-  cream = 0xffebbe;
+const land = group();
 shape(scene, disc, 0x24bfcf, 0, -0.8, 0, 180, 0.2, 180);
 shape(
   land,
@@ -151,19 +143,7 @@ for (let i = 0; i < 2600; i++) {
     rocks.push([x, z]);
     if (rand() < 0.21) shape(land, ball, stone, x, 0.32, z, 2, 1.7, 1.8);
     else {
-      shape(land, disc, 0x805038, x, 0.8, z, 0.45, 1.6, 0.45);
-      for (let k = 0; k < 3; k++)
-        shape(
-          land,
-          cone,
-          [0x126951, 0x19895a, 0x46aa57][k],
-          x,
-          h * (0.45 + k * 0.21),
-          z,
-          h * (0.75 - k * 0.13),
-          h * 0.65,
-          h * (0.75 - k * 0.13),
-        );
+      pine(land, x, z, h);
     }
   } else if (!clear || rand() < 0.22) {
     let c =
@@ -188,32 +168,10 @@ for (let i = 0; i < 2600; i++) {
       ).rotation.z = -k * 0.4;
   }
 }
-for (let x of [-2, 2]) {
-  for (let j = 0; j < 5; j++)
-    shape(
-      land,
-      cube,
-      j % 2 ? stone : light,
-      x,
-      0.55 + j * 1.1,
-      -18,
-      j ? 1.2 : 1.8,
-      1.07,
-      1.5,
-    );
-  shape(land, cube, gold, x, 4, -17.2, 0.51, 0.51, 0.12).rotation.z = 0.785;
-}
-shape(land, cube, stone, 0, 5.7, -18, 6, 0.8, 2);
-shape(land, cube, 0x528839, 0, 6.2, -18, 6.2, 0.25, 2.1);
-shape(land, gem, gold, 0, 5.6, -16.9, 1.3, 1.9, 0.6);
+buildGate(land);
 const portal = shape(scene, cube, 0x364353, 0, 2.7, -18, 3, 5.4, 0.4);
 const shards = sites.map(([x, z]) => {
-  shape(land, disc, stone, x, 0.22, z, 1.65, 0.44, 1.65);
-  shape(land, disc, cream, x, 0.49, z, 1.42, 0.12, 1.42);
-  let g = group(x, z);
-  shape(g, gem, gold, 0, 0, 0, 0.82, 1.42, 0.82);
-  shape(g, new T.TorusGeometry(0.86, 0.035, 6, 36), 0xffec80, 0, 0, 0, 1);
-  return g;
+  return ember(land, group(x, z), x, z);
 });
 // Batch the island by material.
 land.updateMatrixWorld();
@@ -234,25 +192,7 @@ for (let mat of Object.values(mats)) {
 scene.remove(land);
 land.clear();
 const hero = group(),
-  orange = 0xe85420;
-shape(hero, ball, 0x166088, 0, 0.74, 0, 0.86, 1, 0.64);
-shape(hero, ball, orange, 0, 1.43, 0, 1.15, 0.98, 0.98);
-shape(hero, ball, cream, 0, 1.29, -0.39, 0.7, 0.42, 0.49);
-shape(hero, ball, ink, 0, 1.35, -0.64, 0.18);
-shape(hero, disc, 0xcc2033, 0, 1, 0, 0.94, 0.24, 0.84);
-shape(hero, ball, orange, 0, 0.65, 0.56, 0.52, 0.52, 1.26).rotation.x = -0.35;
-shape(hero, ball, cream, 0, 0.84, 1, 0.38, 0.42, 0.58);
-const boots = [];
-for (let s of [-1, 1]) {
-  shape(hero, cone, orange, s * 0.35, 1.93, 0, 0.48, 0.7, 0.42).rotation.z =
-    -s * 0.18;
-  shape(hero, ball, ink, s * 0.27, 1.5, -0.4, 0.115, 0.2, 0.1);
-  boots.push(shape(hero, cube, ink, s * 0.2, 0.21, 0, 0.29, 0.43, 0.41));
-}
-const sword = group(0.46, -0.1, hero);
-sword.position.y = 0.73;
-shape(sword, cube, gold, 0, 0, -0.22, 0.55, 0.13, 0.15);
-shape(sword, cube, 0xc0faff, 0, 0, -0.91, 0.175, 0.1, 1.3);
+  animate = classic(hero);
 const foes = [
   [3, 0],
   [-13, -2],
@@ -264,22 +204,7 @@ const foes = [
   let g = group(x, z),
     size = i === 5 ? 1.7 : 1;
   g.scale.setScalar(size);
-  shape(g, ball, 0x633884, 0, 0.55, 0, 1.45, 1.3, 1.25);
-  for (let s of [-1, 1]) {
-    shape(
-      g,
-      ball,
-      0xffdf46,
-      s * 0.23,
-      0.66,
-      0.54,
-      0.22,
-      0.11,
-      0.08,
-    ).rotation.z = s * 0.35;
-    shape(g, cone, ink, s * 0.39, 1.1, 0, 0.3, 0.5, 0.3);
-  }
-  return g;
+  return monster(g);
 });
 const key = "ember-isle-v1",
   dialog = $("dialog"),
@@ -556,8 +481,6 @@ function frame(ms) {
     keys.tapShiftRight =
       false;
   if (strike) attack = 0.38;
-  sword.rotation.y = attack > 0 ? attack * 16 - 3 : -0.2;
-  sword.rotation.x = attack > 0 ? 0 : 0.85;
   foes.forEach((g, i) => {
     let p = g.position,
       d = dist(p);
@@ -601,9 +524,7 @@ function frame(ms) {
   }
   hero.position.set(s.x, speed ? 0.055 * Math.abs(sin(12 * t)) : 0, s.z);
   hero.visible = immune <= 0 || sin(t * 30) > -0.4;
-  boots.forEach(
-    (m, i) => (m.rotation.x = speed ? sin(12 * t + i * PI) * 0.65 : 0),
-  );
+  animate(t, speed > 0.05, attack);
   camera.position.set(s.x, 10, s.z + 12);
   camera.lookAt(s.x, 0, s.z - 2.25);
   if (t >= nextHud || s.won) {

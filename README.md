@@ -13,3 +13,13 @@ Push the source including .github/workflows/pages.yml to main and set Settings â
 Move with WASD, arrows, touch joystick, D-pad or left stick. Slash with Space or A and dash with Shift or B. Open the menu with Escape, Start or â˜°. On mobile pair a standard gamepad before opening the game and press a button to activate it. Support varies by browser.
 
 Progress autosaves every 2.5 seconds and on page exit in localStorage. Download a JSON backup from the menu before changing browser or device. Loading replaces current progress. Enemy health persists but enemies return to their starting positions on load.
+
+## Asset gallery
+
+Visit `/assets/` to orbit, zoom and pan across the model lineup. Fox scout is an experimental study. Game fox is the current player. Run `python3 -m http.server 8175 --directory dist` after building, then `node gallery-test.mjs` with Chromium installed.
+
+## License and asset provenance
+
+Original code and procedural models are MIT licensed (see LICENSE). The game and gallery build their meshes, colors and motion in game.js and models.js from geometry and animation math. No third-party model, texture, animation or audio files are bundled. Three.js and its addons are MIT licensed under the notice in public/three-license.txt, copied to the deployed site.
+
+Contributions should document the creator, source URL and redistribution license of any imported asset and include required notices. Only submit material you have the right to redistribute and modify.

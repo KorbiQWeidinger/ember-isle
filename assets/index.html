@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Asset gallery • Ember Isle</title>
+  <style>
+    body {
+      margin: 0;
+      color: #173b39;
+      background: #dce7dc;
+      font: 600 14px system-ui;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    header,
+    footer,
+    nav,
+    section {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: center;
+    }
+    header,
+    footer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+    }
+    header {
+      top: 0;
+      padding: 16px;
+      justify-content: space-between;
+    }
+    footer {
+      bottom: max(15px, env(safe-area-inset-bottom));
+      flex-direction: column;
+      gap: 10px;
+    }
+    button,
+    a,
+    select {
+      pointer-events: auto;
+      font: inherit;
+      border: none;
+      border-radius: 30px;
+      background: #fffdf1;
+      color: inherit;
+      padding: 12px 16px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button[aria-pressed="true"],
+    a {
+      background: #173b39;
+      color: white;
+    }
+    nav,
+    section {
+      background: #fffdf1;
+      border-radius: 30px;
+      padding: 4px;
+      box-shadow: 0 4px 16px #16393718;
+    }
+    section[hidden] {
+      display: none;
+    }
+    select {
+      font-size: 16px;
+      text-align: center;
+      width: 180px;
+    }
+    small {
+      background: #e8eee4cf;
+      border-radius: 15px;
+      padding: 4px 10px;
+    }
+    @media (max-height: 500px) {
+      footer {
+        flex-direction: row;
+        bottom: 6px;
+      }
+      small {
+        display: none;
+      }
+      button,
+      a {
+        padding: 9px 11px;
+      }
+    }
+  </style>
+  <header>
+    <a href="../">‹ Ember Isle</a>
+    <nav>
+      <button id="mode">Pan</button><button id="reset">Recenter</button>
+    </nav>
+  </header>
+  <footer>
+    <small id="hint">Drag to orbit · Pinch or scroll to zoom</small>
+    <section>
+      <button>Idle</button><button>Run</button><button>Slash</button>
+    </section>
+    <nav>
+      <button aria-label="Previous asset">←</button
+      ><select aria-label="Asset"></select
+      ><button aria-label="Next asset">→</button>
+    </nav>
+  </footer>
+  <script type="module" src="./gallery.js"></script>
+</html>
