@@ -8,6 +8,7 @@ const COTTAGE = { x: 4, z: -17 };
 const CLEARINGS = [
   [0, 0, 6.5], // start
   [-0.9, -2.6, 4], // lantern
+  [-3, -9, 4.5], // where the ice wolf roams
   [COTTAGE.x, COTTAGE.z, 8],
 ];
 
