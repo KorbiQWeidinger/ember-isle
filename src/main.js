@@ -17,7 +17,7 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(BG);
-scene.fog = new THREE.Fog(BG, 9, 26);
+scene.fog = new THREE.Fog(BG, 14, 42);
 
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
 
@@ -26,8 +26,8 @@ scene.add(new THREE.HemisphereLight(0xf3ebe0, 0x7d7368, 1.6));
 const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-key.shadow.camera.left = key.shadow.camera.bottom = -5;
-key.shadow.camera.right = key.shadow.camera.top = 5; // wide enough for the shadows of props nearby
+key.shadow.camera.left = key.shadow.camera.bottom = -7;
+key.shadow.camera.right = key.shadow.camera.top = 7; // wide enough for the shadows of props nearby
 key.shadow.camera.near = 1;
 key.shadow.camera.far = 20;
 key.shadow.bias = -0.0005;
@@ -79,9 +79,11 @@ const controls = createControls(renderer.domElement);
 // Third-person camera that trails behind and can be swung around.
 const cam = {
   yaw: 0, // start looking at her face
-  pitch: 0.3,
+  pitch: 0.16, // low enough to see roofs; drag up or down to change
   dist: 4,
   target: new THREE.Vector3(0, 0.85, 0),
+  height: 0.85, // of the point it looks at, above her feet
+  clear: 1, // drops below 1 while a wall is in the way
 };
 
 const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
@@ -96,9 +98,17 @@ if (pose) {
   cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
   cam.pitch = 0.08;
   cam.dist = 2.6;
-  cam.target.y = 0.75;
+  cam.target.y = cam.height = 0.75;
 }
 const demoWalk = params.has("walk");
+// Start somewhere else: ?at=x,z,facing (degrees, 180 = into the scene)
+const at = params.get("at")?.split(",").map(Number);
+if (at) {
+  player.pos.set(at[0], 0, at[1] ?? 0);
+  player.heading = THREE.MathUtils.degToRad(at[2] ?? 180);
+  cam.yaw = player.heading + Math.PI;
+  cam.target.set(at[0], cam.height, at[1] ?? 0);
+}
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
@@ -118,6 +128,7 @@ function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
   cam.yaw -= input.look;
+  if (input.tilt) cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.tilt, -0.12, 0.9);
 
   // Joystick is relative to where the camera looks.
   move.set(input.x, 0, input.y);
@@ -144,6 +155,8 @@ function frame() {
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
   props.resolveCollisions(player.pos, PLAYER_RADIUS);
+  const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
+  player.pos.y += step * Math.min(1, dt * 12);
   props.update(dt, clock.elapsedTime);
 
   scout.root.position.copy(player.pos);
@@ -158,11 +171,16 @@ function frame() {
   }
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
+  cam.target.y += (player.pos.y + cam.height - cam.target.y) * Math.min(1, dt * 6);
   camera.position.set(
     cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
     cam.target.y + Math.sin(cam.pitch) * cam.dist,
     cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
   );
+  // Come closer at once when a wall gets between, ease back out afterwards.
+  const clear = Math.max(props.clearView(cam.target, camera.position), 0.25);
+  cam.clear = clear < cam.clear ? clear : cam.clear + (clear - cam.clear) * Math.min(1, dt * 3);
+  if (cam.clear < 0.999) camera.position.lerpVectors(cam.target, camera.position, cam.clear);
   camera.lookAt(cam.target);
 
   // Keep the shadow-casting light centred on her.
