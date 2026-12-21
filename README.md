@@ -1,11 +1,26 @@
-# Ember Isle · The Glass Tide
+# Ember Isle
 
-Tap the character, press Space or gamepad A to switch between the auburn scout and the red fox. Drag horizontally to turn. Open `/?form=fox` to start as the fox. The legacy `/fox/` viewer redirects there.
+A free browser game, built for phones first (Three.js + Vite).
 
-Build with Node 24, `npm ci` and `npm run build`. Serve dist over HTTP. For smoke tests use port 8175, Chromium at /usr/bin/chromium, and run `node test.mjs` for touch controls and `node check.mjs` for turntable captures in /tmp. Pages publishes main.
+**Step 1:** the scout walking around in an empty space.
 
-The character geometry is built at runtime in models.js from cross-sections, with front, back and profile texture projections. The fox leap uses vertex deformation. Texture projections can stretch where the reference views do not cover the model. The older GLB, Blender scripts and scarf simulation are from a different design and are not loaded by the current scene.
+- **Phone:** drag anywhere to walk, push further to run. A second finger turns the camera.
+  In Safari, Share → *Add to Home Screen* runs it full screen like an app.
+- **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
+- **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
 
-## Provenance
+## Develop
 
-Original procedural code is MIT licensed. Three.js is distributed with its notice in public/three-license.txt. Texture sheets scout.png, brush.png and muzzle.png were generated with OpenAI image generation from the player's supplied character reference for this project. The earlier glade background was also AI generated. No rights to third-party source material are claimed. Include creator, provenance, permission and any required attribution for new assets.
+```sh
+npm install
+npm run dev      # open the printed network URL on your phone (same Wi-Fi)
+npm run build    # output in dist/; pushing to main deploys GitHub Pages
+```
+
+## Code
+
+- `src/scout.js`: the character, built in code from simple shapes, plus her walk, run and idle animation.
+  It is a stand-in until there is a real rigged model. The game only needs an object with
+  `root` and `update(dt, speed, turnRate)`, so a GLB with skeletal animations can replace it later.
+- `src/controls.js`: floating thumb joystick, camera drag and keyboard.
+- `src/main.js`: scene, lighting, floor, movement and the follow camera.

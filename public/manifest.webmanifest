@@ -1,0 +1,10 @@
+{
+  "name": "Ember Isle",
+  "short_name": "Ember Isle",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#bab2a7",
+  "theme_color": "#bab2a7",
+  "icons": [{ "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

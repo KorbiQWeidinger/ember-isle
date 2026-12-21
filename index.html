@@ -1,104 +1,36 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  />
-  <title>Ember Isle • The Glass Tide</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      background: radial-gradient(
-        ellipse at 50% 90%,
-        #ded4c9,
-        #998e85 51%,
-        #534d49 90%
-      );
-      color: #fff3dc;
-      text-shadow: 0 1px 5px #34281d99;
-      text-align: center;
-      overflow: hidden;
-      font:
-        16px Georgia,
-        serif;
-    }
-    canvas {
-      display: block;
-      touch-action: none;
-    }
-    header,
-    footer {
-      position: fixed;
-      left: 0;
-      right: 0;
-      pointer-events: none;
-    }
-    header {
-      top: 5vh;
-    }
-    footer {
-      bottom: 5vh;
-    }
-    small {
-      font: 600 10px system-ui;
-      letter-spacing: 4px;
-      color: #ffdfb2;
-    }
-    h1 {
-      font-weight: 400;
-      font-size: clamp(28px, 5vh, 60px);
-      margin: 7px;
-      letter-spacing: 2px;
-    }
-    button {
-      pointer-events: auto;
-      font: 18px Georgia;
-      color: #ffdfa9;
-      cursor: pointer;
-      background: #30221de8;
-      border: 1px solid #e8ad66;
-      border-radius: 48px;
-      box-shadow: 0 0 34px #ff941327;
-      padding: 15px 32px;
-      min-width: 220px;
-    }
-    button:hover {
-      background: #463023;
-    }
-    p {
-      font: 13px system-ui;
-      opacity: 0.81;
-      margin: 12px 0 0;
-    }
-    @media (max-height: 520px) {
-      header {
-        top: 2vh;
-      }
-      h1 {
-        font-size: 21px;
-        margin: 2px;
-      }
-      footer {
-        bottom: 2vh;
-      }
-      p {
-        display: none;
-      }
-      button {
-        padding: 9px;
-      }
-    }
-  </style>
-  <header>
-    <small>EMBER ISLE</small>
-    <h1>The Glass Tide</h1>
-  </header>
-  <footer>
-    <button>◇　Become the fox</button>
-    <p>Drag to turn · Tap to transform</p>
-  </footer>
-  <script type="module" src="/game.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Ember Isle</title>
+    <meta name="theme-color" content="#bab2a7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ember Isle" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-512.png" />
+    <link rel="icon" href="./icon-512.png" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #bab2a7; }
+      body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      canvas { display: block; touch-action: none; }
+      #stick { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+        border: 2px solid rgba(255, 248, 238, 0.55); background: rgba(70, 50, 35, 0.12);
+        pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+      #stick.on { opacity: 1; }
+      #knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+        border-radius: 50%; background: rgba(255, 248, 238, 0.75); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+      #hint { position: fixed; left: 0; right: 0; bottom: calc(28px + env(safe-area-inset-bottom)); text-align: center;
+        font: 500 15px/1.4 -apple-system, system-ui, sans-serif; color: rgba(60, 45, 35, 0.75);
+        pointer-events: none; transition: opacity 0.6s; }
+      #hint.gone { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="stick"><div id="knob"></div></div>
+    <div id="hint">Drag anywhere to walk · push further to run<br />Second finger turns the camera</div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
 </html>

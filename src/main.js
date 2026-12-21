@@ -1,0 +1,170 @@
+import * as THREE from "three";
+import { createScout } from "./scout.js";
+import { createControls } from "./controls.js";
+
+const params = new URLSearchParams(location.search);
+const BG = 0xbab2a7;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 9, 26);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+
+// Soft studio light like the character sheet: warm key, cool sky fill.
+scene.add(new THREE.HemisphereLight(0xf3ebe0, 0x7d7368, 1.6));
+const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = key.shadow.camera.bottom = -2.5;
+key.shadow.camera.right = key.shadow.camera.top = 2.5;
+key.shadow.camera.near = 1;
+key.shadow.camera.far = 20;
+key.shadow.bias = -0.0005;
+key.shadow.normalBias = 0.02;
+key.shadow.radius = 4;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight(0xd8e2ff, 0.8);
+scene.add(rim);
+
+// The void: an endless floor in the background colour with faint specks,
+// so you can see her moving even though nothing else is there.
+function floorTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#c3bbb0";
+  g.fillRect(0, 0, 256, 256);
+  let s = 3;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 260; i++) {
+    const v = rnd() < 0.5 ? 150 : 215;
+    g.fillStyle = `rgba(${v},${v - 8},${v - 18},${0.18 + rnd() * 0.25})`;
+    g.beginPath();
+    g.arc(rnd() * 256, rnd() * 256, 0.8 + rnd() * 2.4, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(60, 60);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(240, 240),
+  new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 1 }),
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const scout = createScout();
+scene.add(scout.root);
+
+const controls = createControls(renderer.domElement);
+
+// Third-person camera that trails behind and can be swung around.
+const cam = {
+  yaw: 0, // start looking at her face
+  pitch: 0.3,
+  dist: 4,
+  target: new THREE.Vector3(0, 0.85, 0),
+};
+
+const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
+const WALK = 1.5;
+const RUN = 3.4;
+let turnRate = 0;
+
+// Debug views for checking the model: ?pose=front|side|back|three
+const pose = params.get("pose");
+if (pose) {
+  cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
+  cam.pitch = 0.08;
+  cam.dist = 2.6;
+  cam.target.y = 0.75;
+}
+const demoWalk = params.has("walk");
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  // Portrait phones need the camera a little further back.
+  camera.fov = camera.aspect < 1 ? 46 : 40;
+  if (!pose) cam.dist = camera.aspect < 1 ? 3.6 : 4;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener("resize", resize);
+resize();
+
+const clock = new THREE.Clock();
+const move = new THREE.Vector3();
+
+function frame() {
+  const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
+  const input = controls.read(dt);
+  cam.yaw -= input.look;
+
+  // Joystick is relative to where the camera looks.
+  move.set(input.x, 0, input.y);
+  if (demoWalk) move.set(Math.sin(clock.elapsedTime * 0.4), 0, -Math.cos(clock.elapsedTime * 0.4)).multiplyScalar(0.7);
+  const mag = Math.min(1, move.length());
+  let targetSpeed = 0;
+  if (mag > 0.08) {
+    const fwdX = -Math.sin(cam.yaw);
+    const fwdZ = -Math.cos(cam.yaw);
+    const wx = fwdX * -move.z + -fwdZ * move.x;
+    const wz = fwdZ * -move.z + fwdX * move.x;
+    const want = Math.atan2(wx, wz);
+    let diff = want - player.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const step = diff * Math.min(1, dt * 10);
+    player.heading += step;
+    turnRate = step / dt;
+    targetSpeed = mag > 0.85 || input.run ? RUN * mag : WALK * Math.min(1, mag / 0.85);
+  } else {
+    turnRate *= 0.8;
+  }
+  player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7);
+  player.pos.x += Math.sin(player.heading) * player.speed * dt;
+  player.pos.z += Math.cos(player.heading) * player.speed * dt;
+
+  scout.root.position.copy(player.pos);
+  scout.root.rotation.y = player.heading;
+  scout.update(dt, pose ? 0 : player.speed, turnRate);
+
+  // Camera follows smoothly; slowly drifts behind her while she walks.
+  if (player.speed > 0.3 && !input.looking && !pose) {
+    let behind = player.heading + Math.PI - cam.yaw;
+    behind = Math.atan2(Math.sin(behind), Math.cos(behind));
+    cam.yaw += behind * Math.min(1, dt * 0.6) * Math.min(1, player.speed / WALK);
+  }
+  cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
+  cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
+  camera.position.set(
+    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+    cam.target.y + Math.sin(cam.pitch) * cam.dist,
+    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+  );
+  camera.lookAt(cam.target);
+
+  // Keep the shadow-casting light centred on her.
+  key.position.set(player.pos.x + 2.5, 5, player.pos.z + 3);
+  key.target.position.copy(player.pos);
+  rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
