@@ -19,15 +19,14 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 
 ## Code
 
-- `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
-  walk, run and idle by turning her bones.
+- `src/character.js`: loads `public/hero.glb` (the elf hero, about 2.6 MB), blends her idle, walk and
+  run clips by speed, plays one-shot clips (`play("leap")`) and swings her hair, braids and scarf.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`).
 
-## Temporary character
+## Characters
 
-The game currently uses `public/dragonkin.glb` (CC0, from grab3d.com, rigged with
-walk and run clips; decimated to 60k triangles and 1024 px textures with
-glTF-Transform) through `src/character.js`. The earlier scout (`src/scout.js`,
-`public/scout.glb`) is kept but not loaded.
+The player is the elf hero from the concept sheet, modelled, textured and animated by the scripts
+in `tools/hero` (see `tools/README.md`). Two earlier stand-ins are kept but not loaded:
+`public/dragonkin.glb` (CC0, from grab3d.com) and the first scout (`src/scout.js`, `public/scout.glb`).

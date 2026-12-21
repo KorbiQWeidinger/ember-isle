@@ -1,4 +1,24 @@
-# Making the scout's 3D model
+# Making the hero
+
+`public/hero.glb` is built in code from the three views in `reference/`, with Blender 5.3 running as
+a Python module. Everything runs on a CPU in about a minute:
+
+```sh
+pip install -r tools/hero/requirements.txt   # Python 3.13
+tools/hero/make.sh work-dir                  # also leaves work-dir/hero.blend to open in Blender
+```
+
+- `hero/body.py`, `head.py`, `hair.py`: the shapes. Sizes are metres measured on the sheet.
+- `hero/bake.py`: packs the UVs and projects the front, side and back views onto the model, taking
+  only pixels where the model and the picture show the same part. Unseen areas are filled with the
+  colour of the nearest seen part and matching cloth or leather grain.
+- `hero/motion.py`: the clips `idle`, `walk` (1.5 m/s), `run` (3.4 m/s) and `leap`.
+- `hero/rig.py`: skeleton, weights, clips and export.
+
+Not visible on the sheet, so guessed: her left side (mirrored from the right), the back under the
+hair, the insides of the coat, and the scarf ends hanging straight (the sheet shows them blowing).
+
+# The earlier scout model
 
 `public/scout.glb` is generated from the character sheet views in `reference/`.
 Everything runs on a CPU; the whole pipeline takes a few minutes.
