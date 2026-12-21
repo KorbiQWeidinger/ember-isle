@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
 import { loadProps } from "./props.js";
+import { loadWolf } from "./wolf.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
@@ -73,6 +74,13 @@ const scout = await loadCharacter();
 scene.add(scout.root);
 
 const props = loadProps(scene);
+
+// The ice wolf streams in like the props. ?wolf=alert (or any clip) holds it still for checking.
+let wolf = null;
+loadWolf(scene, props, { show: params.get("wolf") }).then(
+  (w) => (wolf = w),
+  (err) => console.error("Could not load the ice wolf", err),
+);
 
 const controls = createControls(renderer.domElement);
 
@@ -154,10 +162,12 @@ function frame() {
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
+  wolf?.block(player.pos, PLAYER_RADIUS);
   props.resolveCollisions(player.pos, PLAYER_RADIUS);
   const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
   player.pos.y += step * Math.min(1, dt * 12);
   props.update(dt, clock.elapsedTime);
+  wolf?.update(dt, player.pos);
 
   scout.root.position.copy(player.pos);
   scout.root.rotation.y = player.heading;
