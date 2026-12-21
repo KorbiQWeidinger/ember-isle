@@ -8,14 +8,15 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 const WALK_SPEED = 1.5;
 const RUN_SPEED = 3.4;
 
-// Loose chains, root bone first. side: -1 hangs behind the body, 1 in front of it.
+// Loose chains, root bone first. max: how far each bone may swing from rest, in radians.
+// side: -1 hangs behind the body, 1 in front of it.
 const CHAINS = [
-  { bones: ["pony1", "pony2"], stiff: 60, drag: 5, side: 0 },
-  { bones: ["hairback1", "hairback2"], stiff: 55, drag: 6, side: -1 },
-  { bones: ["braid1.L", "braid2.L"], stiff: 70, drag: 6, side: 1 },
-  { bones: ["braid1.R", "braid2.R"], stiff: 70, drag: 6, side: 1 },
-  { bones: ["tailA1", "tailA2", "tailA3"], stiff: 48, drag: 3.5, side: -1, wind: 1 },
-  { bones: ["tailB1", "tailB2"], stiff: 48, drag: 3.5, side: -1, wind: 1 },
+  { bones: ["pony1", "pony2"], max: 0.6, stiff: 60, drag: 5, side: 0 },
+  { bones: ["hairback1", "hairback2"], max: 0.32, stiff: 55, drag: 6, side: -1 },
+  { bones: ["braid1.L", "braid2.L"], max: 0.35, stiff: 70, drag: 6, side: 1 },
+  { bones: ["braid1.R", "braid2.R"], max: 0.35, stiff: 70, drag: 6, side: 1 },
+  { bones: ["tailA1", "tailA2", "tailA3"], max: 0.55, stiff: 48, drag: 3.5, side: -1, wind: 1 },
+  { bones: ["tailB1", "tailB2"], max: 0.55, stiff: 48, drag: 3.5, side: -1, wind: 1 },
 ];
 const STEP = 1 / 60;
 
@@ -28,6 +29,7 @@ function createSprings(model, bone) {
   const dir = new THREE.Vector3();
   const pq = new THREE.Quaternion();
   const dq = new THREE.Quaternion();
+  const still = new THREE.Quaternion();
   const joints = [];
   model.updateWorldMatrix(true, true);
   toChest.copy(chest.matrixWorld).invert();
@@ -41,7 +43,7 @@ function createSprings(model, bone) {
       const tip = next ? next.position.clone() : new THREE.Vector3(0, b.position.length() || 0.1, 0);
       const pos = b.localToWorld(tip.clone());
       joints.push({
-        b, tip, stiff: c.stiff, drag: c.drag, side: c.side, wind: c.wind || 0,
+        b, tip, stiff: c.stiff, max: c.max, drag: c.drag, side: c.side, wind: c.wind || 0,
         q: b.quaternion.clone(), len: tip.length(), pos, prev: pos.clone(),
         out: pos.clone().applyMatrix4(toChest).dot(fwd),
       });
@@ -79,7 +81,14 @@ function createSprings(model, bone) {
         const over = j.side < 0 ? Math.max(0, d - 0.01) : Math.min(0, d + 0.01);
         if (over) j.pos.sub(dir.copy(fwd).transformDirection(chest.matrixWorld).multiplyScalar(over)).sub(head).setLength(j.len).add(head);
       }
-      dq.setFromUnitVectors(rest.sub(head).normalize(), dir.copy(j.pos).sub(head).normalize());
+      rest.sub(head).normalize();
+      dir.copy(j.pos).sub(head).normalize();
+      dq.setFromUnitVectors(rest, dir);
+      const angle = rest.angleTo(dir);
+      if (angle > j.max) {
+        dq.slerp(still, 1 - j.max / angle);
+        j.pos.copy(rest).applyQuaternion(dq).multiplyScalar(j.len).add(head);
+      }
       j.b.parent.getWorldQuaternion(pq);
       j.b.quaternion.premultiply(pq.clone().invert().multiply(dq).multiply(pq));
       j.b.updateWorldMatrix(false, true);

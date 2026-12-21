@@ -11,7 +11,9 @@ export function createControls(el) {
   let stick = null; // { id, x0, y0, x, y }
   let lookId = null;
   let lookX = 0;
+  let lookY = 0;
   let lookDelta = 0;
+  let tiltDelta = 0;
   const keys = new Set();
 
   function showStick(x, y) {
@@ -31,6 +33,7 @@ export function createControls(el) {
     } else if (lookId === null) {
       lookId = e.pointerId;
       lookX = e.clientX;
+      lookY = e.clientY;
     }
   });
   el.addEventListener("pointermove", (e) => {
@@ -51,7 +54,9 @@ export function createControls(el) {
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
     } else if (e.pointerId === lookId) {
       lookDelta += (e.clientX - lookX) * 0.008;
+      tiltDelta += (e.clientY - lookY) * 0.005;
       lookX = e.clientX;
+      lookY = e.clientY;
     }
   });
   const end = (e) => {
@@ -97,7 +102,9 @@ export function createControls(el) {
       }
       const look = lookDelta;
       lookDelta = 0;
-      return { x, y, run, look, looking: lookId !== null };
+      const tilt = tiltDelta;
+      tiltDelta = 0;
+      return { x, y, run, look, tilt, looking: lookId !== null };
     },
   };
 }

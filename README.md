@@ -4,10 +4,11 @@ A free browser game, built for phones first (Three.js + Vite).
 
 **Step 1:** the scout walking around in an empty space.
 
-- **Phone:** drag anywhere to walk, push further to run. A second finger turns the camera.
+- **Phone:** drag anywhere to walk, push further to run. A second finger turns and tilts the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
+  `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
 
 ## Develop
 
@@ -22,8 +23,12 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/character.js`: loads `public/hero.glb` (the elf hero, about 2.6 MB), blends her idle, walk and
   run clips by speed, plays one-shot clips (`play("leap")`) and swings her hair, braids and scarf.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
+- `src/props.js`: list of scenery models with their position and colliders; add new props here.
+- `src/cottage.js`: the cottage's chimney smoke and lamp light.
+- `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
-- `tools/`: how the model is generated from the character sheet (see `tools/README.md`).
+- `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
+  `tools/lantern/` and `tools/cottage/` build the scenery in Blender.
 
 ## Characters
 
