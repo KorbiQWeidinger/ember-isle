@@ -13,4 +13,8 @@ if turn:
     e = bpy.data.objects.new("turn", None); bpy.context.scene.collection.objects.link(e)
     for o in objs: o.parent = e
     e.rotation_euler.z = math.radians(turn)
+if os.environ.get("CLAY"):
+    grey = bpy.data.materials.new("clay")
+    for o in bpy.data.objects:
+        if o.type == "MESH": o.data.materials.clear(); o.data.materials.append(grey)
 ref_camera(scale); studio(); bpy.context.scene.render.filepath = out; bpy.ops.render.render(write_still=True)

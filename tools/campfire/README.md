@@ -16,8 +16,13 @@ python review.py campfire.glb out.png
 - `layout.py` turns picture positions into metres. Scale comes from the lantern in the same
   picture; the view angle is the one that makes the stone ring round.
 - `look.py` holds the materials, the picture's camera and the light. It reuses `../lantern/scene.py`.
-- The picture shows one side. The back stones, the backs of the logs and how far away
-  each log stands are invented.
+- The ten stones in the picture are traced: corners in `TRACED`, ridges and hollows on their
+  faces in `RELIEF` (`sculpt.py`). The stone at the back, the hidden sides and how far away each log
+  stands are invented.
+- The game mesh is simplified from a clean version of each part (`*_clean.npz`). Cracks, chips and
+  charcoal blocks go into the textures.
 - Parts are baked standing apart so neighbours don't print onto each other; only the
   contact shadows (AO) are baked with the fire assembled.
+- Colours are set greyer than the picture because the game's light adds saturation. Check them in
+  the game, not in Blender.
 - Flames, sparks, light and the embers' pulsing are drawn in the game (`src/campfire.js`).

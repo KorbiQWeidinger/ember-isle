@@ -6,14 +6,16 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 from look import *
 src, RES, OUT = sys.argv[1], int(sys.argv[2]), os.path.abspath(sys.argv[3]); os.makedirs(OUT, exist_ok=True)
 sc = bpy.context.scene; T = time.time()
-TRIS = dict(stone=620, log=1150, branch=1700, stick=300, bed=3400, pebble=44)         # per part
-SMOOTH = dict(stone=6, log=14, branch=8, stick=8, bed=2, pebble=2)                    # fibres and chips belong in the texture, not in the outline
+TRIS = dict(stone=560, log=560, branch=1000, stick=200, bed=3300, pebble=44)          # per part
 SPACE = dict(stone=1.0, log=1.35, branch=1.15, stick=1.0, bed=.80, pebble=.7)         # share of the texture
 kind = lambda n: n.rstrip("0123456789")
 hi = parts(src); lo = []; at = xatlas.Atlas()
 for h in hi:
-    o = h.copy(); o.data = h.data.copy(); sc.collection.objects.link(o)
-    m = o.modifiers.new("s", "SMOOTH"); m.factor = .5; m.iterations = SMOOTH[kind(h.name)]
+    clean = f"{src}/{h.name}_clean.npz"              # simplified from the shape without cracks and chips, which belong in the texture
+    if os.path.exists(clean):
+        d = np.load(clean); o = bpy.data.objects.new("c", bpy.data.meshes.new("c")); o.data.from_pydata(d["V"], [], d["F"])
+    else: o = h.copy(); o.data = h.data.copy()
+    sc.collection.objects.link(o)
     m = o.modifiers.new("d", "DECIMATE"); m.ratio = min(1, TRIS[kind(h.name)] / len(o.data.polygons))
     me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.triangulate(bm, faces=bm.faces)

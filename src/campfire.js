@@ -3,14 +3,21 @@
 import * as THREE from "three";
 import { NOISE, OUTPUT, createSparks, fireMaterial } from "./fire.js";
 
-// x, height of the foot, z, width, height, seed: one tall flame above the logs, small ones licking around them.
+// Where each flame burns in the concept picture: x, height of the foot, z, width, height, seed.
 const FLAMES = [
-  [0.0, 0.1, -0.05, 0.54, 0.66, 3.1],
-  [-0.02, 0.06, 0.09, 0.3, 0.32, 23.7],
-  [-0.17, 0.09, -0.02, 0.2, 0.31, 9.7],
-  [0.13, 0.09, -0.08, 0.24, 0.4, 17.3],
-  [0.2, 0.06, 0.0, 0.15, 0.25, 31.9],
-  [-0.06, 0.07, -0.2, 0.26, 0.34, 41.3],
+  [0.02, 0.29, 0.03, 0.25, 0.46, 3.1], // the tall one above the logs
+  [-0.01, 0.28, 0.0, 0.2, 0.33, 61.3],
+  [0.069, 0.33, 0.03, 0.18, 0.21, 10.8],
+  [-0.045, 0.27, 0.02, 0.2, 0.22, 18.5],
+  [-0.184, 0.18, -0.03, 0.12, 0.22, 26.2], // on the left log
+  [-0.086, 0.2, 0.1, 0.09, 0.14, 33.9],
+  [0.096, 0.21, 0.06, 0.13, 0.26, 41.6], // on the right logs
+  [0.155, 0.165, 0.1, 0.09, 0.15, 49.3],
+  [0.018, 0.05, 0.2, 0.2, 0.27, 57.0], // out of the coals in front, between the logs
+  [0.07, 0.05, 0.12, 0.16, 0.2, 72.4],
+  [-0.02, 0.05, -0.2, 0.18, 0.28, 88.4], // the far side, not in the picture
+  [0.17, 0.06, -0.12, 0.13, 0.2, 95.2],
+  [-0.15, 0.06, -0.16, 0.13, 0.18, 101.7],
 ];
 
 function createFlames(time) {
@@ -28,8 +35,10 @@ function createFlames(time) {
     attribute vec3 shape;
     varying vec2 vUv;
     varying float vSeed;
+    varying float vFoot;
     void main() {
       vUv = uv;
+      vFoot = foot.y < 0.1 ? 0.1 : 0.34; // short fade in the coals, long where it crosses wood
       vSeed = shape.z;
       // Turns to face the camera but stays upright.
       vec3 base = (modelMatrix * vec4(foot, 1.0)).xyz;
@@ -38,41 +47,41 @@ function createFlames(time) {
       base.y += position.y * shape.y;
       vec4 mvPosition = viewMatrix * vec4(base, 1.0);
       gl_Position = projectionMatrix * mvPosition;
-      // A flat flame would cut straight through the slanted logs, so its depth is moved back
-      // behind the wood on the camera's side: it burns between the logs, not across them.
-      float back = shape.y > 0.5 ? -0.22 : -0.15;
-      vec4 moved = projectionMatrix * (mvPosition + vec4(0.0, 0.0, back, 0.0));
+      // A flat flame cuts through slanted wood where the two meet. A small step towards the
+      // camera keeps that line at the flame's faded foot.
+      vec4 moved = projectionMatrix * (mvPosition + vec4(0.0, 0.0, 0.06, 0.0));
       gl_Position.z = moved.z / moved.w * gl_Position.w;
       #include <fog_vertex>
     }`,
     /* glsl */ `
     varying vec2 vUv;
     varying float vSeed;
-    float tongue(vec2 p, float seed, float width, float height) {
-      float h = p.y / height;
-      float sway = (fbm(vec2(seed, p.y * 2.4 - uTime * 1.3)) - 0.5) * 0.9 * h;
-      float rag = (fbm(vec2(p.x * 3.6 + seed, p.y * 3.4 - uTime * 2.2)) - 0.5) * (0.2 + 1.1 * h);
-      float w = width * pow(max(1.0 - h, 0.0001), 0.8) * smoothstep(-0.1, 0.28, h);
-      return (w - abs(p.x + sway)) / width + rag * 1.15;
-    }
+    varying float vFoot;
     void main() {
-      vec2 p = vec2(vUv.x * 2.0 - 1.0, vUv.y);
+      float x = vUv.x * 2.0 - 1.0;
+      float y = vUv.y;
       float t = uTime + vSeed;
-      float breathe = 0.80 + 0.20 * noise(vec2(t * 1.9, vSeed));
-      float f = tongue(p, vSeed, 0.42, breathe);
-      f = max(f, tongue(p - vec2(0.34, 0.0), vSeed + 6.6, 0.24, 0.60 * breathe));
-      f = max(f, tongue(p + vec2(0.36, 0.0), vSeed + 14.2, 0.22, 0.48 * breathe));
-      float edge = smoothstep(1.0, 0.72, abs(p.x)) * smoothstep(1.0, 0.8, vUv.y) * smoothstep(0.0, 0.22, vUv.y);
-      float a = smoothstep(0.02, 0.30, f) * edge;
+      y /= 0.8 + 0.2 * noise(vec2(t * 2.1, vSeed)); // leaps and ducks
+      if (y > 1.0) discard;
+      // A slender leaf shape on an S-curve that travels upwards; noise tears its edges and tip.
+      float curve = 0.34 * y * sin(y * 5.5 - t * 4.2) + (fbm(vec2(vSeed, y * 2.0 - t * 1.4)) - 0.5) * 0.7 * y;
+      float width = 1.05 * pow(y + 0.015, 0.5) * pow(1.0 - y, 0.95);
+      float torn = (fbm(vec2(x * 2.6 + vSeed, y * 2.6 - t * 2.3)) - 0.5) * (0.35 + 1.5 * y);
+      float f = (width - abs(x - curve)) / 0.42 + torn;
+      float a = smoothstep(0.0, 0.24, f) * smoothstep(1.0, 0.8, abs(x)) * smoothstep(0.0, vFoot, y) * smoothstep(0.98, 0.78, y);
       if (a < 0.01) discard;
-      // Deep orange rim, amber body, pale yellow heart; the tips thin out to peach.
-      float heat = clamp(f * 1.0 + 0.28 - vUv.y * 0.55, 0.0, 1.0);
-      vec3 c = mix(vec3(0.95, 0.12, 0.01), vec3(1.7, 0.38, 0.03), smoothstep(0.05, 0.4, heat));
-      c = mix(c, vec3(2.6, 1.25, 0.22), smoothstep(0.42, 0.95, heat));
-      gl_FragColor = vec4(c, a * mix(0.62, 0.95, heat));
+      // Deep orange rim, amber body, pale heart low down; the tips thin out to peach.
+      float heat = clamp(f * 0.75 + 0.32 - y * 0.7 - 0.6 * smoothstep(vFoot, 0.0, y), 0.0, 1.0);
+      vec3 c = mix(mix(vec3(1.0, 0.15, 0.02), vec3(1.05, 0.32, 0.13), y), vec3(1.7, 0.42, 0.05), smoothstep(0.05, 0.45, heat));
+      c = mix(c, vec3(2.3, 1.05, 0.24), smoothstep(0.45, 0.95, heat));
+      gl_FragColor = vec4(c, a * mix(0.6, 0.95, heat));
       ${OUTPUT}
+      // Partly added light: over dark wood a flame must glow, not lie on it like fog.
+      // Thin parts keep their red longest, as in a real flame.
+      gl_FragColor.rgb *= pow(vec3(gl_FragColor.a), vec3(1.0, 1.35, 1.7));
+      gl_FragColor.a *= 0.86;
     }`,
-    { side: THREE.DoubleSide },
+    { side: THREE.DoubleSide, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor },
   );
   const flames = new THREE.Mesh(geo, mat);
   flames.frustumCulled = false;
@@ -99,7 +108,7 @@ function animateEmbers(material, time) {
         THREE.ShaderChunk.lights_fragment_begin.replace(
           "getPointLightInfo( pointLight, geometryPosition, directLight );",
           `$&
-          directLight.color *= 1.5 * smoothstep(0.0, 0.55, distance(pointLight.position, geometryPosition));`,
+          directLight.color *= 1.5 * smoothstep(0.0, 0.55, distance(pointLight.position, geometryPosition)) * mix(0.3, 1.0, smoothstep(0.05, 0.12, vSpot.y));`,
         ),
       );
   };
@@ -140,7 +149,7 @@ export function setupCampfire(model) {
     time.value = now % 1000; // keeps shader precision on phones
     // Irregular flicker from unrelated waves; the light also moves a little, so shading dances.
     const flicker = 0.12 * Math.sin(now * 9.7) + 0.09 * Math.sin(now * 16.3 + 1.1) + 0.12 * Math.sin(now * 3.7 + 0.4);
-    light.intensity = 1.5 * (1 + flicker);
+    light.intensity = 1.0 * (1 + flicker);
     light.position.set(0.03 * Math.sin(now * 5.3), 0.36 + 0.02 * Math.sin(now * 7.9), 0.03 * Math.sin(now * 6.1 + 2));
     for (const m of embers) m.emissiveIntensity = 1.6 + 0.5 * flicker;
   };
