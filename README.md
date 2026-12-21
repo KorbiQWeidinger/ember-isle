@@ -24,3 +24,12 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
   `root` and `update(dt, speed, turnRate)`, so a GLB with skeletal animations can replace it later.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
+
+## Generating the real model (Meshy)
+
+The shape-built scout in `src/scout.js` is temporary. `tools/meshy.mjs` sends the three views in
+`tools/reference/` (cut from the character sheet) to Meshy's API, rigs the result and downloads
+the model and its walk/run animations into `tools/out/`. It needs a session on the
+"Ember Isle (Meshy access)" environment with a Meshy API key saved as a network secret for
+`api.meshy.ai`. Run it with `NODE_USE_ENV_PROXY=1 node tools/meshy.mjs`.
+After that, compress the GLB and load it in place of `createScout()`.
