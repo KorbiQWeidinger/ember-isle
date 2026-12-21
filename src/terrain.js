@@ -5,10 +5,11 @@
 // For placing things:
 //   groundHeight(x, z)            height of the ground there (0 around the start, path and cottage)
 //   isOpenGround(x, z, clearance) true where something with that radius fits: inside the edge, off
-//                                 the path and clear of the cottage and lantern (or on the terrace
+//                                 the path and clear of everything in the props list (or on the terrace
 //                                 above the cliff wall, which the player cannot reach)
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { PROPS } from "./props.js";
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -36,7 +37,12 @@ const PATHS = [
 ];
 const PATH_WIDTH = 0.8; // half
 const COTTAGE = { x: 4, z: -17, turn: 0.3, hx: 4.1, z0: -2.6, z1: 5.3 };
-const LANTERN = { x: -0.9, z: -2.6, r: 0.45 };
+// Everything else in the props list: grass and stones keep off it, and the ground is shaded around it.
+const STANDING = PROPS.filter((p) => p.url && !p.url.includes("cottage")).map(({ position, scale = 1, colliders = [] }) => ({
+  x: position[0],
+  z: position[2],
+  r: scale * Math.max(0.3, ...colliders.map((c) => Math.hypot(c.x, c.z) + (c.type === "box" ? Math.hypot(c.hx, c.hz) : c.r))),
+}));
 
 const STEPS = 256;
 const EDGE_TABLE = (() => {
@@ -140,7 +146,7 @@ export function isOpenGround(x, z, clearance = 0.5) {
     edge - r > 0.9 + clearance &&
     pathDistance(x, z) > clearance &&
     cottageDistance(x, z) > 0.4 + clearance &&
-    Math.hypot(x - LANTERN.x, z - LANTERN.z) > LANTERN.r + clearance
+    STANDING.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + clearance)
   );
 }
 
@@ -267,7 +273,7 @@ function groundMask() {
       const drift = 0.5 + 0.42 * noise(x * 0.27 + 5, z * 0.27) + 0.3 * noise(x * 0.75, z * 0.75 + 20);
       let shade = 1 - 0.5 * (1 - smoothstep(house, 0, 0.9));
       if (inside > -0.9) shade *= 1 - 0.5 * wall * (1 - smoothstep(inside, 0.3, 1.7));
-      shade *= 0.55 + 0.45 * smoothstep(Math.hypot(x - LANTERN.x, z - LANTERN.z), 0.25, 0.75);
+      for (const p of STANDING) shade *= 0.55 + 0.45 * smoothstep(Math.hypot(x - p.x, z - p.z), p.r * 0.6, p.r + 0.35);
       for (const q of shaded) shade *= 0.5 + 0.5 * smoothstep(Math.hypot(x - q.x, z - q.z), q.sx * 1.2, q.sx * 1.2 + 0.7);
       const k = (j * n + i) * 4;
       data[k] = clamp(dirt, 0, 1) * 255;

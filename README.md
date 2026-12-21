@@ -26,11 +26,12 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
+- `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
 - `src/terrain.js`: the island: autumn ground, path, cliffs, grass, stones and leaves. `groundHeight(x, z)`
   and `isOpenGround(x, z, clearance)` tell where new things can stand.
 - `src/main.js`: scene, lighting, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
-  `tools/lantern/`, `tools/cottage/` and `tools/terrain/` build the scenery in Blender.
+  `tools/lantern/`, `tools/cottage/`, `tools/crystal/` and `tools/terrain/` build the scenery in Blender.
 
 ## Temporary character
 
