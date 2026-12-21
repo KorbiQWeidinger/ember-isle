@@ -24,3 +24,10 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`).
+
+## Temporary character
+
+The game currently uses `public/dragonkin.glb` (CC0, from grab3d.com, rigged with
+walk and run clips; decimated to 60k triangles and 1024 px textures with
+glTF-Transform) through `src/character.js`. The earlier scout (`src/scout.js`,
+`public/scout.glb`) is kept but not loaded.

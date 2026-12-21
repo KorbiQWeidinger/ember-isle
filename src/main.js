@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadScout } from "./scout.js";
+import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
 
 const params = new URLSearchParams(location.search);
@@ -68,7 +68,7 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const scout = await loadScout();
+const scout = await loadCharacter();
 scene.add(scout.root);
 
 const controls = createControls(renderer.domElement);
