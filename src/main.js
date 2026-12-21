@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
-import { loadProps } from "./props.js";
+import { loadProps, PROPS } from "./props.js";
+import { createTerrain, ROCK_SOLIDS } from "./terrain.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
@@ -37,42 +38,11 @@ scene.add(key, key.target);
 const rim = new THREE.DirectionalLight(0xd8e2ff, 0.8);
 scene.add(rim);
 
-// The void: an endless floor in the background colour with faint specks,
-// so you can see her moving even though nothing else is there.
-function floorTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d");
-  g.fillStyle = "#c3bbb0";
-  g.fillRect(0, 0, 256, 256);
-  let s = 3;
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) {
-    const v = rnd() < 0.5 ? 150 : 215;
-    g.fillStyle = `rgba(${v},${v - 8},${v - 18},${0.18 + rnd() * 0.25})`;
-    g.beginPath();
-    g.arc(rnd() * 256, rnd() * 256, 0.8 + rnd() * 2.4, 0, Math.PI * 2);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(60, 60);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(240, 240),
-  new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 1 }),
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const scout = await loadCharacter();
+const terrain = createTerrain(scene);
+const [scout] = await Promise.all([loadCharacter(), terrain.ready]);
 scene.add(scout.root);
 
-const props = loadProps(scene);
+const props = loadProps(scene, [...PROPS, ...ROCK_SOLIDS]);
 
 const controls = createControls(renderer.domElement);
 
@@ -155,7 +125,9 @@ function frame() {
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
   props.resolveCollisions(player.pos, PLAYER_RADIUS);
-  const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
+  terrain.keepInside(player.pos, PLAYER_RADIUS);
+  const floor = Math.max(props.floorHeight(player.pos.x, player.pos.z), terrain.groundHeight(player.pos.x, player.pos.z));
+  const step = floor - player.pos.y;
   player.pos.y += step * Math.min(1, dt * 12);
   props.update(dt, clock.elapsedTime);
 
@@ -188,6 +160,7 @@ function frame() {
   key.target.position.copy(player.pos);
   rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);
 
+  terrain.update(clock.elapsedTime, camera, player.pos);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

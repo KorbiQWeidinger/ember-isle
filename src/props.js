@@ -9,8 +9,9 @@ import { setupLantern } from "./lantern.js";
 //   { type: "circle", x, z, r } or { type: "box", x, z, hx, hz } (hx, hz = half sizes)
 // A box with a height `h` also keeps the camera from looking through it.
 // floors (optional) are places to stand on: { x0, x1, z0, z1, y }, y = height of the top.
+// An entry without a url is only solid (the rocks of src/terrain.js).
 // setup(model) is optional and may return an update(dt, time) function.
-const PROPS = [
+export const PROPS = [
   {
     url: "./props/lantern.glb",
     position: [-0.9, 0, -2.6],
@@ -71,7 +72,7 @@ export function loadProps(scene, list = PROPS) {
 
   // Models stream in after the game has started; colliders work from the first frame.
   const ready = Promise.all(
-    list.map(async ({ url, position, rotationY = 0, scale = 1, setup }) => {
+    list.filter((p) => p.url).map(async ({ url, position, rotationY = 0, scale = 1, setup }) => {
       try {
         const model = (await loader.loadAsync(url)).scene;
         model.traverse((o) => {
