@@ -2,6 +2,9 @@
 // a second finger drags to swing the camera.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
 // (left-drag also works as the joystick).
+// Controller: see gamepad.js. All of them work side by side.
+import { createGamepad } from "./gamepad.js";
+
 const RADIUS = 56;
 
 export function createControls(el) {
@@ -15,6 +18,14 @@ export function createControls(el) {
   let lookDelta = 0;
   let tiltDelta = 0;
   const keys = new Set();
+  const gamepad = createGamepad();
+  let hintHold = 0; // s the controller message stays, even while already walking
+
+  addEventListener("gamepadconnected", () => {
+    hint.innerHTML = "Controller connected<br />Left stick to walk · push further to run · right stick turns the camera";
+    hint.classList.remove("gone");
+    hintHold = 4;
+  });
 
   function showStick(x, y) {
     ui.style.left = x + "px";
@@ -78,7 +89,8 @@ export function createControls(el) {
   addEventListener("blur", () => keys.clear());
 
   return {
-    read() {
+    read(dt) {
+      const pad = gamepad.read(dt);
       let x = 0;
       let y = 0;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
@@ -99,12 +111,17 @@ export function createControls(el) {
         const k = m > 1 ? 1 / m : 1;
         x = stick.x * k;
         y = stick.y * k;
+      } else {
+        x = pad.x;
+        y = pad.y;
       }
-      const look = lookDelta;
+      hintHold -= dt;
+      if (hintHold <= 0 && (x || y || pad.look || pad.tilt)) hint.classList.add("gone");
+      const look = lookDelta + pad.look;
       lookDelta = 0;
-      const tilt = tiltDelta;
+      const tilt = tiltDelta + pad.tilt;
       tiltDelta = 0;
-      return { x, y, run, look, tilt, looking: lookId !== null };
+      return { x, y, run, look, tilt, looking: lookId !== null || pad.looking };
     },
   };
 }
