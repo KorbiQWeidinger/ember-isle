@@ -25,6 +25,7 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
+- `src/forest.js`: draws the pines cheaply (three levels of detail); `src/planting.js`: where they stand.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
