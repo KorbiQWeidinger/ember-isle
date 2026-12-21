@@ -12,6 +12,10 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
   `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
 
+## Art direction
+
+See the [visual guide](art/README.md) and [reusable asset brief](art/prompt.md) before creating or reviewing models.
+
 ## Develop
 
 ```sh
@@ -40,7 +44,3 @@ The game currently uses `public/dragonkin.glb` (CC0, from grab3d.com, rigged wit
 walk and run clips; decimated to 60k triangles and 1024 px textures with
 glTF-Transform) through `src/character.js`. The earlier scout (`src/scout.js`,
 `public/scout.glb`) is kept but not loaded.
-
-## Art direction
-
-See the [visual guide](art/README.md) and [reusable asset brief](art/prompt.md) before creating or reviewing models.
