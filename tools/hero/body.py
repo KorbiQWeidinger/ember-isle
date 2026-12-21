@@ -1,5 +1,6 @@
 """Clothes, limbs and gear. Heights and widths are measured on the concept sheet views."""
 import numpy as np
+import hand
 from geo import *
 
 pi = np.pi
@@ -296,18 +297,10 @@ def arms():
     fur('furelbow.L', on_tube(FORE, .02, .15, .010), 190, .024, .0048, 6, down=axis * .8, flare=.55, bone='arm', cls='fur')
     fur('furelbowup.L', on_tube(FORE, -.06, .04, .008), 100, .020, .0045, 16, down=-axis * .7, flare=.5, bone='arm', cls='fur')
     fur('furwrist.L', on_tube(FORE, .88, 1.0, .006), 110, .017, .0040, 7, down=axis * .8, flare=.5, bone='arm', cls='fur')
-    wr = [(.350, -.008, .892, .034, .036), (.360, -.001, .878, .0365, .040), (.372, .006, .858, .0385, .043), (.373, .007, .856, .034, .038)]
+    wr = [(.350, -.008, .892, .034, .036), (.360, -.001, .878, .0365, .040), (.3775, .010, .848, .0400, .045), (.3775, .010, .846, .035, .040)]
     sweep('wrist.L', wr, 6, 22, bone='arm', cap=False, cls='bracer')
 
-    # hand: palm faces her side, thumb forward
-    parts = [sweep('h0', [(.362, 0.0, .880, .020, .024), (.374, .008, .858, .0165, .023), (.387, .018, .835, .0165, .029), (.396, .027, .812, .0155, .034), (.400, .031, .798, .013, .034)], 9, 16, p=2.4)]
-    for i, (f, L, sp) in enumerate([(.056, .92, .010), (.038, 1.0, .004), (.0195, .95, -.003), (.0035, .78, -.010)]):
-        r = [.0092, .0095, .0090, .0078][i]
-        base = np.array([.399, f, .806 - (.004 if i in (1, 2) else 0)])
-        pts = [(0, 0, .012, r * .9), (.003, .1 * sp, 0, r), (.0085, .5 * sp, -.024 * L, r * .95), (.0065, .9 * sp, -.044 * L, r * .88), (-.004, 1.1 * sp, -.060 * L, r * .82), (-.0135, 1.2 * sp, -.0715 * L, r * .66)]
-        parts.append(sweep('h', [(*(base + np.array(q[:3])), q[3], q[3]) for q in pts], 11, 10))
-    parts.append(sweep('h', [(.372, .022, .850, .012, .013), (.360, .038, .838, .0130, .0140), (.350, .049, .822, .0115, .0120), (.3445, .056, .806, .0100, .0105), (.343, .058, .792, .0080, .0085), (.3435, .058, .785, .0050, .0055)], 10, 11))
-    join('hand.L', parts, bone='arm', cls='skin')
+    hand.build()
 
 
 def scarf():

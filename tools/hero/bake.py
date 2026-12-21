@@ -34,7 +34,7 @@ PATCH = {'coat': ('front', .085, .165, .73, .87), 'denim': ('front', .085, .165,
          'strap': ('back', -.03, .10, .980, .998), 'corset': ('back', -.03, .10, 1.012, 1.030), 'bracer': ('front', .290, .330, .93, .97),
          'pauldron': ('front', -.165, -.130, 1.265, 1.295), 'furbase': ('back', .080, .165, .27, .325), 'skin': ('front', -.03, .03, 1.505, 1.535),
          'face': ('front', -.03, .03, 1.505, 1.535), 'ear': ('front', -.03, .03, 1.505, 1.535), 'scabbard': ('front', .225, .245, .68, .76), 'grip': ('front', .155, .17, .95, .99)}
-DENS = {'face': 1.9, 'lash': .3, 'skin': 1.15, 'ear': 1.3, 'under': .8, 'pauldron': 1.25, 'scarf': 1.0, 'steel': .7, 'brass': .7, 'cord': .5, 'buttons': .6}
+DENS = {'face': 3.2, 'lash': .3, 'skin': 1.15, 'ear': 1.3, 'under': .8, 'pauldron': 1.25, 'scarf': 1.0, 'steel': .7, 'brass': .7, 'cord': .5, 'buttons': .6}
 
 
 LEATHER = ['coat', 'under', 'scabbard', 'strap', 'pouch', 'corset', 'boot', 'foot', 'scarf', 'grip', 'bracer', 'pauldron', 'skin', 'ear']
@@ -247,6 +247,19 @@ def bake(parts):
     gname = list(ids)
     vb = view_buffers(parts, group)
 
+    # each view was painted with its own light on the face: bring the skin to one tone before they meet
+    tone = None
+    for b in vb.values():
+        im = b['im']
+        sk = cv2.erode((b['ib'][::K, ::K] == ids['head']).astype(np.uint8), np.ones((3, 3))) > 0
+        sk = (sk & (im.mean(2) > .32) & (im[..., 0] - im[..., 1] < .34)).astype(np.float32)
+        b['face'] = im
+        if sk.sum() < 200:
+            continue
+        tone = np.median(im[sk > 0], 0) if tone is None else tone
+        bl = (cv2.GaussianBlur(im * sk[..., None], (0, 0), 9) + 1e-3 * tone) / (cv2.GaussianBlur(sk, (0, 0), 9) + 1e-3)[..., None]
+        b['face'] = im * np.clip((tone / bl) ** .85, .7, 1.7).astype(np.float32)
+
     pos, nor, own = np.zeros((T, T, 3)), np.zeros((T, T, 3)), np.full((T, T), -1)
     for i, p in enumerate(parts):
         if p.kw.get('kind') in ('hair', 'fur') or getattr(p, 'shared', False):
@@ -285,11 +298,12 @@ def bake(parts):
             if mir:
                 wt *= np.where(symm, .35, np.where((v == 'side') & (tc == 'denim'), .35, 0))
             if v == 'side':
-                wt *= np.where(tc == 'face', np.clip((face - .55) * 2.5, 0, 1), 1)
+                wt *= np.where(tc == 'face', np.clip((face - .42) * 2.5, 0, 1) * np.clip((.080 - P[:, 1]) / .012, 0, 1), 1)
                 wt *= np.where((tc == 'sleeve') & (P[:, 2] > 1.22), 0, 1)
             if v == 'front':
-                wt *= np.where(tc == 'face', 2.2, 1)
+                wt *= np.where(tc == 'face', 2.2 * np.clip((face - .38) / .30, 0, 1) * np.clip((.0665 - np.abs(P[:, 0])) / .016, 0, 1), np.where(tc == 'ear', .25, 1))
             c = bil(b['im'], px[:, 0], px[:, 1])
+            fm = tc == 'face'
             # scarf, hair and skin pixels that spill over a misaligned edge
             red = c[:, 0] - c[:, 1]
             wt *= np.where(np.isin(tc, NOT_RED) & (red > .17), 0, 1)
@@ -301,9 +315,13 @@ def bake(parts):
             brow = (tc == 'face') & (P[:, 2] > 1.508) & (np.abs(P[:, 0]) > np.interp(P[:, 2], [1.508, 1.525, 1.55], [.046, .030, .016]))
             wt *= np.where(brow, 0, 1)
             wt *= np.where((tc == 'coat') & (lum > .56), 0, 1)
-            wt *= np.where((tc == 'ear') & (lum < .42), 0, 1)
+            wt *= np.where((tc == 'skin') & (P[:, 2] > .828) & (P[:, 2] < 1) & (lum < .60), 0, 1)  # cuff over the hand
+            wt *= np.where((tc == 'face') & (P[:, 1] < .035) & (red > .25), 0, 1)                    # hair behind the jaw
+            wt *= np.where((tc == 'face') & (np.abs(P[:, 0]) < .015) & (lum > .86), 0, 1)          # painted glint on the nose
+            wt *= np.where((tc == 'ear') & (lum < .24), 0, 1)
             wt *= np.where(np.isin(tc, LEATHER) & (chroma < np.where(np.isin(tc, ['coat', 'under']), .06, .10)) & (lum > .42), 0, 1)
-            q = wt ** 3
+            c[fm] = bil(b['face'], px[fm, 0], px[fm, 1])
+            q = wt ** np.where(fm, 1.5, 3)
             col += c * q[:, None]
             wsum += q
             best = np.maximum(best, wt)
@@ -314,7 +332,7 @@ def bake(parts):
     sm0 = np.zeros((T, T), np.uint8)
     sm0[used] = best > .06
     sm0[~used] = 1
-    conf *= np.clip(ndi.distance_transform_edt(sm0)[used] / 9, 0, 1)
+    conf *= np.clip(ndi.distance_transform_edt(sm0)[used] / np.where(tc == 'face', 30, 9), 0, 1)
     print('texels seen %.0f%%' % (seen.mean() * 100))
 
     img = np.zeros((T, T, 3), np.float32)
@@ -356,7 +374,8 @@ def bake(parts):
             tile = noise_tile(pt)
             n, q = np.abs(N[m]), P[m] * S
             uu = np.where(n[:, 0] > n[:, 1], q[:, 1], q[:, 0])
-            low = low * tile[q[:, 2].astype(int) % 512, uu.astype(int) % 512][:, None]
+            t = tile[q[:, 2].astype(int) % 512, uu.astype(int) % 512][:, None]
+            low = low * (1 + (t - 1) * (.35 if c in ('face', 'skin', 'ear') else 1))
         fillc[m] = low
     solid = np.isin(tc, list(SOLID))
     conf[solid | (tc == 'tail')] = 0
@@ -372,6 +391,15 @@ def bake(parts):
     for c in np.unique(tc):
         if c == 'lash' or c in SOLID:
             continue
+        if c == 'face':  # even out the painted light on the skin itself, leaving brows, eyes and lips alone
+            m = np.zeros((T, T), bool)
+            m[used] = tc == c
+            red = img[..., 0] - img[..., 1]
+            sk = (m & (lumi > .32) & (red < .34)).astype(np.float32)
+            bl = cv2.GaussianBlur(img * sk[..., None], (0, 0), 38) / np.maximum(cv2.GaussianBlur(sk, (0, 0), 38), 1e-3)[..., None]
+            med = np.median(img[sk > 0], 0)
+            img[m] = np.clip(img[m] * np.clip((med / np.maximum(bl[m], .05)) ** .85, .7, 1.5), 0, 1)
+            continue
         skin = c in ('face', 'skin', 'ear')
         m = np.zeros((T, T), bool)
         m[used] = tc == c
@@ -383,7 +411,7 @@ def bake(parts):
 
     # the game's filmic tone curve darkens and saturates: ease both beforehand
     for i, p in enumerate(parts):
-        s_, g_ = (.74, 1.15) if cls[i] in ('face', 'skin', 'ear') else (.86, 1.06)
+        s_, g_ = (.84, 1.20) if cls[i] in ('face', 'skin', 'ear') else (.86, 1.06)
         m = own == i
         l = img[m] @ np.array([.3, .59, .11], np.float32)
         img[m] = np.clip((l[:, None] + (img[m] - l[:, None]) * s_) * g_, 0, 1)
@@ -409,7 +437,10 @@ def bake(parts):
     fill_uv(fp.uv, et, fp.V, fp.V, np.zeros(len(et), int), np.zeros((T, T, 3)), np.zeros((T, T, 3)), tmp)
     eye[tmp >= 0] = 1
     es = cv2.GaussianBlur(eye, (0, 0), 1.2)[..., None]
-    img = np.clip(img * (1 + .32 * es), 0, 1)
+    img = np.clip(img * (1 + .20 * es), 0, 1)
+    q = pos - [0, 0, 1.4672]
+    iris = (eye > 0) * np.clip((.0112 - np.hypot(np.abs(q[..., 0]) - .0425, q[..., 2])) / .0015, 0, 1)
+    img *= 1 - iris[..., None] * np.array([.20, .10, .19], np.float32)  # grey-green, as on the sheet
     rough = np.where(eye > 0, .12, rough)
     height = np.where(eye > 0, 0, height)
 

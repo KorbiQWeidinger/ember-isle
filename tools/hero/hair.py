@@ -91,10 +91,10 @@ def curtain():
         ALL.append((p, 'back'))
 
 
-def slerp_path(d0, d1, puff, n=7, r0=.90, r1=.93):
+def slerp_path(d0, d1, puff, n=7, r0=.80, r1=.93):
     k = np.linspace(0, 1, n)[:, None]
     d = unit(d0 * (1 - k) + d1 * k)
-    r = surf(d) * (np.interp(k[:, 0], [0, .12, .8, 1], [r0, 1.0, 1.0, r1]) + puff * np.sin(k[:, 0] * pi) ** .8)
+    r = surf(d) * (np.interp(k[:, 0], [0, .16, .8, 1], [r0, 1.0, 1.0, r1]) + puff * np.sin(k[:, 0] * pi) ** .8)
     return C + d * r[:, None]
 
 
@@ -105,7 +105,7 @@ def swept():
         el = hairline(az) if abs(az) < 72 else np.interp(abs(az), [72, 104], [-8, 6])
         d0 = dirv(az + R.uniform(-2, 2), el - 2.5 + R.uniform(-.8, 1.0))
         puff = np.interp(abs(az), [0, 45, 104], [.075, .05, .02]) + R.uniform(-.012, .012)
-        clump(slerp_path(d0, td, puff), R.uniform(.026, .034), .0062, n=12, wave=.0045, freq=.9, tip=.5, root=.45)
+        clump(slerp_path(d0, td, puff), R.uniform(.026, .034), .0062, n=12, wave=.0045, freq=.9, tip=.5, root=.30)
     for i in range(40):  # looser locks on top
         az = R.uniform(-85, 85)
         el = (hairline(az) if abs(az) < 72 else -2) + R.uniform(2, 26)
