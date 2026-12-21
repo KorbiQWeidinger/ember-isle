@@ -7,7 +7,10 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Phone:** drag anywhere to walk, push further to run. A second finger turns the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
-- **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
+- **Change form:** tap the round fox button, or press Space or F. She leaps, burns away and lands as a fox (and back).
+  The fox trots and runs faster than she does.
+- **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle,
+  `?form=fox` to start as the fox, or `?burn=0.45` to freeze the change at that second.
 
 ## Develop
 
@@ -21,9 +24,12 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 
 - `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
   walk, run and idle by turning her bones.
+- `src/fox.js`: loads `public/fox.glb`, blends its clips by speed and draws the fur as shells.
+- `src/transform.js`: holds both forms and plays the burning leap between them (burn line, embers, flames, wisps).
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
-- `tools/`: how the model is generated from the character sheet (see `tools/README.md`).
+- `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
+  `tools/fox/` builds the fox in Blender.
 
 ## Temporary character
 

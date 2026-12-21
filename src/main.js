@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { loadFox } from "./fox.js";
+import { createShapeshifter } from "./transform.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
@@ -68,8 +70,10 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const scout = await loadCharacter();
-scene.add(scout.root);
+const [hero, fox] = await Promise.all([loadCharacter(), loadFox()]);
+const shifter = createShapeshifter(scene, hero, fox);
+if (params.get("form") === "fox") shifter.settle("fox");
+await renderer.compileAsync(scene, camera); // no hitch at the first switch
 
 const controls = createControls(renderer.domElement);
 
@@ -78,6 +82,7 @@ const cam = {
   yaw: 0, // start looking at her face
   pitch: 0.3,
   dist: 4,
+  zoom: 1,
   target: new THREE.Vector3(0, 0.85, 0),
 };
 
@@ -86,15 +91,25 @@ const WALK = 1.5;
 const RUN = 3.4;
 let turnRate = 0;
 
+// ?burn=0.45 freezes the switch at that second (starts from ?form)
+const burn = params.has("burn") ? Number(params.get("burn")) : null;
 // Debug views for checking the model: ?pose=front|side|back|three
 const pose = params.get("pose");
 if (pose) {
   cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
   cam.pitch = 0.08;
   cam.dist = 2.6;
-  cam.target.y = 0.75;
+  cam.target.y = burn !== null ? 1 : shifter.form === "fox" ? 0.45 : 0.75;
 }
 const demoWalk = params.has("walk");
+if (burn !== null) {
+  shifter.toggle();
+  player.pos.z = -burn * RUN;
+  for (let s = 0; s < burn; s += 1 / 120) {
+    player.pos.z += RUN / 120;
+    shifter.update(1 / 120, player.pos, 0, RUN, 0);
+  }
+}
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
@@ -113,6 +128,10 @@ const move = new THREE.Vector3();
 function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
+  if (input.transform && !pose) shifter.toggle();
+  const isFox = shifter.form === "fox";
+  const walkSpeed = isFox ? fox.walkSpeed : WALK;
+  const runSpeed = isFox ? fox.runSpeed : RUN;
   cam.yaw -= input.look;
 
   // Joystick is relative to where the camera looks.
@@ -131,17 +150,16 @@ function frame() {
     const step = diff * Math.min(1, dt * 10);
     player.heading += step;
     turnRate = step / dt;
-    targetSpeed = mag > 0.85 || input.run ? RUN * mag : WALK * Math.min(1, mag / 0.85);
+    targetSpeed = mag > 0.85 || input.run ? runSpeed * mag : walkSpeed * Math.min(1, mag / 0.85);
   } else {
     turnRate *= 0.8;
   }
   player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7);
+  player.speed = Math.max(player.speed, shifter.minSpeed);
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
-  scout.root.position.copy(player.pos);
-  scout.root.rotation.y = player.heading;
-  scout.update(dt, pose ? 0 : player.speed, turnRate);
+  if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate);
 
   // Camera follows smoothly; slowly drifts behind her while she walks.
   if (player.speed > 0.3 && !input.looking && !pose) {
@@ -149,12 +167,18 @@ function frame() {
     behind = Math.atan2(Math.sin(behind), Math.cos(behind));
     cam.yaw += behind * Math.min(1, dt * 0.6) * Math.min(1, player.speed / WALK);
   }
+  // The fox is lower and closer to the ground.
+  if (!pose) {
+    cam.target.y += ((isFox ? 0.55 : 0.85) - cam.target.y) * Math.min(1, dt * 3);
+    cam.zoom += ((isFox ? 0.8 : 1) - cam.zoom) * Math.min(1, dt * 3);
+  }
+  const dist = cam.dist * cam.zoom;
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
   camera.position.set(
-    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
-    cam.target.y + Math.sin(cam.pitch) * cam.dist,
-    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist,
+    cam.target.y + Math.sin(cam.pitch) * dist,
+    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist,
   );
   camera.lookAt(cam.target);
 

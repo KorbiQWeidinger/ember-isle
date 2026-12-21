@@ -1,7 +1,8 @@
 // Touch: the first finger is a floating joystick wherever it lands;
 // a second finger drags to swing the camera.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
-// (left-drag also works as the joystick).
+// (left-drag also works as the joystick), Space or F to change form.
+// On screen the round button changes form.
 const RADIUS = 56;
 
 export function createControls(el) {
@@ -13,6 +14,12 @@ export function createControls(el) {
   let lookX = 0;
   let lookDelta = 0;
   const keys = new Set();
+  let transform = false;
+  document.getElementById("shift").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    transform = true;
+    hint.classList.add("gone");
+  });
 
   function showStick(x, y) {
     ui.style.left = x + "px";
@@ -66,6 +73,7 @@ export function createControls(el) {
   el.addEventListener("pointercancel", end);
 
   addEventListener("keydown", (e) => {
+    if (!e.repeat && (e.code === "Space" || e.code === "KeyF")) transform = true;
     keys.add(e.code);
     hint.classList.add("gone");
   });
@@ -97,7 +105,9 @@ export function createControls(el) {
       }
       const look = lookDelta;
       lookDelta = 0;
-      return { x, y, run, look, looking: lookId !== null };
+      const change = transform;
+      transform = false;
+      return { x, y, run, look, transform: change, looking: lookId !== null };
     },
   };
 }
