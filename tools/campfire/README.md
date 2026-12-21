@@ -10,7 +10,8 @@ python sculpt.py 0.0022 hi                      # 11 stones, 5 split logs, branc
 python review.py hi out.png 4 0                 # quick look from the picture's camera (last number: turn, degrees)
 python bake.py hi 2048 bake                     # game mesh, UVs, baked textures (about 1.5 min)
 python export.py bake ../../public/props/campfire.glb campfire.blend
-python review.py campfire.glb out.png
+python settle.py ../../public/props/campfire.glb  # once per fresh export
+python review.py ../../public/props/campfire.glb out.png
 ```
 
 - `layout.py` turns picture positions into metres. Scale comes from the lantern in the same
@@ -26,3 +27,16 @@ python review.py campfire.glb out.png
 - Colours are set greyer than the picture because the game's light adds saturation. Check them in
   the game, not in Blender.
 - Flames, sparks, light and the embers' pulsing are drawn in the game (`src/campfire.js`).
+
+
+## Reviewing the final shape
+
+Run `settle.py` on a fresh GLB after export. This last pass works on the joined
+game mesh, preserving the baked maps and UVs. It tapers and tilts each stone,
+seats the fork on the right-hand stone and lowers the split logs into the coals.
+The .blend retains the pre-adjustment geometry. The hidden contact points and
+the slopes of the stones are estimates from the single front view.
+
+Check the right and rear views as well as the reference view. The fork should
+rest on the ring and the centre logs. In game, look for a pale heart and
+separate amber tips, with blackened wood still visible between the flames.
