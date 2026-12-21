@@ -1,38 +1,9 @@
 // The living part of the stone lantern: flame, glowing coals, sparks and firelight.
 // The stone and the railing come from public/props/lantern.glb (see tools/lantern/).
 import * as THREE from "three";
+import { OUTPUT, createSparks, fireMaterial } from "./fire.js";
 
 const FIRE_Y = 0.868; // floor of the firebox
-
-const NOISE = /* glsl */ `
-  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
-  float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.3) * 0.3 + noise(p * 4.3 + 3.1) * 0.15; }
-`;
-
-const OUTPUT = /* glsl */ `
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  #include <fog_fragment>
-`;
-
-function fireMaterial(time, vertexShader, fragmentShader, extra) {
-  const m = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    vertexShader: `uniform float uTime;\n#include <fog_pars_vertex>\n${vertexShader}`,
-    fragmentShader: `uniform float uTime;\n#include <fog_pars_fragment>\n${NOISE}\n${fragmentShader}`,
-    fog: true,
-    transparent: true,
-    depthWrite: false,
-    ...extra,
-  });
-  m.uniforms.uTime = time;
-  return m;
-}
 
 // Turns to face the camera but stays upright; one big tongue and two small ones.
 function createFlame(time) {
@@ -111,47 +82,6 @@ function createCoals(time) {
   return coals;
 }
 
-function createSparks(time, count = 9) {
-  const seeds = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) seeds.set([i / count, (i * 0.618) % 1, (i * 0.377) % 1], i * 3);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
-  const mat = fireMaterial(
-    time,
-    /* glsl */ `
-    uniform float uHeight;
-    varying float vLife;
-    void main() {
-      float life = fract(position.x + uTime * (0.22 + 0.16 * position.z));
-      float turn = position.y * 6.283 + life * 3.0 + uTime * 0.3;
-      float r = 0.02 + 0.09 * life;
-      vec3 p = vec3(cos(turn) * r, 0.04 + life * 0.27, sin(turn) * r);
-      vLife = life;
-      vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-      gl_Position = projectionMatrix * mvPosition;
-      gl_PointSize = max(1.5, 0.0055 * projectionMatrix[1][1] * uHeight / gl_Position.w);
-      #include <fog_vertex>
-    }`,
-    /* glsl */ `
-    varying float vLife;
-    void main() {
-      float d = length(gl_PointCoord - 0.5) * 2.0;
-      float a = smoothstep(1.0, 0.2, d) * smoothstep(0.0, 0.12, vLife) * smoothstep(1.0, 0.6, vLife);
-      gl_FragColor = vec4(vec3(2.6, 1.0, 0.2), a);
-      ${OUTPUT}
-    }`,
-  );
-  mat.uniforms.uHeight = { value: 800 };
-  const sparks = new THREE.Points(geo, mat);
-  sparks.position.y = FIRE_Y;
-  sparks.frustumCulled = false;
-  const size = new THREE.Vector2();
-  sparks.onBeforeRender = (renderer) => {
-    mat.uniforms.uHeight.value = renderer.getDrawingBufferSize(size).y / 2;
-  };
-  return sparks;
-}
-
 // The fire has no shadow map (too costly on phones), so the stone itself blocks
 // the light of its own fire everywhere except the firebox, its ledges and the eaves.
 function blockOwnFirelight(material) {
@@ -180,7 +110,9 @@ export function setupLantern(model) {
   const time = { value: 0 };
   const light = new THREE.PointLight(0xff8a3a, 1, 4.5, 2);
   light.position.y = FIRE_Y + 0.13;
-  model.add(createCoals(time), createFlame(time), createSparks(time), light);
+  const sparks = createSparks(time);
+  sparks.position.y = FIRE_Y;
+  model.add(createCoals(time), createFlame(time), sparks, light);
 
   return (dt, now) => {
     time.value = now % 1000; // keeps shader precision on phones

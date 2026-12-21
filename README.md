@@ -23,10 +23,11 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
   walk, run and idle by turning her bones.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
-- `src/lantern.js`: the stone lantern's flame, sparks and firelight.
+- `src/lantern.js`, `src/campfire.js`: the flames, sparks and firelight of the stone lantern and the campfire.
+- `src/fire.js`: what both fires share (noise, shader material, sparks).
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
-  `tools/lantern/` builds the stone lantern in Blender.
+  `tools/lantern/` and `tools/campfire/` build those props in Blender.
 
 ## Temporary character
 

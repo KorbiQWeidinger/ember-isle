@@ -2,6 +2,7 @@
 // Models live in public/props/: 1 unit = 1 metre, origin at ground centre, front facing +Z.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { setupCampfire } from "./campfire.js";
 import { setupLantern } from "./lantern.js";
 
 // colliders are in the prop's own metres and turn and scale with it:
@@ -14,6 +15,12 @@ const PROPS = [
     rotationY: 0.35,
     colliders: [{ type: "box", x: 0, z: 0, hx: 0.29, hz: 0.29 }],
     setup: setupLantern,
+  },
+  {
+    url: "./props/campfire.glb",
+    position: [0.95, 0, -2.9],
+    colliders: [{ type: "circle", x: 0, z: 0, r: 0.5 }],
+    setup: setupCampfire,
   },
 ];
 
