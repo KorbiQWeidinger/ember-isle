@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { createFoxFire } from "./foxFire.js";
 import { loadProps } from "./props.js";
 
 const params = new URLSearchParams(location.search);
@@ -38,7 +39,7 @@ const rim = new THREE.DirectionalLight(0xd8e2ff, 0.8);
 scene.add(rim);
 
 // The void: an endless floor in the background colour with faint specks,
-// so you can see her moving even though nothing else is there.
+// so you can see the fox moving between landmarks.
 function floorTexture() {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
@@ -69,8 +70,9 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const scout = await loadCharacter();
-scene.add(scout.root);
+const fox = await loadCharacter();
+scene.add(fox.root);
+const fire = createFoxFire(scene, fox.root);
 
 const props = loadProps(scene);
 
@@ -78,17 +80,21 @@ const controls = createControls(renderer.domElement);
 
 // Third-person camera that trails behind and can be swung around.
 const cam = {
-  yaw: 0, // start looking at her face
+  yaw: 1.08, // show the muzzle, flank markings and tail together
   pitch: 0.16, // low enough to see roofs; drag up or down to change
   dist: 4,
   target: new THREE.Vector3(0, 0.85, 0),
-  height: 0.85, // of the point it looks at, above her feet
+  height: 0.85, // of the point it looks at, above the paws
   clear: 1, // drops below 1 while a wall is in the way
 };
 
 const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
 const WALK = 1.5;
-const RUN = 3.4;
+const RUN = 5.2;
+const AIR_TIME = 0.7;
+const GRAVITY = 16;
+let airborne = 0;
+let launchY = 0;
 const PLAYER_RADIUS = 0.28;
 let turnRate = 0;
 
@@ -97,7 +103,6 @@ const pose = params.get("pose");
 if (pose) {
   cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
   cam.pitch = 0.08;
-  cam.dist = 2.6;
   cam.target.y = cam.height = 0.75;
 }
 const demoWalk = params.has("walk");
@@ -114,7 +119,8 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   // Portrait phones need the camera a little further back.
   camera.fov = camera.aspect < 1 ? 46 : 40;
-  if (!pose) cam.dist = camera.aspect < 1 ? 3.6 : 4;
+  const fit = 1.35 / (camera.aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  cam.dist = Math.max(pose ? 2.6 : 4, fit);
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 }
@@ -155,15 +161,30 @@ function frame() {
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
   props.resolveCollisions(player.pos, PLAYER_RADIUS);
-  const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
-  player.pos.y += step * Math.min(1, dt * 12);
+  const floorY = props.floorHeight(player.pos.x, player.pos.z);
+  if (input.jump && !airborne && !pose) {
+    launchY = player.pos.y;
+    airborne = dt;
+  } else if (airborne) {
+    airborne += dt;
+  }
+  if (airborne) {
+    // Stay on the launch parabola even when crossing a step mid-leap.
+    player.pos.y = launchY + 0.5 * GRAVITY * airborne * (AIR_TIME - airborne);
+    if (player.pos.y <= floorY) {
+      player.pos.y = floorY;
+      airborne = 0;
+    }
+  } else {
+    player.pos.y += (floorY - player.pos.y) * Math.min(1, dt * 12);
+  }
   props.update(dt, clock.elapsedTime);
 
-  scout.root.position.copy(player.pos);
-  scout.root.rotation.y = player.heading;
-  scout.update(dt, pose ? 0 : player.speed, turnRate);
+  fox.root.position.copy(player.pos);
+  fox.root.rotation.y = player.heading;
+  fox.update(dt, pose ? 0 : player.speed, turnRate, Math.min(1, airborne / AIR_TIME));
 
-  // Camera follows smoothly; slowly drifts behind her while she walks.
+  // Camera follows smoothly; slowly drifts behind the moving fox.
   if (player.speed > 0.3 && !input.looking && !pose) {
     let behind = player.heading + Math.PI - cam.yaw;
     behind = Math.atan2(Math.sin(behind), Math.cos(behind));
@@ -171,7 +192,8 @@ function frame() {
   }
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
-  cam.target.y += (player.pos.y + cam.height - cam.target.y) * Math.min(1, dt * 6);
+  const followY = airborne ? (player.pos.y + floorY) * 0.5 : player.pos.y;
+  cam.target.y += (followY + cam.height - cam.target.y) * Math.min(1, dt * 6);
   camera.position.set(
     cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
     cam.target.y + Math.sin(cam.pitch) * cam.dist,
@@ -182,8 +204,10 @@ function frame() {
   cam.clear = clear < cam.clear ? clear : cam.clear + (clear - cam.clear) * Math.min(1, dt * 3);
   if (cam.clear < 0.999) camera.position.lerpVectors(cam.target, camera.position, cam.clear);
   camera.lookAt(cam.target);
+  camera.updateMatrixWorld();
+  fire(dt, player.speed / RUN, camera);
 
-  // Keep the shadow-casting light centred on her.
+  // Keep the shadow-casting light centred on the fox.
   key.position.set(player.pos.x + 5, 10, player.pos.z + 6);
   key.target.position.copy(player.pos);
   rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);

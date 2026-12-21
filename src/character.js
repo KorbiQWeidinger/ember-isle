@@ -1,100 +1,135 @@
-// A rigged character with its own walk and run clips (temporary stand-in:
-// the CC0 "dragonkin" from grab3d.com). Clips are blended by speed.
-import * as THREE from "three";
+import { MathUtils } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const WALK_SPEED = 1.5; // m/s the walk clip looks right at
-const RUN_SPEED = 3.4;
+const { sin, cos, atan2, acos, hypot } = Math;
+const { lerp, smoothstep, clamp, damp } = MathUtils;
+const TAU = 2 * Math.PI;
 
-export async function loadCharacter(url = "./dragonkin.glb", height = 1.65) {
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const model = gltf.scene;
-  model.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.frustumCulled = false;
-    }
+// Solve in the fox's sagittal plane, measuring angles from straight down
+// toward +Z. Positive rotations around Three's X axis go the other way.
+function leg(node, front, side) {
+  const upper = node((front ? "Fore" : "Hind") + side);
+  const lower = node((front ? "Elbow" : "Knee") + side);
+  const ankle = node((front ? "Wrist" : "Hock") + side);
+  const paw = node((front ? "PawF" : "PawH") + side);
+  const a = lower.position.length();
+  const b = ankle.position.length();
+  const c = paw.position.length();
+  const angle = ({ y, z }) => atan2(z, -y);
+  const restA = angle(lower.position);
+  const restB = angle(ankle.position);
+  const restC = angle(paw.position);
+  const hip = upper.position.clone();
+  const foot = hip.clone().add(lower.position).add(ankle.position).add(paw.position);
+  const bend = front ? -1 : 1;
+
+  function plant(rise, reach, fold, toe, bob, pitch) {
+    // Remove torso motion and the last segment to find the wrist/hock target.
+    const end = restC - fold;
+    const y = foot.y + rise - bob - hip.y * cos(pitch) + hip.z * sin(pitch) + c * cos(end);
+    const z = foot.z + reach - hip.y * sin(pitch) - hip.z * cos(pitch) - c * sin(end);
+    const distance = hypot(y, z);
+    // The shoulder blade slides down the rib cage at full extension.
+    const slide = Math.min(0, a + b - distance - 0.001);
+    upper.position.y = hip.y + slide * cos(pitch);
+    upper.position.z = hip.z - slide * sin(pitch);
+    const dy = y - slide;
+    const d = hypot(dy, z);
+    const axis = atan2(z, -dy);
+    const joint = (u, v) => acos(clamp((d * d + u * u - v * v) / (2 * d * u), -1, 1));
+    const thigh = restA - axis - bend * joint(a, b);
+    const shin = restB - axis + bend * joint(b, a);
+    upper.rotation.x = thigh - pitch;
+    lower.rotation.x = shin - thigh;
+    ankle.rotation.x = fold - shin;
+    paw.rotation.x = toe - fold;
+  }
+
+  return function step(phase, stride, move, run, air, jump, bob, pitch) {
+    // Four evenly spaced footfalls at a walk. At speed the hind pair
+    // leads, then the fore pair catches the body before a suspended beat.
+    const start = (front ? lerp(0.25, 0.36, run) : 0) +
+      (side === "R" ? lerp(0.5, 0.12, run) : 0);
+    const t = (phase + 1 - start) % 1;
+    const stance = lerp(0.57, 0.30, run);
+    const swing = Math.max(0, (t - stance) / (1 - stance));
+    // Linear travel against player velocity on the ground. Ease the paw
+    // through its recovery arc with matching velocity at both ends.
+    const reach = stride * (stance / 2 - t + smoothstep(swing, 0, 1));
+    const lift = sin(Math.PI * swing) ** 2 * move;
+    const rise = lift * lerp(0.14, 0.26, run);
+    const extend = front ? smoothstep(jump, 0.16, 0.62) : 1 - smoothstep(jump, 0.45, 0.9);
+    const lead = side === "L" ? 0.075 : -0.075;
+    const leap = front ? 0.12 + 0.34 * extend + lead : -0.19 - 0.45 * extend - lead;
+    const fold = lerp(lift * (front ? 0.95 : 0.45), front ? 1.15 - extend : 0.85 + 0.4 * extend, air);
+    plant(lerp(rise, 0.32 - (front ? 0.12 : 0.025) * extend, air), lerp(reach, leap, air),
+      fold, lerp(lift * (1 - swing), 0.85 - 0.55 * extend, air), bob, pitch);
+  };
+}
+
+export async function loadCharacter(url = "./fox.glb") {
+  const { scene: root } = await new GLTFLoader().loadAsync(url);
+  root.traverse((object) => {
+    if (object.isMesh) object.castShadow = true;
   });
-
-  // Scale to the wanted height with the feet on the ground.
-  const box = new THREE.Box3().setFromObject(model);
-  const s = height / (box.max.y - box.min.y);
-  model.scale.multiplyScalar(s);
-  model.position.y = -box.min.y * s;
-  const root = new THREE.Group();
-  root.add(model);
-
-  // Remove root motion: the game moves the character, not the clip.
-  for (const clip of gltf.animations) {
-    for (const track of clip.tracks) {
-      if (/hips\.position$/i.test(track.name)) {
-        const v = track.values;
-        for (let i = 0; i < v.length; i += 3) {
-          v[i] = v[0];
-          v[i + 2] = v[2];
-        }
-      }
-    }
-  }
-
-  const mixer = new THREE.AnimationMixer(model);
-  const clip = (n) => gltf.animations.find((a) => a.name.toLowerCase() === n);
-  const walk = mixer.clipAction(clip("walk"));
-  const run = mixer.clipAction(clip("run"));
-  walk.play();
-  run.play();
-
-  // Idle: the rest pose, plus breathing and a slow look around.
-  const X = new THREE.Vector3(1, 0, 0);
-  const Y = new THREE.Vector3(0, 1, 0);
-  const Z = new THREE.Vector3(0, 0, 1);
-  const pq = new THREE.Quaternion();
-  const rq = new THREE.Quaternion();
-  const mq = new THREE.Quaternion();
-  // Turn a bone about an axis given in the model's space (x = its left, z = forward).
-  // The mixer skips bones whose blended value did not change, so every turn
-  // is undone before the next frame's mixer update.
-  const undo = new Map();
-  function turn(name, axis, angle) {
-    const b = model.getObjectByName(name);
-    if (!b || !angle) return;
-    if (!undo.has(b)) undo.set(b, b.quaternion.clone());
-    b.parent.getWorldQuaternion(pq).premultiply(mq);
-    rq.setFromAxisAngle(axis, angle);
-    b.quaternion.premultiply(pq.clone().invert().multiply(rq).multiply(pq));
-    b.updateMatrixWorld(true);
-  }
-  let move = 0;
+  const node = (name) => {
+    const pivot = root.getObjectByName(name);
+    if (!pivot) throw new Error(`Missing fox pivot: ${name}`);
+    return pivot;
+  };
+  const body = node("Body");
+  const height = body.position.y;
+  const neck = node("Neck");
+  const head = node("Head");
+  const ears = [node("EarL"), node("EarR")];
+  const tail = ["Tail", "TailMid", "TailTip"].map(node);
+  const legs = ["L", "R"].flatMap(side => [leg(node, true, side), leg(node, false, side)]);
   let time = 0;
   let phase = 0;
-  const walkLen = walk.getClip().duration;
-  const runLen = run.getClip().duration;
+  let turn = 0;
+  let landing = 1;
+  let jumping = false;
 
-  function update(dt, speed = 0) {
+  // Translation (including the ballistic arc) and heading belong to main.
+  function update(dt, speed = 0, turnRate = 0, jump = 0) {
     time += dt;
-    move += (THREE.MathUtils.clamp(speed / 0.6, 0, 1) - move) * Math.min(1, dt * 8);
-    const r = THREE.MathUtils.clamp((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
+    turn = damp(turn, clamp(turnRate / 5, -1, 1), 9, dt);
+    landing = jumping && !jump ? 0 : landing + dt;
+    jumping = jump > 0;
+    const recoil = sin(Math.PI * Math.min(1, landing / 0.22)) ** 2;
+    const air = smoothstep(jump, 0, 0.22) * (1 - smoothstep(jump, 0.74, 1));
+    const move = Math.min(1, speed / 0.8);
+    const run = smoothstep(speed, 1.5, 4.6);
+    const stride = lerp(1, 2.22, run);
+    // Shorter steps at low stick deflection keep the stance speed matched.
+    if (move > 0) phase = (phase + dt * speed / (stride * move)) % 1;
 
-    // Shared phase keeps both clips' feet in step while blending.
-    const rate = THREE.MathUtils.lerp(speed / WALK_SPEED, speed / RUN_SPEED, r);
-    phase = (phase + (dt * Math.max(rate, 0)) / THREE.MathUtils.lerp(walkLen, runLen, r)) % 1;
-    walk.time = phase * walkLen;
-    run.time = phase * runLen;
-    walk.setEffectiveWeight((1 - r) * move);
-    run.setEffectiveWeight(r * move);
-    walk.timeScale = run.timeScale = 0;
-    for (const [b, q] of undo) b.quaternion.copy(q);
-    undo.clear();
-    mixer.update(0);
+    const cycle = phase * TAU;
+    const bound = cos(cycle + 0.8);
+    const breath = sin(time * 2.5);
+    const idle = (1 - move) * (1 - air);
+    const walkBob = -0.043 + 0.018 * cos(2 * cycle - 0.45);
+    const bob = lerp(walkBob, -0.044 + 0.085 * bound, run) * move * (1 - air)
+      + 0.008 * breath * idle - 0.105 * recoil;
+    const pitch = lerp(0.085 * sin(cycle - 1.85) * run, -0.32 * cos(Math.PI * jump), air)
+      + 0.04 * recoil;
+    body.position.y = height + bob;
+    body.rotation.x = pitch;
+    for (const step of legs) step(phase, stride * move, move, run, air, jump, bob, pitch);
 
-    const idle = 1 - move;
-    // The rest pose is an A-pose: lower the arms to the sides.
-    model.updateWorldMatrix(true, true);
-    model.getWorldQuaternion(mq).invert();
-    turn("LeftArm", Z, -0.45 * idle);
-    turn("RightArm", Z, 0.45 * idle);
-    turn("Spine01", X, Math.sin(time * 2) * 0.02 * idle);
-    turn("Head", Y, Math.sin(time * 0.5) * 0.25 * idle * idle);
+    neck.rotation.set(0.13 * run + 0.015 * breath - pitch * 0.45, turn * 0.17, -turn * 0.16);
+    head.rotation.set(-0.09 * run - pitch * 0.36 + bob * 0.35,
+      idle * 0.27 * sin(time * 0.82) + turn * 0.16, idle * 0.05 * sin(time * 1.4));
+    ears.forEach((ear, i) => {
+      const flick = Math.max(0, cos(time * 1.8 + i * 0.47)) ** 36;
+      ear.rotation.x = -0.35 * run - 0.23 * air - 0.28 * flick;
+    });
+    tail.forEach((part, i) => {
+      const sway = lerp(sin(time * 2 - i * 0.7), sin(cycle - i * 0.6) * 0.55, move);
+      part.rotation.y = 0.19 * sway + turn * 0.22;
+      part.rotation.x = (i === 0 ? 0.36 * run + 0.38 * air : 0.04)
+        + 0.05 * sin(time * 3 - i) + 0.095 * move * sin(cycle - i * 0.9);
+    });
   }
 
   return { root, update };

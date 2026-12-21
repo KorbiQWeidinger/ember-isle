@@ -16,6 +16,12 @@ export function createControls(el) {
   let lookY = 0;
   let lookDelta = 0;
   let tiltDelta = 0;
+  let jumpQueued = false;
+  const jumpButton = document.getElementById("jump");
+  jumpButton.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    jumpQueued = true;
+  });
   const keys = new Set();
   const gamepad = createGamepad();
 
@@ -73,10 +79,17 @@ export function createControls(el) {
   el.addEventListener("pointercancel", end);
 
   addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !e.repeat) jumpQueued = true;
     keys.add(e.code);
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
-  addEventListener("blur", () => keys.clear());
+  addEventListener("blur", () => {
+    keys.clear();
+    jumpQueued = false;
+    if (stick) end({ pointerId: stick.id });
+    lookId = null;
+    lookDelta = tiltDelta = 0;
+  });
 
   return {
     read(dt) {
@@ -109,7 +122,9 @@ export function createControls(el) {
       lookDelta = 0;
       const tilt = tiltDelta + pad.tilt;
       tiltDelta = 0;
-      return { x, y, run, look, tilt, looking: lookId !== null || pad.looking };
+      const jump = jumpQueued || pad.pressed.has("A");
+      jumpQueued = false;
+      return { x, y, run, jump, look, tilt, looking: lookId !== null || pad.looking };
     },
   };
 }
