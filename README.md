@@ -22,8 +22,11 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
   walk, run and idle by turning her bones.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
+- `src/props.js`: list of scenery models with their position and colliders; add new props here.
+- `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
-- `tools/`: how the model is generated from the character sheet (see `tools/README.md`).
+- `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
+  `tools/lantern/` builds the stone lantern in Blender.
 
 ## Temporary character
 

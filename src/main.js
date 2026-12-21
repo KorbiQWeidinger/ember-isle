@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { loadProps } from "./props.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
@@ -24,9 +25,9 @@ const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 10
 scene.add(new THREE.HemisphereLight(0xf3ebe0, 0x7d7368, 1.6));
 const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
 key.castShadow = true;
-key.shadow.mapSize.set(1024, 1024);
-key.shadow.camera.left = key.shadow.camera.bottom = -2.5;
-key.shadow.camera.right = key.shadow.camera.top = 2.5;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -5;
+key.shadow.camera.right = key.shadow.camera.top = 5; // wide enough for the shadows of props nearby
 key.shadow.camera.near = 1;
 key.shadow.camera.far = 20;
 key.shadow.bias = -0.0005;
@@ -71,6 +72,8 @@ scene.add(floor);
 const scout = await loadCharacter();
 scene.add(scout.root);
 
+const props = loadProps(scene);
+
 const controls = createControls(renderer.domElement);
 
 // Third-person camera that trails behind and can be swung around.
@@ -84,6 +87,7 @@ const cam = {
 const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
 const WALK = 1.5;
 const RUN = 3.4;
+const PLAYER_RADIUS = 0.28;
 let turnRate = 0;
 
 // Debug views for checking the model: ?pose=front|side|back|three
@@ -139,6 +143,9 @@ function frame() {
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
+  props.resolveCollisions(player.pos, PLAYER_RADIUS);
+  props.update(dt, clock.elapsedTime);
+
   scout.root.position.copy(player.pos);
   scout.root.rotation.y = player.heading;
   scout.update(dt, pose ? 0 : player.speed, turnRate);
@@ -159,7 +166,7 @@ function frame() {
   camera.lookAt(cam.target);
 
   // Keep the shadow-casting light centred on her.
-  key.position.set(player.pos.x + 2.5, 5, player.pos.z + 3);
+  key.position.set(player.pos.x + 5, 10, player.pos.z + 6);
   key.target.position.copy(player.pos);
   rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);
 
