@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { createForest } from "./forest.js";
+import { islandTrees } from "./planting.js";
 import { loadProps } from "./props.js";
+import "./shadowEdge.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+const canvas = document.createElement("canvas");
+// No alpha in the canvas: otherwise the page shines through the soft edges of leaves and straw.
+const context = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -73,6 +79,7 @@ const scout = await loadCharacter();
 scene.add(scout.root);
 
 const props = loadProps(scene);
+const forest = createForest(scene, { trees: islandTrees() });
 
 const controls = createControls(renderer.domElement);
 
@@ -154,6 +161,7 @@ function frame() {
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
+  forest.resolveCollisions(player.pos, PLAYER_RADIUS);
   props.resolveCollisions(player.pos, PLAYER_RADIUS);
   const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
   player.pos.y += step * Math.min(1, dt * 12);
@@ -188,6 +196,7 @@ function frame() {
   key.target.position.copy(player.pos);
   rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);
 
+  forest.update(camera, player.pos, clock.elapsedTime);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
