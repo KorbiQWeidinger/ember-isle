@@ -40,3 +40,7 @@ The game currently uses `public/dragonkin.glb` (CC0, from grab3d.com, rigged wit
 walk and run clips; decimated to 60k triangles and 1024 px textures with
 glTF-Transform) through `src/character.js`. The earlier scout (`src/scout.js`,
 `public/scout.glb`) is kept but not loaded.
+
+## Art direction
+
+See the [visual guide](art/README.md) and [reusable asset brief](art/prompt.md) before creating or reviewing models.
