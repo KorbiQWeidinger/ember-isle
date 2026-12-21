@@ -3,10 +3,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { setupCampfire } from "./campfire.js";
+import { setupCottage } from "./cottage.js";
+import { setupCrystal } from "./crystal.js";
 import { setupLantern } from "./lantern.js";
 
 // colliders are in the prop's own metres and turn and scale with it:
 //   { type: "circle", x, z, r } or { type: "box", x, z, hx, hz } (hx, hz = half sizes)
+// A box with a height `h` also keeps the camera from looking through it.
+// floors (optional) are places to stand on: { x0, x1, z0, z1, y }, y = height of the top.
 // setup(model) is optional and may return an update(dt, time) function.
 const PROPS = [
   {
@@ -21,6 +25,38 @@ const PROPS = [
     position: [0.95, 0, -2.9],
     colliders: [{ type: "circle", x: 0, z: 0, r: 0.5 }],
     setup: setupCampfire,
+  },
+  {
+    url: "./props/crystal.glb",
+    position: [2.1, 0, -4.4],
+    rotationY: -0.35,
+    colliders: [{ type: "box", x: 0, z: 0, hx: 0.24, hz: 0.24 }],
+    setup: setupCrystal,
+  },
+  {
+    url: "./props/cottage.glb",
+    position: [4, 0, -17],
+    rotationY: 0.3,
+    colliders: [
+      { type: "box", x: 0, z: 0, hx: 3.95, hz: 2.4, h: 4.4 }, // house
+      { type: "box", x: -0.09, z: 2.9, hx: 1.6, hz: 0.7, h: 4 }, // front bay with the door
+      { type: "box", x: -1.52, z: 4.15, hx: 0.12, hz: 0.65 }, // porch railings
+      { type: "box", x: 1.44, z: 4.15, hx: 0.12, hz: 0.65 },
+      { type: "box", x: -1.3, z: 4.75, hx: 0.22, hz: 0.1 }, // beside the steps
+      { type: "box", x: 1.4, z: 4.75, hx: 0.14, hz: 0.1 },
+      { type: "box", x: -1.14, z: 5.0, hx: 0.05, hz: 0.25 },
+      { type: "box", x: 1.32, z: 5.0, hx: 0.05, hz: 0.25 },
+      { type: "box", x: -2.53, z: 2.98, hx: 0.95, hz: 0.36 }, // firewood
+      { type: "circle", x: 2.55, z: 3.72, r: 0.36 }, // barrels
+      { type: "circle", x: 4.45, z: 2.25, r: 0.36 },
+      { type: "circle", x: 0.98, z: 3.95, r: 0.2 }, // flower pot
+    ],
+    floors: [
+      { x0: -1.65, x1: 1.55, z0: 3.4, z1: 4.76, y: 0.74 }, // porch
+      { x0: -1.1, x1: 1.25, z0: 4.6, z1: 5.17, y: 0.5 }, // steps
+      { x0: -1.1, x1: 1.25, z0: 5.1, z1: 5.48, y: 0.26 },
+    ],
+    setup: setupCottage,
   },
 ];
 
@@ -40,8 +76,13 @@ export function loadProps(scene, list = PROPS) {
       hx: c.type === "box" ? c.hx * scale : 0,
       hz: c.type === "box" ? c.hz * scale : 0,
       r: c.type === "circle" ? c.r * scale : 0,
+      h: (c.h ?? 0) * scale,
     }));
   });
+  const walls = colliders.filter((c) => c.h > 0);
+  const floors = list.flatMap(({ position, rotationY = 0, scale = 1, floors = [] }) =>
+    floors.map((f) => ({ ...f, y: f.y * scale, ox: position[0], oz: position[2], cos: Math.cos(rotationY) / scale, sin: Math.sin(rotationY) / scale })),
+  );
 
   // Models stream in after the game has started; colliders work from the first frame.
   const ready = Promise.all(
@@ -88,9 +129,48 @@ export function loadProps(scene, list = PROPS) {
     }
   }
 
+  /** Height of the ground, porch or step under a point. */
+  function floorHeight(x, z) {
+    let y = 0;
+    for (const f of floors) {
+      const lx = (x - f.ox) * f.cos - (z - f.oz) * f.sin;
+      const lz = (x - f.ox) * f.sin + (z - f.oz) * f.cos;
+      if (lx > f.x0 && lx < f.x1 && lz > f.z0 && lz < f.z1) y = Math.max(y, f.y);
+    }
+    return y;
+  }
+
+  /** How far one can see from `from` towards `to` before a wall: 1 = all the way. */
+  function clearView(from, to, margin = 0.3) {
+    let clear = 1;
+    for (const c of walls) {
+      const ax = (from.x - c.x) * c.cos - (from.z - c.z) * c.sin;
+      const az = (from.x - c.x) * c.sin + (from.z - c.z) * c.cos;
+      const dx = (to.x - from.x) * c.cos - (to.z - from.z) * c.sin;
+      const dz = (to.x - from.x) * c.sin + (to.z - from.z) * c.cos;
+      let enter = 0;
+      let leave = clear;
+      for (const [a, d, half] of [[ax, dx, c.hx + margin], [az, dz, c.hz + margin]]) {
+        if (Math.abs(d) < 1e-6) {
+          if (Math.abs(a) > half) leave = -1;
+          continue;
+        }
+        const t0 = (-half - a) / d;
+        const t1 = (half - a) / d;
+        enter = Math.max(enter, Math.min(t0, t1));
+        leave = Math.min(leave, Math.max(t0, t1));
+      }
+      // Leaving a wall's margin is fine (the player may stand right against it).
+      if (enter > 0 && enter < leave && from.y + (to.y - from.y) * enter < c.h) clear = enter;
+    }
+    return clear;
+  }
+
   return {
     ready,
     resolveCollisions,
+    floorHeight,
+    clearView,
     update(dt, time) {
       for (const u of updates) u(dt, time);
     },

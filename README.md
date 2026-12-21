@@ -4,10 +4,11 @@ A free browser game, built for phones first (Three.js + Vite).
 
 **Step 1:** the scout walking around in an empty space.
 
-- **Phone:** drag anywhere to walk, push further to run. A second finger turns the camera.
+- **Phone:** drag anywhere to walk, push further to run. A second finger turns and tilts the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
+  `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
 
 ## Develop
 
@@ -23,11 +24,13 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
   walk, run and idle by turning her bones.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
+- `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`, `src/campfire.js`: the flames, sparks and firelight of the stone lantern and the campfire.
 - `src/fire.js`: what both fires share (noise, shader material, sparks).
+- `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
-  `tools/lantern/` and `tools/campfire/` build those props in Blender.
+  `tools/lantern/`, `tools/campfire/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender.
 
 ## Temporary character
 
