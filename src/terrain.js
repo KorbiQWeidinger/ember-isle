@@ -185,8 +185,8 @@ const ROCKS = (() => {
   let a = -Math.PI;
   let i = 0;
   while (a < Math.PI - 0.03) {
-    const s = 0.92 + rnd() * 0.22;
-    const next = walkAlong(a, 2.45 * s);
+    const s = 1.12 + rnd() * 0.22;
+    const next = walkAlong(a, 2.5 * s);
     const mid = (a + next) / 2;
     const wall = wallAt(mid);
     const standing = wall > 0.12;
@@ -194,20 +194,20 @@ const ROCKS = (() => {
     const [x1, z1] = edgeAt(mid + 0.03);
     const along = Math.hypot(x1 - x0, z1 - z0);
     const [nx, nz] = [(z1 - z0) / along, (x0 - x1) / along]; // straight out over the edge
-    const out = (standing ? 1.15 : 1.25) + rnd() * 0.25;
+    const out = (standing ? 1.4 : 1.5) + rnd() * 0.25;
     const face = Math.atan2(nx, nz) + (standing ? Math.PI : 0);
     const turn = face + ((i++ * 3) % 4) * (Math.PI / 2) + (rnd() - 0.5) * 0.35;
-    const high = standing ? s * lerp(0.35, 1.02, wall) : s;
+    const high = standing ? s * lerp(0.4, 1.04, wall) : s;
     // The rim is low at the cove, to look down the cliffs there.
     const cove = 1 - smoothstep(Math.abs(Math.abs(mid) - 3.08), 0.1, 0.4);
-    const y = standing ? -0.12 : -3.22 * s + 0.2 + rnd() * 0.45 - 0.55 * cove;
+    const y = standing ? -0.12 : -2.42 * s + 0.2 + rnd() * 0.45 - 0.55 * cove;
     const [x, z] = edgeAt(mid);
     add(x + nx * out, y, z + nz * out, turn, s, high, standing ? "wall" : "drop");
     a = next;
   }
   // Fallen pieces at the foot of the wall, and where it ends.
   for (const [x, z, s] of [[12.6, -2.6, 0.42], [12.4, -9.5, 0.36], [11.6, -21.6, 0.5], [-1.6, -24, 0.38], [-9.4, -21, 0.52], [-11.6, -15.2, 0.34], [-10.9, -1.6, 0.4], [9.6, 6.6, 0.34]])
-    add(x, groundHeight(x, z) - s * 0.9, z, rnd() * 6.3, s, s, "fallen");
+    add(x, groundHeight(x, z) - s * 0.5, z, rnd() * 6.3, s, s, "fallen");
   // Rocks standing out in the mist.
   for (const [x, y, z, s] of [[-21, -3.6, -9, 1.3], [-18.5, -4, 0, 1], [-17, -2.6, -14.5, 1.15], [-20, -3.2, 9, 1.4], [21, -3.4, 7, 1.35], [6, -4, 18.5, 1.2], [-8, -3.5, 17, 1.4]])
     add(x, y, z, rnd() * 6.3, s, s * 1.15, "sea");
@@ -221,7 +221,7 @@ export const ROCK_SOLIDS = ROCKS.filter((r) => r.kind === "wall" || r.kind === "
   scale: r.sx,
   colliders: [
     r.kind === "wall"
-      ? { type: "box", x: 0, z: 0, hx: 1.5, hz: 1.4, h: (3 * r.sy) / r.sx }
+      ? { type: "box", x: 0, z: 0, hx: 1.45, hz: 1.45, h: (2.4 * r.sy) / r.sx }
       : { type: "circle", x: 0, z: 0, r: 1.5 },
   ],
 }));
@@ -418,6 +418,14 @@ function tuftGeometry() {
   return g;
 }
 
+/** Both sides of a blade are lit alike. */
+function lightBothSides(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <normal_fragment_begin>",
+    "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;",
+  );
+}
+
 function tuftMaterial(time) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (shader) => {
@@ -433,12 +441,8 @@ function tuftMaterial(time) {
         float gust = sin(uTime * 1.3 + spot.x * 0.5 + spot.y * 0.3) + 0.5 * sin(uTime * 3.1 + spot.x * 1.7);
         transformed.x += gust * 0.09 * position.y * position.y / 0.4;`,
       )
-      // Both sides of a blade are lit alike.
       .replace("#include <defaultnormal_vertex>", "vec3 transformedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);");
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;",
-    );
+    lightBothSides(shader);
   };
   return m;
 }
@@ -530,10 +534,10 @@ function spread() {
 
 const NEAR = 8.5; // metres within which a rock is drawn in full detail
 const CASTING = 7.5; // and within which it throws a shadow
-const ROCK_SIZE = 2.6; // radius of a sphere around a rock of scale 1
+const ROCK_SIZE = 2.45; // radius of a sphere around a rock of scale 1
 
 /** Draws each rock in view once, light or detailed by distance, from three instanced meshes. */
-function createRocks(scene, near, far) {
+function createRocks(scene, near, far, moss) {
   const make = (mesh) => {
     mesh.material.onBeforeCompile = addMist;
     mesh.material.color.set(0xfff4e6); // the sky light alone would turn the grey stone blue
@@ -546,6 +550,14 @@ function createRocks(scene, near, far) {
   };
   const detailed = make(near);
   const light = make(far);
+  // Blades and leaves on the rocks close by.
+  const cover = make(moss);
+  cover.material.side = THREE.DoubleSide;
+  cover.material.onBeforeCompile = (shader) => {
+    addMist(shader);
+    lightBothSides(shader);
+  };
+  cover.instanceMatrix = detailed.instanceMatrix;
   // Shadows need the rocks around the player, in view or not: this one is only drawn for the shadow map.
   const casters = make(near);
   let casting = 0;
@@ -562,7 +574,7 @@ function createRocks(scene, near, far) {
       new THREE.Quaternion().setFromAxisAngle(up, r.turn),
       new THREE.Vector3(r.sx, r.sy, r.sx),
     ),
-    sphere: new THREE.Sphere(new THREE.Vector3(r.x, r.y + 1.6 * r.sy, r.z), ROCK_SIZE * Math.max(r.sx, r.sy)),
+    sphere: new THREE.Sphere(new THREE.Vector3(r.x, r.y + 1.2 * r.sy, r.z), ROCK_SIZE * Math.max(r.sx, r.sy)),
   }));
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
@@ -581,7 +593,7 @@ function createRocks(scene, near, far) {
       }
       if (r.kind !== "drop" && r.kind !== "sea" && Math.hypot(r.x - player.x, r.z - player.z) < CASTING) casters.setMatrixAt(casting++, r.matrix);
     }
-    detailed.count = d;
+    detailed.count = cover.count = d;
     light.count = l;
     casters.count = casting; // the shadow pass skips meshes without instances
     for (const m of [detailed, light, casters]) m.instanceMatrix.needsUpdate = true;
@@ -613,7 +625,7 @@ export function createTerrain(scene) {
   const rocks = new GLTFLoader().loadAsync("./props/cliff.glb").then(({ scene: model }) => {
     const part = (name) => model.getObjectByName(name);
     for (const t of [part("cliff_near").material.map, part("cliff_near").material.normalMap]) t.anisotropy = 4;
-    drawRocks = createRocks(scene, part("cliff_near"), part("cliff_far"));
+    drawRocks = createRocks(scene, part("cliff_near"), part("cliff_far"), part("cliff_moss"));
     areas.push(...scatter(scene, part("boulder").geometry, part("boulder").material, stones, 22));
   });
 

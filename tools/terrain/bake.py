@@ -8,7 +8,7 @@ import xatlas
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from skimage.measure import marching_cubes
-from sculpt_noise import facet_slope, noise
+from sculpt_noise import noise
 
 W = sys.argv[1]
 
@@ -41,6 +41,30 @@ def decimate(v, f, tris):
     N = np.array([q.normal for q in me.vertices], np.float32)
     bm.free()
     return V, T, N
+
+
+def facet(V, F, limit=np.radians(28)):
+    """Split vertices along sharp edges, so flat faces are lit flat and the normal map has nothing to undo."""
+    e1, e2 = V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]
+    big = np.cross(e1, e2)                       # length = twice the area: large faces lead
+    unit = big / np.maximum(np.linalg.norm(big, axis=1, keepdims=True), 1e-12)
+    around = {}
+    for t, tri in enumerate(F):
+        for v in tri:
+            around.setdefault(int(v), []).append(t)
+    new, nv, nn, nf = {}, [], [], np.zeros_like(F)
+    for t, tri in enumerate(F):
+        for k, v in enumerate(tri):
+            near = [q for q in around[int(v)] if unit[q] @ unit[t] > np.cos(limit)]
+            n = big[near].sum(0) if near else unit[t]
+            n = n / max(np.linalg.norm(n), 1e-12)
+            key = (int(v), *np.round(n, 2))
+            if key not in new:
+                new[key] = len(nv)
+                nv.append(V[v])
+                nn.append(n)
+            nf[t, k] = new[key]
+    return np.array(nv, np.float32), nf, np.array(nn, np.float32)
 
 
 def closed(d, lo, vox, gap=0.05):
@@ -94,11 +118,61 @@ def fibres(P, N, seed):
     return out
 
 
+LEAF = [(0, 1), (0.3, 0.42), (0.62, 0.78), (0.95, 0.4), (1.45, 0.72), (1.95, 0.28), (2.6, 0.34), (np.pi, 0.16)]
+
+
+def cover(z, d, moss, lo, vox, blades=2600):
+    """Real blades of moss and fallen leaves on the detailed block, coloured per vertex."""
+    rng = np.random.default_rng(9)
+    val = lambda A, Q: map_coordinates(A, ((Q - lo) / vox).T, order=1, mode="nearest")
+    slope = lambda Q: np.stack([val(d, Q + vox * k) - val(d, Q - vox * k) for k in np.eye(3)], -1) / (2 * vox)
+    P = z["v"]
+    P = P[(val(moss, P) > 0.55) & (P[:, 2] > 0.2)]
+    G = slope(P)
+    # Thickest where a cushion ends at an edge: that is where it shows against the stone.
+    rim = np.clip(1.15 - G[:, 2], 0.12, 1)
+    clump = np.clip(noise(P, 0.13, 91) + 0.35, 0.01, 1) ** 2
+    P = P[rng.choice(len(P), blades, replace=False, p=(rim * clump) / (rim * clump).sum())]
+    G = slope(P)
+    G /= np.linalg.norm(G, axis=1, keepdims=True)
+    hue = noise(P, 0.55, 71) + 0.45 * noise(P, 0.12, 72) + rng.normal(0, 0.12, len(P))
+    c = np.stack([np.interp(hue, [-0.3, 0.1, 0.7], [srgb(q)[k] for q in ("7d7838", "a5803c", "a06236")]) for k in range(3)], -1)
+    way = G * 0.8 + [0, 0, 0.35] + rng.normal(0, 0.45, P.shape)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(way, rng.normal(0, 1, P.shape))
+    side *= 0.0085 / np.linalg.norm(side, axis=1, keepdims=True)
+    tall = rng.uniform(0.03, 0.075, (len(P), 1))
+    root = P - G * 0.008
+    V = [np.stack([root - side, root + side, root + way * tall], 1).reshape(-1, 3)]
+    C = [np.stack([c * 0.5, c * 0.5, c * 1.3], 1).reshape(-1, 3)]
+    N = [np.repeat(G * 0.6 + [0, 0, 0.5], 3, 0)]
+    F = [np.arange(3 * len(P)).reshape(-1, 3)]
+    for i, q in enumerate(z["leaves"]):
+        for _ in range(30):      # rest on top of the moss
+            q = q + np.array([0, 0, 0.006]) * (val(d, q[None])[0] < 0.008)
+        g = slope(q[None])[0]
+        g /= np.linalg.norm(g)
+        a = np.cross(g, [np.cos(i * 2.3), np.sin(i * 2.3), 0.1])
+        a /= np.linalg.norm(a)
+        b = np.cross(g, a)
+        outline = LEAF + [(-t, l) for t, l in LEAF[-2:0:-1]]
+        pts = [q] + [q + (a * np.sin(t) + b * np.cos(t)) * l * 0.09 + g * 0.03 * l * l for t, l in outline]
+        n, at = len(outline), sum(map(len, V))
+        V.append(np.array(pts))
+        C.append(np.tile(srgb(("b8402a", "cf7a30", "cf7a30", "d08a3a", "b8402a", "c04a2c", "cf7a30")[i % 7]), (n + 1, 1)))
+        N.append(np.tile(g, (n + 1, 1)))
+        F.append(np.array([(at, at + 1 + k, at + 1 + (k + 1) % n) for k in range(n)]))
+    N = np.concatenate(N)
+    np.savez(f"{W}/cliff_moss_mesh.npz", v=np.concatenate(V), f=np.concatenate(F), c=np.concatenate(C),
+             n=N / np.linalg.norm(N, axis=1, keepdims=True), uv=np.zeros((len(N), 2)))
+
+
 def bake(name, tris, res, out):
     z = np.load(f"{W}/{name}.npz")
     d, moss, root, lo, vox = z["d"].astype(np.float32), z["moss"].astype(np.float32), z["root"].astype(np.float32), z["lo"], float(z["vox"])
     v, f = (z["v"], z["f"]) if tris > 1000 else closed(d, lo, vox)
-    V, F, N = decimate(v, f, tris)
+    V, F, _ = decimate(v, f, tris)
+    V, F, N = facet(V, F)
     at = xatlas.Atlas()
     at.add_mesh(V, F)
     co = xatlas.ChartOptions()
@@ -123,11 +197,11 @@ def bake(name, tris, res, out):
         return np.stack([fn(Q + e * k) - fn(Q - e * k) for k in np.eye(3)], -1) / (2 * e)
 
     # From the simple mesh onto the sculpted surface.
-    lift = lambda Q: val(d, Q) - val(moss, Q) * 0.026
+    lift = lambda Q: val(d, Q)
     for _ in range(4):
         g = grad(lift, P, vox)
         P = P - np.clip(lift(P), -0.05, 0.05)[:, None] * g / np.maximum((g * g).sum(1, keepdims=True), 0.3)
-    g = grad(lift, P, vox * 0.8)
+    g = grad(lift, P, vox * 1.2)
     G = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
 
     mossy = np.clip(val(moss, P) * 1.5, 0, 1)
@@ -139,44 +213,44 @@ def bake(name, tris, res, out):
         ao -= w * np.clip(1 - val(d, P + G * s) / s, 0, 1)
     ao = np.clip(ao, 0.08, 1) * np.clip(0.55 + 0.45 * ramp(P[:, 2], -0.05, 0.5), 0, 1)
     # Worn edges: the field curves away on both sides.
-    e = 0.034
+    e = 0.02
     lap = sum(val(d, P + e * k) + val(d, P - e * k) for k in np.eye(3)) - 6 * val(d, P)
-    edge = ramp(lap / e, 0.42, 1.15) * (1 - mossy) * (1 - rooty)
+    edge = ramp(lap / e + 0.35 * noise(P, 0.06, 33), 0.5, 1.4) * ramp(noise(P, 0.17, 34), -0.6, 0.3) * (1 - mossy) * (1 - rooty)
     crease = ramp(-lap / e, 0.35, 1.3)
 
     # Fine relief below the size of the sculpt grid.
     def stone(Q):
-        return (0.0045 * noise(Q, 0.07, 22) + 0.0028 * noise(Q, 0.03, 25) + 0.0016 * noise(Q, 0.013, 23))
+        return (0.0022 * noise(Q * [1, 1, 1.6], 0.05, 22) + 0.0016 * noise(Q, 0.024, 25) + 0.0011 * noise(Q, 0.012, 23))
 
-    flakes = facet_slope(P, 0.20, 81, 0.13)
     blades = fibres(P, G, 50)
     fine = max(0.004, 3.2 / res)
     rs = 1 - np.maximum(mossy, rooty)
     if res >= 1024:
-        b = (grad(stone, P, fine) + flakes + facet_slope(P, 0.075, 82, 0.08)) * rs[:, None] + grad(lambda Q: 0.007 * fibres(Q, G, 50), P, 0.003) * mossy[:, None]
+        b = grad(stone, P, fine) * rs[:, None] + grad(lambda Q: 0.007 * fibres(Q, G, 50), P, 0.003) * mossy[:, None]
         b += grad(lambda Q: 0.004 * noise(Q * [3, 3, 0.7], 0.02, 31), P, 0.004) * rooty[:, None]
     else:
-        b = flakes * rs[:, None]
-    nrm = G - 0.85 * (b - (b * G).sum(1, keepdims=True) * G)
+        b = np.zeros_like(P)
+    base = G if res > 1024 else G * 0.45 + Ns * 0.55   # far away, seams would flicker as pale strips
+    nrm = base - 0.65 * (b - (b * G).sum(1, keepdims=True) * G)
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
 
     # Colours, read off the picture.
     n1, n2, n3 = noise(P, 0.45, 61), noise(P * [1, 1, 2], 0.09, 62), noise(P, 0.022, 63)
-    c = mix(np.broadcast_to(srgb("565557"), P.shape), srgb("7d7a77"), ramp(n1 + 0.6 * n2, -0.9, 0.9))
+    c = mix(np.broadcast_to(srgb("7a7268"), P.shape), srgb("988d81"), ramp(n1 + 0.3 * n2, -0.9, 0.9))
     c = mix(c, srgb("7a6552"), 0.55 * ramp(noise(P, 0.6, 64) + 0.4 * n2, 0.25, 0.9))   # rusty faces
-    c = c * (1 + 0.16 * n2 + 0.14 * n3)[:, None]
-    c = mix(c, srgb("a5a09a"), edge * (0.55 + 0.3 * n2))
+    c = c * (1 + 0.07 * n2 + 0.09 * n3)[:, None]
+    c = mix(c, srgb("a0968a"), edge * 0.6)
     c = c * (1 - 0.35 * crease)[:, None]
     hue = noise(P, 0.55, 71) + 0.45 * noise(P, 0.12, 72)
-    m = mix(np.broadcast_to(srgb("6f7424"), P.shape), srgb("a87a22"), ramp(hue, -0.25, 0.25))
-    m = mix(m, srgb("9c5522"), ramp(hue, 0.2, 0.65))
+    m = mix(np.broadcast_to(srgb("736d38"), P.shape), srgb("97753c"), ramp(hue, -0.25, 0.25))
+    m = mix(m, srgb("925c38"), ramp(hue, 0.35, 0.8))
     m = m * (0.62 + 0.75 * ramp(blades, -0.1, 0.8))[:, None]
     film = 0.6 * ramp(noise(P, 0.3, 73) + 0.5 * n2, 0.0, 0.8) * ramp(G[:, 2], -0.1, 0.5) * (1 - mossy)
     c = mix(c, srgb("5d5a2c"), np.maximum(film, 0.55 * crease * (1 - mossy)))
     c = mix(c, m, np.clip(mossy * 1.35 + (blades - 0.3) * 0.7 * (mossy > 0.04), 0, 1) * (mossy > 0.02))
     c = mix(c, mix(np.broadcast_to(srgb("6b543c"), P.shape), srgb("94785a"), ramp(n3, -0.5, 0.6)), rooty)
     # Shade goes straight into the colour: one texture less to read on phones.
-    c = c * (0.35 + 0.65 * ramp(ao, 0.1, 0.9))[:, None]
+    c = c * (0.55 + 0.45 * ramp(ao, 0.1, 0.8))[:, None]
 
     # Tangent frame as the game computes it: from positions and UVs, per triangle.
     p0, p1, p2 = (V[F[:, i]] for i in range(3))
@@ -206,6 +280,8 @@ def bake(name, tris, res, out):
     write("color", np.clip(c, 0, 1) ** (1 / 2.2))
     write("normal", tn * 0.5 + 0.5)
     np.savez(f"{W}/{out}_mesh.npz", v=V, f=F, n=N, uv=uv)
+    if name == "cliff" and tris > 1000:
+        cover(z, d, moss, lo, vox)
 
 
 for spec in sys.argv[2:]:

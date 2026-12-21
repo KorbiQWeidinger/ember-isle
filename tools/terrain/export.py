@@ -20,6 +20,14 @@ for i, n in enumerate(names):
     b = nt.nodes["Principled BSDF"]
     b.inputs["Roughness"].default_value = 0.88
     b.inputs["Metallic"].default_value = 0
+    if "c" in z:                             # blades and leaves: colour per vertex, no textures
+        a = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.column_stack([z["c"], np.ones(len(z["c"]))]).astype(np.float32).ravel())
+        col = nt.nodes.new("ShaderNodeVertexColor")
+        col.layer_name = "Color"
+        nt.links.new(col.outputs[0], b.inputs["Base Color"])
+        me.materials.append(mt)
+        continue
     for kind in ("color", "normal"):
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(f"{W}/{n}_{kind}.png")
@@ -35,5 +43,5 @@ for i, n in enumerate(names):
 bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_image_format="WEBP", export_image_quality=82,
                           export_tangents=False, export_animations=False)
 for i, o in enumerate(bpy.context.scene.objects):
-    o.location.x = i * 4
+    o.location.x = 0 if o.name == "cliff_moss" else i * 4   # the moss stays on its block
 bpy.ops.wm.save_as_mainfile(filepath=BLEND)
