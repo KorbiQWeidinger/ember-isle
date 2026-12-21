@@ -124,9 +124,9 @@ function barkMaterial(map, normalMap, time) {
       vec4 bark = texture2D(map, vMapUv);
       float around = atan(vTree.z, vTree.x);
       float patches = 0.5 + 0.28 * sin(around * 3.0 + vTree.y * 2.0) + 0.22 * sin(around * 7.0 - vTree.y * 5.0 + 1.0);
-      float moss = smoothstep(1.25, 0.05, vTree.y + bark.a * 0.35) * patches * (0.75 + 0.35 * vUp);
-      moss = smoothstep(0.34, 0.8, moss) * 0.72;
-      vec3 green = vec3(0.075, 0.088, 0.024) * (0.4 + 1.3 * bark.a);
+      float moss = smoothstep(1.6, 0.1, vTree.y + bark.a * 0.35) * patches * (0.75 + 0.35 * vUp);
+      moss = smoothstep(0.26, 0.7, moss) * 0.75;
+      vec3 green = vec3(0.052, 0.062, 0.018) * (0.4 + 1.3 * bark.a);
       diffuseColor.rgb *= mix(bark.rgb, green, moss);`],
     ]);
   };

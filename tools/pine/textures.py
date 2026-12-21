@@ -22,9 +22,9 @@ from sheet import CELLS
 rng = np.random.default_rng(7)
 rnd = lambda a, b: rng.uniform(a, b)
 
-DEEP = np.array([0.016, 0.046, 0.036])  # linear colours, picked from the concept picture
-MID = np.array([0.064, 0.122, 0.068])
-TIP = np.array([0.185, 0.250, 0.095])
+DEEP = np.array([0.010, 0.027, 0.021])  # linear colours, picked from the concept picture
+MID = np.array([0.046, 0.086, 0.049])
+TIP = np.array([0.165, 0.215, 0.085])
 GOLD = np.array([0.36, 0.25, 0.05])
 WOOD = np.array([0.080, 0.045, 0.028])
 
@@ -278,7 +278,7 @@ def bark():
     w, h = 512, 1024
     # Long plates: cell pattern stretched along the trunk, its borders bent by noise.
     r = np.random.default_rng(3)
-    nx, ny = 10, 4
+    nx, ny = 6, 3
     pts = np.array([((i + 0.5 * (j % 2) + r.uniform(-0.3, 0.3)) / nx, (j + r.uniform(-0.4, 0.4)) / ny) for j in range(ny) for i in range(nx)])
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     u = xx / w + 0.02 * tile_noise(w, h, 5, 7, 1) + 0.009 * tile_noise(w, h, 14, 22, 2) + 0.003 * tile_noise(w, h, 40, 50, 9)
@@ -289,24 +289,24 @@ def bark():
     for i, (px, py) in enumerate(pts):
         dx = (u - px + 0.5) % 1 - 0.5
         dy = (v - py + 0.5) % 1 - 0.5
-        d = np.hypot(dx * nx, dy * ny * 0.5)
+        d = np.hypot(dx * nx, dy * ny * 0.55)
         near = d < d1
         d2 = np.where(near, d1, np.minimum(d2, d))
         ident = np.where(near, i, ident)
         d1 = np.where(near, d, d1)
-    edge = np.clip((d2 - d1) / 0.6, 0, 1)
-    plate = edge ** 0.55
+    edge = np.clip((d2 - d1) / 0.38, 0, 1)
+    plate = edge ** 0.7
     fibre = tile_noise(w, h, 40, 7, 5) * 0.6 + tile_noise(w, h, 90, 16, 6) * 0.4
     fine = tile_noise(w, h, 130, 90, 7)
     flakes = np.abs(tile_noise(w, h, 18, 22, 8))
-    height = plate * 0.8 + 0.12 * fibre + 0.03 * fine - 0.07 * np.exp(-flakes * 9) + 0.06 * r.standard_normal(len(pts))[ident] * plate
+    height = plate * 0.8 + 0.12 * fibre + 0.045 * fine - 0.07 * np.exp(-flakes * 9) + 0.06 * r.standard_normal(len(pts))[ident] * plate
     height = (height - height.min()) / (height.max() - height.min())
     gy = ndi.sobel(height, 0, mode="wrap") / 8
     gx = ndi.sobel(height, 1, mode="wrap") / 8
-    n = np.dstack([-gx * 15, gy * 15, np.ones_like(gx)])
+    n = np.dstack([-gx * 19, gy * 19, np.ones_like(gx)])
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     Image.fromarray(((n * 0.5 + 0.5) * 255).round().astype(np.uint8)).save(f"{out}/bark_n.png")
-    crack, body, ridge = (np.array(c) / 255 for c in ((58, 43, 35), (122, 98, 81), (164, 139, 118)))  # sRGB from the picture
+    crack, body, ridge = (np.array(c) / 255 for c in ((30, 25, 21), (80, 67, 56), (108, 93, 79)))  # sRGB from the picture
     cavity = np.clip(0.5 + (height - ndi.gaussian_filter(height, 14, mode="wrap")) * 2.2, 0, 1)
     k = np.clip(height * 0.75 + cavity * 0.4 - 0.12, 0, 1)[..., None]
     col = np.where(k < 0.5, crack + (body - crack) * k * 2, body + (ridge - body) * (k * 2 - 1))

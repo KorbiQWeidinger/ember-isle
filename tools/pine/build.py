@@ -190,7 +190,7 @@ def bough(needles, bark, needles_mid, bark_mid, a, z, reach, drop, cell, tint):
             for k in (-1, 0, 1):
                 p = centre(t) + s * k * half * scale - UP * sag * abs(k) * (0.55 + 0.45 * t) + up * 0.012
                 n = up + s * k * 0.55
-                shade = (0.36 + 0.64 * min(1, (np.hypot(*p[:2]) / (0.92 * reach))) ** 1.1) * tint
+                shade = (0.2 + 0.8 * min(1, (np.hypot(*p[:2]) / (0.95 * reach))) ** 1.7) * tint
                 row.append(part.add(p, crown_normal(p, n), cell_uv(cell, 0.5 + 0.5 * k * (1 if tint > 0.95 else -1), t), shade))
             rows.append(row)
         part.grid(rows)
@@ -213,7 +213,7 @@ def bough(needles, bark, needles_mid, bark_mid, a, z, reach, drop, cell, tint):
             row = []
             for q in (-1, 1):
                 pp = p + across * q * w
-                shade = (0.42 + 0.5 * min(1, np.hypot(*pp[:2]) / reach)) * tint * (0.86 + 0.14 * f)
+                shade = (0.2 + 0.68 * min(1, np.hypot(*pp[:2]) / reach) ** 1.7) * tint * (0.86 + 0.14 * f)
                 row.append(part.add(pp, crown_normal(pp, face), cell_uv("spray_a" if k > 0 else "spray_b", 0.5 + 0.5 * q, f), shade))
             rows.append(row)
         part.grid(rows)
