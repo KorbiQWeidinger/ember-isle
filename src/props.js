@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { setupCottage } from "./cottage.js";
+import { setupCrystal } from "./crystal.js";
 import { setupLantern } from "./lantern.js";
 
 // colliders are in the prop's own metres and turn and scale with it:
@@ -17,6 +18,13 @@ const PROPS = [
     rotationY: 0.35,
     colliders: [{ type: "box", x: 0, z: 0, hx: 0.29, hz: 0.29 }],
     setup: setupLantern,
+  },
+  {
+    url: "./props/crystal.glb",
+    position: [2.1, 0, -4.4],
+    rotationY: -0.35,
+    colliders: [{ type: "box", x: 0, z: 0, hx: 0.24, hz: 0.24 }],
+    setup: setupCrystal,
   },
   {
     url: "./props/cottage.glb",
