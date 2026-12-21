@@ -77,8 +77,8 @@ function createFlames(time) {
       if (a < 0.005) discard;
       // Deep orange rim, amber body, pale heart low down; the tips thin out to peach.
       float heat = clamp(f * 0.86 + 0.39 - y * 0.64 - 0.6 * (1.0 - smoothstep(0.0, vFoot, y)), 0.0, 1.0);
-      vec3 c = mix(mix(vec3(1.0, 0.15, 0.02), vec3(0.94, 0.22, 0.045), y), vec3(1.7, 0.42, 0.05), smoothstep(0.05, 0.45, heat));
-      c = mix(c, vec3(3.0, 1.55, 0.39), smoothstep(0.45, 0.95, heat));
+      vec3 c = mix(mix(vec3(1.0, 0.15, 0.02), vec3(0.94, 0.22, 0.045), y), vec3(1.7, 0.52, 0.05), smoothstep(0.05, 0.45, heat));
+      c = mix(c, vec3(2.8, 1.75, 0.55), smoothstep(0.45, 0.95, heat));
       gl_FragColor = vec4(c, a * mix(0.48, 0.98, heat));
       ${OUTPUT}
       // Partly added light: over dark wood a flame must glow, not lie on it like fog.
@@ -113,7 +113,7 @@ function animateEmbers(material, time) {
         float burn = (1.0 - smoothstep(0.06, 0.25, radius + (grain - 0.5) * 0.11))
                    * smoothstep(0.09, 0.15, vSpot.y);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.30, 0.18, 0.14), burn);
-        totalEmissiveRadiance *=  0.35 + 1.0 * fireNoise(vSpot.xz * 14.0 + vec2(vSpot.y * 9.0 - uTime * 0.55, uTime * 0.35));`,
+        totalEmissiveRadiance *= 0.35 + 1.0 * fireNoise(vSpot.xz * 14.0 + vec2(vSpot.y * 9.0 - uTime * 0.55, uTime * 0.35));`,
       )
       .replace(
         "#include <lights_fragment_begin>",
