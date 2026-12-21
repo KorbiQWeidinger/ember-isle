@@ -1,3 +1,5 @@
 node_modules/
 dist/
 tools/out/
+__pycache__/
+tools/lantern/cam.npy

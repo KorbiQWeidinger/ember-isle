@@ -97,7 +97,7 @@ function createSparks() {
         vec2 dir = sp > 0.001 ? v.xy / sp : vec2(0.0, 1.0);
         float spin = iData.w * 40.0 + iData.x * 9.0;
         if (iData.z > 1.5) dir = vec2(cos(spin), sin(spin));
-        float size = iData.y;
+        float size = iData.y * smoothstep(0.7, 2.4, -mv.z); // never a huge scrap in front of the camera
         float along = iData.z < 0.5 ? 1.0 + sp * 0.9 : (iData.z < 1.5 ? 1.7 : 1.7);
         vec2 p = dir * position.y * along + vec2(dir.y, -dir.x) * position.x;
         mv.xy += p * size;
@@ -152,7 +152,7 @@ function createSparks() {
     const size = [0.005 + rnd() * 0.009, 0.06 + rnd() * 0.10, 0.008 + rnd() * 0.018][kind];
     live.push({ x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, age: 0, life, size, kind, seed: rnd() });
   }
-  function update(dt) {
+  function update(dt, ground) {
     let n = 0;
     for (let i = 0; i < live.length; i++) {
       const p = live[i];
@@ -164,7 +164,7 @@ function createSparks() {
       p.vz = p.vz * drag + Math.cos(p.age * 6 + p.seed * 90) * dt * 1.4;
       p.vy = p.vy * drag + dt * [0.9, 1.2, -1.1][p.kind];
       p.x += p.vx * dt;
-      p.y = Math.max(0.015, p.y + p.vy * dt);
+      p.y = Math.max(ground + 0.015, p.y + p.vy * dt);
       p.z += p.vz * dt;
       aPos.setXYZ(n, p.x, p.y, p.z);
       aVel.setXYZ(n, p.vx, p.vy, p.vz);
@@ -374,14 +374,14 @@ export function createShapeshifter(scene, hero, fox) {
       debt %= 1;
     }
     sparks.flow.copy(fwd).multiplyScalar(speed * 0.8);
-    sparks.update(dt);
+    sparks.update(dt, pos.y);
     const lift = fox.root.position.y + 0.5;
     wisps.mesh.visible = heat > 0.02;
     wisps.uniforms.t.value += dt;
     wisps.uniforms.power.value = heat;
     wisps.uniforms.centre.value.set(pos.x, lift, pos.z);
     wisps.uniforms.fwd.value.copy(fwd);
-    light.position.set(pos.x, 0.4, pos.z).addScaledVector(fwd, -0.35);
+    light.position.set(pos.x, pos.y + 0.4, pos.z).addScaledVector(fwd, -0.35);
     light.intensity = heat * (1.5 + Math.sin(shared.burnTime.value * 41) * 0.3);
   }
 
