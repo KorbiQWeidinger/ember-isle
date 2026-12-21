@@ -68,8 +68,7 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const which = new URLSearchParams(location.search).get("model") || "druid1";
-const scout = await loadCharacter(`./${which}.glb`);
+const scout = await loadCharacter();
 scene.add(scout.root);
 
 const controls = createControls(renderer.domElement);
