@@ -20,6 +20,61 @@ const FLAMES = [
   [-0.15, 0.06, -0.16, 0.13, 0.18, 101.7],
 ];
 
+// The hot column rises straight between the logs, then rolls into the
+// same breeze as the cottage smoke. One draw, no per-frame allocations.
+function createSmoke(time) {
+  const count = 14;
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = quad.index;
+  geo.setAttribute("position", quad.attributes.position);
+  geo.setAttribute("phase", new THREE.InstancedBufferAttribute(
+    Float32Array.from({ length: count }, (_, i) => i / count), 1,
+  ));
+  const mat = fireMaterial(time, /* glsl */ `
+    attribute float phase;
+    varying vec2 vP;
+    varying float vAge;
+    varying float vSeed;
+    void main() {
+      float age = fract(phase + uTime * 0.4);
+      float seed = phase * 113.0;
+      float radius = 0.025 + 0.11 * age;
+      vec3 center = vec3(
+        0.33 * age * age + radius * sin(seed + 5.0 * age),
+        0.48 + 1.08 * age,
+        radius * cos(seed + 4.0 * age)
+      );
+      vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+      float angle = seed + sin(seed) * age * 2.4;
+      vec2 p = position.xy;
+      vP = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * p * 2.0;
+      vAge = age;
+      vSeed = seed;
+      mvPosition.xy += p * (0.22 + 0.55 * age);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`, /* glsl */ `
+    varying vec2 vP;
+    varying float vAge;
+    varying float vSeed;
+    void main() {
+      float r = dot(vP, vP);
+      if (r >= 1.0) discard;
+      float cloud = fbm(vP * 2.7 + vec2(vSeed, -vAge * 1.7));
+      float edge = 1.0 - smoothstep(0.0, 1.0, r);
+      float density = smoothstep(0.25, 0.78, cloud) * edge;
+      float fade = smoothstep(0.0, 0.17, vAge) * (1.0 - smoothstep(0.28, 1.0, vAge));
+      vec3 smoke = mix(vec3(0.36, 0.23, 0.14), vec3(0.105, 0.10, 0.095), smoothstep(0.0, 0.32, vAge));
+      gl_FragColor = vec4(smoke, 0.21 * density * fade);
+      ${OUTPUT}
+    }`);
+  const smoke = new THREE.Mesh(geo, mat);
+  smoke.renderOrder = -1; // keep the luminous core and flying sparks clear
+  smoke.frustumCulled = false;
+  return smoke;
+}
+
 function createFlames(time) {
   const geo = new THREE.InstancedBufferGeometry();
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -165,7 +220,7 @@ export function setupCampfire(model) {
   const light = new THREE.PointLight(0xff8436, 1, 6, 2);
   const sparks = createSparks(time, { count: 26, rise: 0.95, spread: [0.05, 0.3], size: 0.011, speed: 0.75 });
   sparks.position.y = 0.12;
-  model.add(createScorch(), createFlames(time), sparks, light);
+  model.add(createScorch(), createSmoke(time), createFlames(time), sparks, light);
 
   return (dt, now) => {
     time.value = now % 1000; // keeps shader precision on phones

@@ -27,7 +27,7 @@ python review.py ../../public/props/campfire.glb out.png
   contact shadows (AO) are baked with the fire assembled.
 - Colours are set greyer than the picture because the game's light adds saturation. Check them in
   the game, not in Blender.
-- Flames, sparks, light and the embers' pulsing are drawn in the game (`src/campfire.js`).
+- Flames, smoke, sparks, light and the embers' pulsing are drawn in the game (`src/campfire.js`).
 
 
 ## Reviewing the final shape
