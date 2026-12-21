@@ -27,7 +27,7 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 
 ## Temporary character
 
-The game currently uses `public/dragonkin.glb` (CC0, from grab3d.com, rigged with
+The game currently loads `public/druid1.glb` (see tools/druid/); `?model=dragonkin` or `?model=druid` loads the others. Previously it used `public/dragonkin.glb` (CC0, from grab3d.com, rigged with
 walk and run clips; decimated to 60k triangles and 1024 px textures with
 glTF-Transform) through `src/character.js`. The earlier scout (`src/scout.js`,
 `public/scout.glb`) is kept but not loaded.
