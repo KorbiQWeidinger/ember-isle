@@ -59,7 +59,7 @@ def paint(p, n, crease=None):
         nonlocal c
         c = c + (C[col] - c) * np.clip(m, 0, 1)[:, None]
 
-    mix("light", .75 * ss(20, 70, z) * ss(-60, 20, f))
+    mix("light", .5 * ss(20, 70, z) * ss(-60, 20, f))
     mix("light", .75 * ss(24, 8, x) * ss(50, 90, f))                                   # bridge of the nose
     mix("deep", .55 * ss(-50, -120, f) * ss(-60, 40, z))
     # Eyes: warm patch, dark lids, a wing towards the ear and a tear line towards the mouth
@@ -84,7 +84,7 @@ def paint(p, n, crease=None):
     r = r - (r @ axis)[:, None] * axis
     throat = np.degrees(np.arctan2(x, r @ np.array([0, .755, -.656])))
     white = np.maximum(ss(3.5, -3.5, z - edge + lock * 1.3) * ss(-74, -62, f + lock),
-                       ss(5, -5, throat - 58 + lock * 2) * ss(30, 0, z) * ss(20, -10, f))
+                       ss(5, -5, throat - 72 + lock * .8) * ss(30, 0, z) * ss(20, -10, f))
     mix("white", white)
     mix("brown", .8 * ss(10, 0, line([(27, 98, -30), (24, 112, -40)], [2, 5])))        # smudge behind the whisker pad
     mix("black", ss(1.5, -1.5, line([corner, corner + [17, -26, 0], corner + [22, -48, -5]], [4.6, 3.0, .3])) * ss(0, 1, 40 - q @ head.GAZE))
