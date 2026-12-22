@@ -32,9 +32,9 @@ export function createGamepad() {
       const pad = active === null ? null : navigator.getGamepads?.()[active];
       pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.6 })?.catch(() => {});
     },
-    // pressed: names of the buttons that went down since the last read
+    // pressed: names of the buttons that went down since the last read, held: of those that are down. right: the right stick
     read(dt) {
-      const out = { x: 0, y: 0, look: 0, tilt: 0, looking: false, used: false, pressed: new Set() };
+      const out = { x: 0, y: 0, look: 0, tilt: 0, looking: false, used: false, pressed: new Set(), held: new Set(), right: { x: 0, y: 0 } };
       rest = Math.max(0, rest - dt);
       const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected);
       const states = pads.map((pad) => {
@@ -54,6 +54,8 @@ export function createGamepad() {
         out.used = true;
         out.x = state.move.x;
         out.y = state.move.y;
+        out.held = state.down;
+        out.right = state.look;
         for (const b of state.down) if (!state.before.has(b)) out.pressed.add(b);
         if (state.look.push > 0) {
           // Multiplying by the push again gives fine control near the middle.

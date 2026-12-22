@@ -29,6 +29,7 @@ export async function loadFox(url = "./fox.glb") {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const root = new THREE.Group();
   root.add(gltf.scene);
+  root.animations = gltf.animations; // for the menu, which shows a copy of her
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;

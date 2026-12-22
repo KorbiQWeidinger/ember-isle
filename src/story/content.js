@@ -242,7 +242,7 @@ export const BOOK = [
               ["Jump", "A", "Space", "Flick up"],
               ["Strike", "X", "J or click", "Tap"],
               ["Change form", "Y", "F", "Hold still"],
-              ["Controls", "Menu", "Esc", "Three fingers"],
+              ["Menu", "Menu", "Esc", "Three fingers"],
             ],
           },
         ],

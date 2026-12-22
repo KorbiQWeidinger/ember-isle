@@ -8,7 +8,9 @@ import { createGamepad } from "../gamepad.js";
 import { SHRINE } from "../layout.js";
 import "../loading.css";
 import { createLoading, placeCrystal } from "../loading.js";
+import { ARROW, key } from "../keys.js";
 import { createMusic } from "../music.js";
+import { placeLeft } from "../place.js";
 import { loadProps, PROPS } from "../props.js";
 import { ITEMS, loadScenery } from "../scenery.js";
 import { createSky } from "../sky.js";
@@ -239,6 +241,27 @@ addEventListener("popstate", () => {
   goTo(spreadOf(section.first), { push: false });
 });
 
+// --- the way back to the game ---------------------------------------------------------------
+
+const back = document.getElementById("back");
+const BACK_KEY = { keyboard: "Esc", pad: "B", touch: ARROW.left };
+let device = null;
+
+function playedWith(name) {
+  if (name === device) return;
+  device = back.dataset.device = name;
+  back.innerHTML = `${key(BACK_KEY[name])}<span>Back to the game</span>`;
+}
+playedWith(matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard");
+addEventListener("pointerdown", (e) => playedWith(e.pointerType === "mouse" ? "keyboard" : "touch"), true);
+
+/** One step out: from a page seen close up to the whole book, and from there to the game. */
+function leave() {
+  if (reading.zoom > 1) zoom(1);
+  else location.href = placeLeft();
+}
+back.addEventListener("click", () => (location.href = placeLeft()));
+
 // --- pointer, touch, keyboard, controller ----------------------------------------------------
 
 const raycaster = new THREE.Raycaster();
@@ -375,9 +398,10 @@ addEventListener("keydown", (e) => {
   const act = {
     ArrowRight: () => step(1), ArrowLeft: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1), " ": () => step(e.shiftKey ? -1 : 1),
     d: () => step(1), a: () => step(-1), ArrowDown: () => jump(1), ArrowUp: () => jump(-1), Home: () => goTo(0, { which: 1 }),
-    End: () => goTo(book.spreads - 1), Enter: () => zoom(reading.zoom > 1 ? 1 : ZOOM), Escape: () => zoom(1),
+    End: () => goTo(book.spreads - 1), Enter: () => zoom(reading.zoom > 1 ? 1 : ZOOM), Escape: leave,
   }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-  if (!act) return;
+  if (!act || (e.target === back && (e.key === "Enter" || e.key === " "))) return;
+  playedWith("keyboard");
   e.preventDefault();
   act();
 });
@@ -389,10 +413,11 @@ function readPad(dt) {
   const pad = gamepad.read(dt);
   if (!pad.used) return void (stick = 0);
   const p = pad.pressed;
+  playedWith("pad");
   if (p.size) audio.wake();
   if (p.has("A") || p.has("RB") || p.has("RT") || p.has("Right")) step(1);
   if (p.has("LB") || p.has("LT") || p.has("Left")) step(-1);
-  if (p.has("B")) reading.zoom > 1 ? zoom(1) : step(-1);
+  if (p.has("B") || p.has("Menu")) leave();
   if (p.has("Down")) jump(1);
   if (p.has("Up")) jump(-1);
   if (p.has("Y") || p.has("RS")) zoom(reading.zoom > 1 ? 1 : ZOOM);

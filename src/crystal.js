@@ -56,10 +56,10 @@ function facetPlanes(geometry) {
 
 // Looks into the stone: the view ray is bent at the surface, followed through
 // drifting clouds of fire, and ends on the facets of the far side.
-function gemMaterial(geometry, uniforms) {
+export function gemMaterial(geometry, uniforms) {
   const planes = facetPlanes(geometry);
   return glowMaterial(
-    { ...uniforms, uPlanes: { value: planes } },
+    { uShine: { value: 1 }, uDeep: { value: 0 }, ...uniforms, uPlanes: { value: planes } }, // uShine: how strongly it mirrors the sky. uDeep: 1 for small ones, whose facets then differ more
     /* glsl */ `
     varying vec3 vP;
     varying vec3 vN;
@@ -83,6 +83,8 @@ function gemMaterial(geometry, uniforms) {
     uniform float uTime;
     uniform float uPulse;
     uniform float uPower;
+    uniform float uShine;
+    uniform float uDeep;
     uniform vec4 uPlanes[${planes.length}];
     varying vec3 vP;
     varying vec3 vN;
@@ -129,13 +131,19 @@ function gemMaterial(geometry, uniforms) {
       c += vec3(0.9, 0.30, 0.03) * farEdge * 0.30;
 
       // Edges of the facet itself catch the fire.
-      float edge = smoothstep(0.03, 0.16, vEdge);
+      float edge = smoothstep(0.03, 0.16, vEdge) * (1.0 - 0.55 * uDeep);
       c = mix(c, vec3(1.15, 0.40, 0.045), edge * 0.7);
 
       // Without its fire it is smoky glass with frozen veins.
       vec3 dead = mix(vec3(0.016, 0.024, 0.036), vec3(0.09, 0.14, 0.20), min(vein, 1.0) * 0.6 + farEdge * 0.3);
       dead = mix(dead, vec3(0.20, 0.28, 0.36), edge * 0.7);
       c = mix(dead, c * max(uPower, 1.0), clamp(uPower, 0.0, 1.0));
+      float lean = dot(normalize(vWorldN), normalize(vec3(-0.45, 0.35, 0.82)));
+      c *= mix(1.0, mix(0.38, 1.3, smoothstep(0.1, 0.95, lean)), uDeep);
+
+      // The heart of a small one glows through all its sides.
+      float off = length(cross(v, vP));
+      c += vec3(1.5, 0.62, 0.12) * exp(-off * off * 170.0) * 0.8 * uDeep * min(uPower, 1.0);
 
       // Polished surface: whole facets flash when they mirror the bright sky.
       vec3 wn = normalize(vWorldN), wv = normalize(vWorldV);
@@ -143,7 +151,7 @@ function gemMaterial(geometry, uniforms) {
       float fres = 0.05 + 0.95 * pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 5.0);
       float sky = smoothstep(0.74, 0.90, dot(r, normalize(vec3(0.55, 0.62, 0.56))));
       sky += 0.7 * smoothstep(0.86, 0.95, dot(r, normalize(vec3(-0.80, 0.35, 0.30))));
-      c = mix(c, mix(vec3(0.30, 0.42, 0.55), vec3(1.15, 0.62, 0.46), min(uPower, 1.0)), clamp(sky * 0.55, 0.0, 0.7));
+      c = mix(c, mix(vec3(0.30, 0.42, 0.55), mix(vec3(1.15, 0.62, 0.46), vec3(1.5, 0.95, 0.42), uDeep), min(uPower, 1.0)), clamp(sky * 0.55 * uShine, 0.0, 0.7));
       c += mix(vec3(0.35, 0.48, 0.60), vec3(0.75, 0.60, 0.50), min(uPower, 1.0)) * fres * 0.4;
       gl_FragColor = vec4(c, 1.0);
       ${OUTPUT}
@@ -252,7 +260,7 @@ function createEmbers(uniforms, count = 22) {
 
 // Metal needs something to mirror and the game has no surroundings map yet, so
 // the rings bring a tiny one: bright sky, warm horizon, dark ground, one window of light.
-function metalSurroundings() {
+export function metalSurroundings() {
   const c = document.createElement("canvas");
   c.width = 128;
   c.height = 64;
