@@ -4,12 +4,12 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; }
 body { color: #f3e4cb; font: 500 20px/1.25 "Alegreya Sans", sans-serif; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-#grid h1, #viewer h1 { margin: 0; font: 700 30px/1 Almendra, serif; color: #ffe2b4; }
+#grid h1, .stage h1 { margin: 0; font: 700 30px/1 Almendra, serif; color: #ffe2b4; }
 
 /* --- /assets --- */
 #grid { --edge: clamp(14px, 3vw, 44px); --gap: clamp(10px, 1.6vw, 24px); position: fixed; inset: 0; display: flex; flex-direction: column;
   background: radial-gradient(circle at 50% 30%, #1a2330, #0d1118 70%); user-select: none; -webkit-user-select: none; }
-#grid header { display: grid; grid-template-columns: 1fr minmax(0, 420px) 1fr; align-items: center; gap: var(--gap);
+#grid header { display: grid; grid-template-columns: 1fr minmax(0, 380px) 1fr; align-items: center; gap: var(--gap);
   padding: calc(env(safe-area-inset-top, 0px) + 16px) var(--edge) 10px; }
 #grid input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 18px; appearance: none; border: 1px solid #5b4329; border-radius: 22px; outline: none;
   background: rgba(8, 11, 16, 0.7); color: #f3e4cb; font: inherit; caret-color: #ff9a3d; transition: border-color 0.15s, box-shadow 0.15s; }
@@ -40,6 +40,8 @@ body { color: #f3e4cb; font: 500 20px/1.25 "Alegreya Sans", sans-serif; -webkit-
 }
 @media (max-width: 700px) {
   #grid header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #grid header { row-gap: 8px; }
+  #grid .place { grid-column: 1; }
   #grid h1 { font-size: 24px; }
   #grid output { font-size: 15px; }
   #grid a b { font-size: 16px; }
@@ -55,26 +57,75 @@ body { color: #f3e4cb; font: 500 20px/1.25 "Alegreya Sans", sans-serif; -webkit-
   #grid a small { font-size: 14px; }
 }
 
-/* --- /assets/<nr> --- */
-#pane { position: fixed; inset: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#viewer { position: fixed; inset: 0; z-index: 5; pointer-events: none; user-select: none; -webkit-user-select: none; }
-#viewer .loading .stone { width: min(46cqmin, 380px); }
-#viewer nav { position: absolute; z-index: 2; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 18px;
-  padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 20px) 0 calc(env(safe-area-inset-left, 0px) + 20px); }
-#viewer .back { justify-self: start; }
-#viewer h1 { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 1px 3px rgba(20, 10, 4, 0.75), 0 0 14px rgba(20, 10, 4, 0.55); }
-#viewer button { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+/* --- the bar on every page --- */
+.bar { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.bar button { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; touch-action: manipulation;
   font: 700 22px/1 Almendra, serif; color: #ffe2b4; text-shadow: 0 1px 3px rgba(20, 10, 4, 0.75), 0 0 14px rgba(20, 10, 4, 0.55); }
-#viewer button .key { transition: filter 0.15s; }
-#viewer button:hover .key { filter: brightness(1.35); }
-#viewer button:active .key { transform: translateY(1px); }
-#viewer button:focus-visible { outline: 2px solid #ff9a3d; outline-offset: 4px; border-radius: 6px; }
-#viewer[data-device="touch"] .key { padding: 0; min-width: 54px; height: 54px; }
-#viewer .key svg { display: block; width: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.bar .key { transition: filter 0.15s; }
+.bar button:hover .key { filter: brightness(1.35); }
+.bar button:active .key { transform: translateY(1px); }
+.bar button:focus-visible { outline: 2px solid #ff9a3d; outline-offset: 4px; border-radius: 6px; }
+.bar[data-device="touch"] .key { padding: 0; min-width: 54px; height: 54px; }
+.bar .key svg { display: block; width: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#grid .bar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+#grid .bar button > span:not(.key) { display: none; }
+#grid .bar[data-device="touch"] .key { min-width: 44px; height: 44px; }
+
+/* --- /assets/<nr>, /play, /fight --- */
+#pane { position: fixed; inset: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stage { position: fixed; inset: 0; z-index: 5; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.stage .loading .stone { width: min(46cqmin, 380px); }
+.stage .bar { position: absolute; z-index: 2; inset: 0 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 20px) 0 calc(env(safe-area-inset-left, 0px) + 20px); }
+.stage .back { margin-right: auto; }
+.stage h1 { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 1px 3px rgba(20, 10, 4, 0.75), 0 0 14px rgba(20, 10, 4, 0.55); }
+
+/* what can be done with the model, and its movements */
+#viewer aside { position: absolute; z-index: 2; right: calc(env(safe-area-inset-right, 0px) + 20px); top: 50%; transform: translateY(-50%); width: 236px; max-height: calc(100% - 190px);
+  display: flex; flex-direction: column; gap: 14px; }
+#viewer .ways { display: flex; gap: 10px; }
+#viewer .ways a { flex: 1; padding: 13px 0 12px; border: 1px solid #c9924e; border-radius: 8px; pointer-events: auto; text-align: center; text-decoration: none; touch-action: manipulation;
+  font: 700 21px/1 Almendra, serif; color: #ffe9c6; background: linear-gradient(#5a3518, #331c0c); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 16px rgba(255, 130, 40, 0.22); transition: filter 0.15s; }
+#viewer .ways a:hover { filter: brightness(1.25); }
+#viewer .moves { min-height: 0; overflow: hidden auto; padding: 7px; border: 1px solid rgba(201, 146, 78, 0.45); border-radius: 10px; background: rgba(16, 13, 11, 0.78);
+  pointer-events: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #7a5a38 transparent; }
+#viewer .moves button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none; color: #e9d9bf; font: inherit; line-height: 1.15; text-align: left; cursor: pointer; }
+#viewer .moves button:hover { background: rgba(255, 170, 90, 0.12); }
+#viewer .moves button[aria-selected="true"] { background: linear-gradient(90deg, rgba(255, 122, 28, 0.42), rgba(255, 122, 28, 0.12)); color: #fff1da; box-shadow: inset 3px 0 #ff9a3d; }
+#viewer .ways a:focus-visible, #viewer .moves button:focus-visible { outline: 2px solid #ff9a3d; outline-offset: -2px; }
+#viewer .moves h2 { margin: 12px 12px 5px; font: 700 17px/1.1 Almendra, serif; color: #c0a582; }
+
+/* the controls */
+#arena ul { position: absolute; z-index: 2; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); box-sizing: border-box;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 0; padding: 8px 18px; list-style: none; border: 1px solid rgba(201, 146, 78, 0.35); border-radius: 12px; background: rgba(16, 13, 11, 0.66); }
+#arena ul:empty { display: none; }
+#arena li { display: flex; align-items: center; gap: 8px; font-size: 18px; color: #fff1da; }
+#arena li .key { font-size: 14px; }
+#arena li .key + .key { margin-left: -5px; }
+#arena li img { display: block; height: 36px; width: auto; }
+
+/* Two names need more room between the buttons. */
+@media (max-width: 1150px) {
+  #arena .bar button span:not(.key) { position: absolute; opacity: 0; pointer-events: none; }
+  #arena h1 { font-size: 25px; }
+  #arena li { font-size: 16px; }
+  #arena li .key { font-size: 12px; }
+  #arena ul { column-gap: 14px; }
+}
 @media (max-width: 900px) {
-  #viewer button span:not(.key) { position: absolute; opacity: 0; pointer-events: none; }
-  #viewer nav { column-gap: 10px; padding-left: 12px; padding-right: 12px; }
-  #viewer h1 { font-size: 21px; }
+  .stage .bar button span:not(.key) { position: absolute; opacity: 0; pointer-events: none; }
+  .stage .bar { gap: 10px; padding-left: 12px; padding-right: 12px; }
+  .stage h1, #arena h1 { font-size: 21px; }
+  #viewer aside { inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 12px); transform: none; width: auto; gap: 10px; }
+  #viewer .ways { justify-content: center; }
+  #viewer .ways a { flex: 0 1 150px; }
+  #viewer .moves { display: flex; align-items: center; gap: 4px; overflow: auto hidden; margin: 0 12px; scrollbar-width: none; }
+  #viewer .moves button { flex: none; width: auto; padding: 11px 14px; white-space: nowrap; }
+  #viewer .moves button[aria-selected="true"] { box-shadow: inset 0 -3px #ff9a3d; }
+  #viewer .moves h2 { flex: none; margin: 0 8px 0 16px; white-space: nowrap; }
+  #arena ul { gap: 5px 14px; padding: 7px 12px; }
+  #arena li { gap: 6px; }
+  #arena li img { height: 34px; }
 }
 /* Too narrow for the name between the buttons: it goes below them. */
-@media (max-width: 560px) { #viewer h1 { top: 100%; margin-top: 10px; } }
+@media (max-width: 560px) { .stage h1 { top: 100%; margin-top: 10px; } #arena h1 { width: calc(100% - 40px); font-size: 19px; line-height: 1.15; white-space: normal; text-align: center; } }

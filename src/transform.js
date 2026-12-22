@@ -64,6 +64,21 @@ function burnable(material, uniforms, box) {
   material.needsUpdate = true;
 }
 
+/** Frost on someone who never changes form. Returns grow(dt, share): 0 none, 1 covered. */
+export function createFrost(root) {
+  const frost = { value: 0 };
+  const zero = () => ({ value: 0 });
+  const uniforms = { frost, burnOrigin: { value: new THREE.Vector3() }, burnDir: { value: new THREE.Vector3(0, 0, 1) }, burnEdge: zero(), burnTime: zero(), burnSide: zero(), burnHeat: zero() };
+  const seen = new Set();
+  for (const m of meshesOf({ root })) {
+    if (seen.has(m.material) || !m.material.isMeshStandardMaterial) continue;
+    m.geometry.computeBoundingBox();
+    burnable(m.material, uniforms, m.geometry.boundingBox);
+    seen.add(m.material);
+  }
+  return (dt, share) => (frost.value += (share - frost.value) * Math.min(1, dt * 4));
+}
+
 function meshesOf(form) {
   const list = [];
   form.root.traverse((o) => {

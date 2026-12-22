@@ -2,8 +2,8 @@
 // The game and the gallery share it, so she feels the same in both.
 import * as THREE from "three";
 
-const RADIUS = 0.28;
-const FOX_RADIUS = 0.4; // longer than wide, so keep the nose out of walls
+// m, by form; the fox is longer than wide, so keep the nose out of walls
+export const RADIUS = { hero: 0.28, fox: 0.4, golem: 0.85, elder: 0.3 };
 // The jump: about 0.95 m high and 0.7 s long; she falls faster than she rises.
 const JUMP_SPEED = 5.3;
 const GRAVITY = 14.8;
@@ -23,7 +23,7 @@ export function createPlayer(shifter, start) {
     turnRate: 0,
     airborne: false,
     get radius() {
-      return shifter.form === "fox" ? FOX_RADIUS : RADIUS;
+      return RADIUS[shifter.form];
     },
 
     /** at: { x, z, heading }. */

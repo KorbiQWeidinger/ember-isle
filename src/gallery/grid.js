@@ -1,10 +1,12 @@
-// /assets: six models at a time, page below page, and a search. Every card is a small window onto the gray pane;
+// /assets: the groups. /assets/<group>: its models, six at a time, page below page. /fight/<nr>: who to fight.
+// The search goes through all models. Every card is a small window onto the gray pane;
 // one renderer draws them in turn and each card keeps a copy of its picture, so cards scroll without lagging behind.
 import * as THREE from "three";
 import { createLoading, placeCrystal } from "../loading.js";
 import { createStudio } from "../studio.js";
 import { filesOf, loadAsset, warmUp } from "./assets.js";
-import { CATALOGUE } from "./catalogue.js";
+import { createBar } from "./bar.js";
+import { CATALOGUE, FIGHTERS, GROUPS, ORDER } from "./catalogue.js";
 
 const PER_PAGE = 6;
 const TURN = (Math.PI * 2) / 18; // rad/s
@@ -12,17 +14,20 @@ const STICK_REPEAT = 0.28; // s between two steps while a controller's stick is 
 
 const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
-export function createGrid(renderer, { onOpen }) {
+/** onOpen(address): someone has picked a card. */
+export function createGrid(renderer, { onOpen, onBack, onGroup }) {
   const root = document.createElement("div");
   root.id = "grid";
   root.innerHTML = `
     <header>
-      <h1>Assets</h1>
-      <input type="search" placeholder="Search" aria-label="Search assets" autocomplete="off" spellcheck="false">
+      <div class="place"></div>
+      <input type="search" placeholder="Search all assets" aria-label="Search all assets" autocomplete="off" spellcheck="false">
       <output></output>
     </header>
     <main tabindex="-1"></main>`;
   document.body.append(root);
+  const bar = createBar(root.querySelector(".place"), { back: { label: "Back", act: onBack } });
+  const backKey = root.querySelector(".back");
   const list = root.querySelector("main");
   const search = root.querySelector("input");
   const range = root.querySelector("output");
@@ -37,19 +42,27 @@ export function createGrid(renderer, { onOpen }) {
   let page = 0;
   let wait = 0;
 
-  const cards = CATALOGUE.map((entry, i) => {
-    const nr = i + 1;
+  // nr: of the model in its window. href: where it leads, set by whoever shows it.
+  function createCard(nr, name, note, words = "") {
     const el = document.createElement("a");
-    el.href = `/assets/${nr}`;
-    el.innerHTML = `<div class="window"><canvas></canvas></div><b>${entry.name}</b><small>${nr}</small>`;
+    el.innerHTML = `<div class="window"><canvas></canvas></div><b>${name}</b><small>${note}</small>`;
     el.addEventListener("click", (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window
       e.preventDefault();
-      onOpen(nr);
+      onOpen(el.getAttribute("href"));
     });
     const canvas = el.querySelector("canvas");
-    return { nr, el, canvas, pane: canvas.getContext("2d"), text: plain(`${entry.name} ${entry.words} ${nr}`), asset: null, state: "empty", near: false, angle: 0.5, drawn: false };
+    return { nr, el, canvas, pane: canvas.getContext("2d"), text: plain(`${name} ${words} ${nr}`), asset: null, state: "empty", near: false, angle: 0.5, drawn: false };
+  }
+  const groupOf = (entry) => GROUPS.find((g) => g.id === entry.group);
+  const assets = new Map(ORDER.map((nr) => [nr, createCard(nr, CATALOGUE[nr - 1].name, nr, `${CATALOGUE[nr - 1].words} ${groupOf(CATALOGUE[nr - 1]).name}`)]));
+  const groups = GROUPS.map(({ id, name, cover }) => {
+    const card = createCard(cover, name, CATALOGUE.filter((entry) => entry.group === id).length);
+    card.el.href = `/assets/${id}`;
+    return card;
   });
+  const cards = [...groups, ...assets.values()];
+  let view = {}; // what is shown: {}, { group } or { fighter }
 
   // --- loading: a card starts when it comes near, with the game's crystal in its window -----
   async function fill(card) {
@@ -86,11 +99,16 @@ export function createGrid(renderer, { onOpen }) {
   function count() {
     page = Math.round(list.scrollTop / Math.max(list.clientHeight, 1));
     const from = page * PER_PAGE + 1;
-    range.textContent = shown.length ? `${from}–${Math.min(from + PER_PAGE - 1, shown.length)} of ${shown.length}` : "";
+    range.textContent = shown.length > PER_PAGE ? `${from}–${Math.min(from + PER_PAGE - 1, shown.length)} of ${shown.length}` : "";
   }
   function filter() {
     const words = plain(search.value).split(/\s+/).filter(Boolean);
-    shown = cards.filter((c) => words.every((w) => c.text.includes(w)));
+    const all = [...assets.values()];
+    if (view.fighter) shown = FIGHTERS.map((nr) => assets.get(nr));
+    else if (words.length) shown = all.filter((c) => words.every((w) => c.text.includes(w)));
+    else if (view.group) shown = all.filter((c) => CATALOGUE[c.nr - 1].group === view.group);
+    else shown = groups;
+    for (const c of all) c.el.href = view.fighter ? `/fight/${view.fighter}/vs/${c.nr}` : `/assets/${c.nr}`;
     const pages = [];
     for (let i = 0; i < shown.length; i += PER_PAGE) {
       const section = document.createElement("section");
@@ -110,7 +128,7 @@ export function createGrid(renderer, { onOpen }) {
   search.addEventListener("input", () => {
     filter();
     const q = search.value.trim();
-    history.replaceState(history.state, "", q ? `/assets?q=${encodeURIComponent(q)}` : "/assets");
+    history.replaceState(history.state, "", location.pathname + (q ? `?q=${encodeURIComponent(q)}` : ""));
   });
   list.addEventListener("scroll", count, { passive: true });
 
@@ -138,8 +156,12 @@ export function createGrid(renderer, { onOpen }) {
     else step(...ARROWS[e.key]);
   });
   function steer(dt, input) {
+    if (input.menu || input.back) {
+      if (document.activeElement === search) return search.blur();
+      return onBack();
+    }
     if (input.device !== "pad") return;
-    if (input.tab) toPage(page + input.tab);
+    if (input.tab) return onGroup(input.tab);
     wait -= dt;
     const push = Math.max(Math.abs(input.x), Math.abs(input.y));
     if (push < 0.5) wait = 0;
@@ -190,20 +212,23 @@ export function createGrid(renderer, { onOpen }) {
 
   return {
     root,
-    search(text) {
+    /** view: {} for the groups, { group } for one of them, { fighter } to pick an opponent for that number. */
+    open(next, text = "") {
+      view = next;
+      const group = GROUPS.find((g) => g.id === view.group);
+      bar.title.textContent = view.fighter ? `${CATALOGUE[view.fighter - 1].name} against…` : (group?.name ?? "Assets");
+      document.title = `${bar.title.textContent} · Ember Isle`;
+      backKey.hidden = !view.group && !view.fighter;
+      search.hidden = Boolean(view.fighter);
       search.value = text;
       filter();
     },
-    /** Scrolls to a number and puts the focus on it. */
-    reveal(nr) {
-      let i = shown.findIndex((c) => c.nr === nr);
-      if (i < 0) {
-        this.search("");
-        i = nr - 1;
-      }
-      focus(i, "instant");
+    /** Scrolls to a number, or a group, and puts the focus on it. */
+    reveal(address) {
+      focus(shown.findIndex((c) => c.el.getAttribute("href") === address), "instant");
     },
     update(dt, now, input) {
+      bar.device(input.device);
       steer(dt, input);
       turn = !turn;
       shown.forEach((card, i) => {

@@ -64,7 +64,7 @@ export async function loadElf(url = "./elf.glb") {
     if (!a || a === idle || a === walk || a === run) return;
     old?.a.stop();
     old = null;
-    if (shot?.blow && shot.a !== a) old = { a: shot.a, w: shot.a.getEffectiveWeight() };
+    if ((shot?.blow || shot?.loop) && shot.a !== a) old = { a: shot.a, w: shot.a.getEffectiveWeight() };
     else shot?.a.stop();
     a.reset().play();
     a.timeScale = 0;
@@ -112,9 +112,14 @@ export async function loadElf(url = "./elf.glb") {
     return tumble.end;
   }
 
-  // Model check: repeats one clip for as long as this is called every frame.
+  // Model check: repeats one clip until show(null).
   function show(name) {
-    if (shot?.name !== name) play(name, true);
+    if (name && shot?.name !== name) play(name, true);
+    else if (!name && shot?.loop) {
+      old?.a.stop();
+      old = { a: shot.a, w: shot.a.getEffectiveWeight() };
+      shot = null;
+    }
   }
 
   function update(dt, speed = 0) {
@@ -160,7 +165,7 @@ export async function loadElf(url = "./elf.glb") {
         shot.a.time = shot.time % len;
         const fade = jumping ? 0.07 : shot.name === "look" ? 0.5 : 0.12;
         shot.w = THREE.MathUtils.clamp(shot.w + (hurry ? -dt / 0.16 : dt / fade), 0, 1);
-        const w = shot.loop ? 1 : THREE.MathUtils.smoothstep(shot.w, 0, 1) * (1 - THREE.MathUtils.smoothstep(shot.time, len - 0.3, len));
+        const w = shot.loop ? THREE.MathUtils.smoothstep(shot.w, 0, 1) : THREE.MathUtils.smoothstep(shot.w, 0, 1) * (1 - THREE.MathUtils.smoothstep(shot.time, len - 0.3, len));
         shot.a.setEffectiveWeight(w);
         share = 1 - w;
       }

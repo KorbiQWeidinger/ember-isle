@@ -1,6 +1,13 @@
 // The third-person camera that trails behind her and can be swung around.
 import * as THREE from "three";
 
+// For each form: m above the feet it looks at, how far away it is, and what is added to both for a big enemy
+const FRAMES = {
+  hero: [0.85, 1, 0.3, 0.4],
+  fox: [0.55, 0.8, 0.45, 0.6],
+  golem: [1.75, 1.75, 0, 0.1],
+  elder: [0.95, 1, 0.3, 0.4],
+};
 const WALK = 1.5; // m/s from which it drifts behind her at full speed
 
 /** camera: the three.js camera it moves. start: { x, z, heading } of the player. */
@@ -26,10 +33,11 @@ export function createFollowCamera(camera, start) {
       if (input.tilt) this.pitch = THREE.MathUtils.clamp(this.pitch + input.tilt, -0.12, 0.9);
     },
 
-    /** Height and distance for the form she has; the fox is lower. wide: 0 to 1, steps back for something big. */
-    frame(dt, isFox, wide = 0) {
-      this.height += ((isFox ? 0.55 : 0.85) + wide * (isFox ? 0.45 : 0.3) - this.height) * Math.min(1, dt * 2);
-      this.zoom += ((isFox ? 0.8 : 1) + wide * (isFox ? 0.6 : 0.4) - this.zoom) * Math.min(1, dt * 2);
+    /** Height and distance for the form she has. wide: 0 to 1, steps back for something big. */
+    frame(dt, form, wide = 0) {
+      const [height, zoom, higher, wider] = FRAMES[form];
+      this.height += (height + wide * higher - this.height) * Math.min(1, dt * 2);
+      this.zoom += (zoom + wide * wider - this.zoom) * Math.min(1, dt * 2);
     },
 
     /**

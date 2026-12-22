@@ -29,15 +29,18 @@ and the ice in him turns to amber. At the very end something with wings passes o
 
 ## The asset gallery
 
-`/assets` shows every model of the game, six at a time, with a search. `/assets/<nr>` puts one of them on a plain gray floor with
-the hero to run around it; it is the place to try out and refine models and fights.
+The place to look at, try out and refine every model and every fight, on a plain gray floor.
 
-- **Grid:** scroll, or use the arrow keys and Enter; on a controller the stick, LB and RB, and A.
-- **One model:** Esc or B goes back, Q and E or LB and RB turn to the previous and next one, the mouse wheel sets the distance.
-  Everything else is as in the game, and she can change into the fox at once.
-- **Enemies** stay calm until she strikes them. Five seconds after a defeat they are ready again.
-- **Add a model:** put it at the end of `src/gallery/catalogue.js`. A new kind of character or enemy also needs a loader in
-  `src/gallery/assets.js`, and its file a line in `SIZES` in `src/loading.js`.
+- `/assets` shows the groups, `/assets/<group>` the models in one, six at a time. The search goes through all of them.
+- `/assets/<nr>` is one model alone: drag to turn it, wheel or pinch to come closer. If it moves, its movements are listed at the side;
+  those under "Not in the game yet" exist in the file but nothing uses them. `?move=<n>` opens it with one of them.
+- `/play/<nr>` lets you control a character, with its controls shown at the bottom.
+- `/fight/<nr>` asks for an opponent, `/fight/<nr>/vs/<nr>` is the fight. After a defeat it starts again a few seconds later.
+- **Getting around:** Esc or B goes back, Q and E or LB and RB turn to the previous and next model (or group), up and down go through the
+  movements, A plays and X fights.
+- **Add a model:** put it at the end of `src/gallery/catalogue.js`; to replace one, change its line, so that it keeps its number. A new kind of
+  character also needs a loader with its movements in `src/gallery/assets.js`, and its file a line in `SIZES` in `src/loading.js`.
+- **Make it playable:** give it a body in `src/gallery/fighters.js`. As an opponent it needs what `src/golem.js` or `src/rival.js` offers.
 
 ## The story guide
 
