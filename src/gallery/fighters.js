@@ -4,6 +4,7 @@ import { loadElder } from "../elder.js";
 import { loadElf } from "../elf.js";
 import { loadFox } from "../fox.js";
 import { loadGolem, SLAM_LANDS } from "../golem.js";
+import { loadInnkeeper } from "../innkeeper.js";
 import { RADIUS } from "../player.js";
 import { createRival } from "../rival.js";
 import { REACH as WAVE } from "../slam.js";
@@ -79,6 +80,20 @@ const BODIES = {
     });
     return { shifter, slow: true, names: { special: "Staff" }, special: () => (him.armed ? him.dismiss() : him.summon()) };
   },
+  async innkeeper(group) {
+    const him = await loadInnkeeper();
+    group.add(him.root);
+    const frost = createFrost(him.root);
+    const shifter = single("innkeeper", him, {
+      update(dt, pos, heading, speed) {
+        him.root.position.copy(pos);
+        him.root.rotation.y = heading;
+        him.update(dt, speed);
+        frost(dt, this.chill * 0.85);
+      },
+    });
+    return { shifter, names: { attack: "Strike", special: "Next tool" }, special: him.nextTool };
+  },
 };
 
 const bodies = new Map();
@@ -118,14 +133,17 @@ export function loadOpponent(kind, against, home) {
       if (against === kind) tint(enemy.root);
       return { group, enemy, arena };
     }
-    const form = await (kind === "hero" ? loadElf() : loadFox());
+    const form = await { hero: loadElf, fox: loadFox, innkeeper: loadInnkeeper }[kind]();
     group.add(form.root);
-    if (against !== "golem") tint(form.root);
+    if (kind === against || (own(kind) && own(against))) tint(form.root);
     const frost = createFrost(form.root);
     const enemy = createRival(form, kind, { home, size: RADIUS[against], showWounds: (dt, share) => frost(dt, share * 0.85), onHit: (dx, dz) => arena.onHit(dx, dz) });
     return { group, enemy, arena };
   });
 }
+
+// The hero and the fox are the same person.
+const own = (kind) => kind === "hero" || kind === "fox";
 
 // Colder colours, to tell someone from their double; the hero can also become the fox.
 function tint(root) {

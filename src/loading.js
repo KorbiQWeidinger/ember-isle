@@ -14,9 +14,11 @@ export const SIZES = {
   "./props/crystal.glb": 0.9,
   "./elder.glb": 3.6,
   "./props/staff.glb": 0.2,
+  "./innkeeper.glb": 5.2,
+  "./props/innkeeper-tools.glb": 2.8,
 };
 // Only shown in the gallery so far, so the game does not wait for them.
-const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb"];
+const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb", "./innkeeper.glb", "./props/innkeeper-tools.glb"];
 const FETCHED = 0.86; // of the fire; the rest is unpacking and the first picture
 
 // The crystal for pages that do not have it in their html.

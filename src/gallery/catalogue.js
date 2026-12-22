@@ -33,6 +33,7 @@ export const CATALOGUE = [
   { name: "Frozen Letters", kind: "piece", file: "ice_letters", group: "stones", words: "winter frost text ember isle" },
   { name: "Village Elder", kind: "elder", group: "characters", play: true, words: "character wizard magic staff old man npc" },
   { name: "Fox Staff", kind: "staff", group: "props", words: "elder magic wizard weapon wood ember glow" },
+  { name: "Ferenc the Innkeeper", kind: "innkeeper", group: "characters", play: true, fight: true, words: "character friend man cook chef tavern inn hammer spoon ladle beer npc" },
 ];
 
 // One page each, at /assets/<id>. cover: the number of the model on the group's card.

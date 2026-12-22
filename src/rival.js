@@ -1,4 +1,4 @@
-// The hero or the fox as an opponent who fights on their own: runs up, waits a moment, strikes, gets away and
+// The hero, the fox or the innkeeper as an opponent who fights on their own: runs up, waits a moment, strikes, gets away and
 // comes back. What they are asked is what golem.js answers, so duel.js can fight either.
 import * as THREE from "three";
 
@@ -15,12 +15,13 @@ const HOP = 2.6; // m/s upwards
 const STYLES = {
   hero: { radius: 0.28, start: 1.9, blows: 3, tell: [0.35, 0.8], away: [0.9, 1.7], chest: 1.15 },
   fox: { radius: 0.4, start: 2.3, blows: 1, tell: [0.25, 0.6], away: [0.7, 1.3], chest: 0.5 },
+  innkeeper: { radius: 0.32, start: 1.8, blows: 3, tell: [0.4, 0.9], away: [1, 1.8], chest: 1.15 },
 };
 const { clamp, randFloat } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * form: from loadElf() or loadFox(). style: "hero" or "fox". home: { x, z, heading }. size: m, radius of who they fight.
+ * form: from loadElf(), loadFox() or loadInnkeeper(). style: one of STYLES. home: { x, z, heading }. size: m, radius of who they fight.
  * showWounds(dt, share): 0 unhurt, 1 beaten. onHit(dx, dz): a blow has landed, in that direction.
  */
 export function createRival(form, style, { home, size, showWounds, onHit }) {
@@ -47,7 +48,7 @@ export function createRival(form, style, { home, size, showWounds, onHit }) {
 
   function reset() {
     if (down > 0 || health <= 0) form.standUp();
-    if (airborne) form.land();
+    if (airborne) form.land?.();
     pos.set(home.x, 0, home.z);
     push.set(0, 0, 0);
     heading = home.heading;
@@ -90,7 +91,7 @@ export function createRival(form, style, { home, size, showWounds, onHit }) {
       heading = towards;
       airborne = true;
       rise = HOP;
-      form.jump();
+      form.jump?.();
       move = null;
       flee = 0;
       wait = 0.05;
@@ -118,7 +119,7 @@ export function createRival(form, style, { home, size, showWounds, onHit }) {
         if (slam.left < 0.12 && !airborne) {
           airborne = true;
           rise = JUMP;
-          form.jump();
+          form.jump?.();
         }
         return form.runSpeed;
       }
@@ -179,7 +180,7 @@ export function createRival(form, style, { home, size, showWounds, onHit }) {
       push.set(pos.x - at.x, 0, pos.z - at.z).normalize().multiplyScalar(1.6);
       at.y = pos.y + chest;
       if (health <= 0 || hurtFor >= TOPPLE) {
-        if (airborne) form.land();
+        if (airborne) form.land?.();
         airborne = false;
         push.multiplyScalar(health <= 0 || damage > 2 ? 3 : 2);
         heading = Math.atan2(-push.x, -push.z);
@@ -216,7 +217,7 @@ export function createRival(form, style, { home, size, showWounds, onHit }) {
         if (pos.y <= 0) {
           pos.y = 0;
           airborne = false;
-          form.land();
+          form.land?.();
         }
       }
       form.root.position.copy(pos);

@@ -68,6 +68,8 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
 - `src/elf.js`: loads `public/elf.glb`, the hero, and blends her clips by speed; prepared by `tools/elf/`.
 - `src/elder.js`: the village elder: blends his clips, turns his face to the hero, calls his staff and holds it, moves his mouth when he talks; `public/elder.glb`
   is prepared by `tools/elder/`. So far he is only in the gallery, and he has no voice yet.
+- `src/innkeeper.js`: Ferenc the innkeeper: blends his clips, hangs hammer, spoon and ladle on his belt or puts them in his hand, fights with them, moves his mouth when he talks; `public/innkeeper.glb` and
+  `public/props/innkeeper-tools.glb` are prepared as in `tools/innkeeper/`. So far he is only in the gallery, and he has no voice yet.
 - `src/staff.js`: his staff, which grows out of embers and burns away again.
 - `src/voice.js`: how loud a voice is, which moves the mouth of whoever speaks.
 - `src/fox.js`: loads `public/fox.glb` and blends its clips by speed; prepared by `tools/fox/`.

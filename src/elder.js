@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { loadStaff } from "./staff.js";
+import { murmur } from "./voice.js";
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -29,13 +30,6 @@ const GESTURES = ["talkhands", "talkright", "talklong"];
 
 const SIDE = "mixamorigRight";
 const CURL = [1.1, 1.15, 0.7]; // rad at the three joints of a finger around the staff
-
-/** The loudness of someone talking, without the words: syllables, stressed ones, and pauses between the phrases. */
-function murmur(t) {
-  const phrase = smoothstep(Math.sin(t * 1.9) + 0.45 * Math.sin(t * 0.83 + 1), -0.55, -0.2);
-  const syllable = 0.5 - 0.5 * Math.cos(t * 26 + 2.2 * Math.sin(t * 3.1));
-  return phrase * syllable * (0.62 + 0.38 * Math.sin(t * 7.3 + Math.sin(t * 2.3)));
-}
 
 export async function loadElder(url = "./elder.glb") {
   const [gltf, staff] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url), loadStaff()]);
