@@ -26,6 +26,16 @@ const FIELD = /* glsl */ `
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
   }
+  // Wind has drifted the snow. xy: how steep it is, z: how high, about -1 to 1
+  float wDrift(vec2 p) {
+    float bent = p.y * 3.4 + p.x * 1.1 + wNoise(p * 0.7) * 5.0;
+    float ripple = sin(bent) * 0.5 + 0.5;
+    return (wNoise(p * 0.8) - 0.5) * 1.1 + (wNoise(p * 2.6) - 0.5) * 0.3 + ripple * ripple * 0.16 * wNoise(p * 0.5 + 30.0) + (wNoise(p * 14.0) - 0.5) * 0.035;
+  }
+  vec3 snowSlope(vec2 p) {
+    float h = wDrift(p);
+    return vec3(vec2(wDrift(p + vec2(0.05, 0.0)) - h, wDrift(p + vec2(0.0, 0.05)) - h) / 0.05 * 0.32, h * 1.6);
+  }
   // x: how much winter lies here, y: the edge of the creeping frost, z: the edge of the returning warmth
   vec3 winterAt(vec3 p) {
     float ragged = (wNoise(p.xz * 0.45) - 0.5) * 5.0 + (wNoise(p.xz * 2.1) - 0.5) * 1.8 + (wNoise(p.xz * 7.0) - 0.5) * 0.7;
@@ -41,9 +51,11 @@ const FIELD = /* glsl */ `
 
 /**
  * Lets snow and frost settle on a material. settle: 0 to 1, how readily snow lies on it.
+ * leaves: it lies in tufts on the upper leaves and lets the others show.
+ * ground: the snow lies deep on it, drifted into ripples by the wind.
  * Call it after any other onBeforeCompile is set; it runs that one first.
  */
-export function wintry(material, { settle = 1, ice = false } = {}) {
+export function wintry(material, { settle = 1, ice = false, ground = false, leaves = false } = {}) {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -74,10 +86,32 @@ export function wintry(material, { settle = 1, ice = false } = {}) {
         float facingUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float grain = wNoise(vWinterPos.xz * 5.0 + vWinterPos.y * 3.0);
         float snow = winterHere.x * smoothstep(0.0, 0.5, facingUp - 0.12 + (grain - 0.5) * 0.35) * ${settle.toFixed(2)};
+        ${leaves ? "snow *= smoothstep(0.42, 0.62, 0.35 * grain + 0.3 * wNoise(vWinterPos.xy * 2.3 + vWinterPos.z) + 1.1 * sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) + 0.2 * facingUp);" : ""}
+        ${
+          ground
+            ? /* glsl */ `
+        // Deep, but here and there the ground looks through.
+        float depth = wNoise(vWinterPos.xz * 0.42 + 11.0) * 0.6 + wNoise(vWinterPos.xz * 1.7) * 0.4;
+        snow = winterHere.x * smoothstep(0.16, 0.34, depth + (facingUp - 0.9) * 0.8 + (grain - 0.5) * 0.12);
+        vec3 lie = snowSlope(vWinterPos.xz);
+        vec3 snowNormal = normalize((viewMatrix * vec4(-lie.x, 1.0, -lie.y, 0.0)).xyz);
+        normal = normalize(mix(normal, snowNormal, snow));`
+            : ""
+        }
         // Below the snow everything is rimed: paler, bluer, greyer.
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(grey), diffuseColor.rgb, 0.45) * vec3(0.86, 1.0, 1.16) + vec3(0.02, 0.035, 0.05), winterHere.x * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.57, 0.71) * (0.86 + 0.12 * grain + 0.14 * wNoise(vWinterPos.xz * 0.6)), snow);
+        ${
+          ground
+            ? /* glsl */ `
+        diffuseColor.rgb *= 1.0 + snow * (0.16 * lie.z - 0.04);
+        // Single crystals catch the light.
+        vec2 crystal = floor(vWinterPos.xz * 90.0);
+        float spark = step(0.9975, wHash(crystal + floor(dot(normalize(vViewPosition), vec3(5.0, 3.0, 4.0)) * 6.0)));
+        totalEmissiveRadiance += vec3(0.75, 0.88, 1.0) * spark * snow * smoothstep(9.0, 3.0, length(vViewPosition)) * 0.8;`
+            : ""
+        }
         // Snow all around throws light into the shade below branches and ledges.
         totalEmissiveRadiance += winterHere.x * (1.0 - snow) * smoothstep(0.7, -0.5, facingUp) * (diffuseColor.rgb * 0.22 + vec3(0.012, 0.018, 0.028));
         ${rough ? "roughnessFactor = mix(roughnessFactor, 0.7, snow);" : ""}`
@@ -86,7 +120,7 @@ export function wintry(material, { settle = 1, ice = false } = {}) {
       );
   };
   // three.js shares programs between materials with the same key.
-  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice}`;
+  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice} ${ground} ${leaves}`;
   material.needsUpdate = true;
   return material;
 }

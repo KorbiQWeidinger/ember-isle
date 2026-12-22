@@ -1,18 +1,14 @@
-// The forest, rocks, village gate, walls and ice: public/world.glb, made from Korbi's Meshy models by tools/world/.
+// The forest (public/trees.glb, see trees.js), and rocks, village gate, walls and ice (public/world.glb, tools/world/).
 // Every kind is drawn as copies of one model in up to three levels of detail, chosen for each copy by its distance.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CLEARING, EDGE, GATE, HUB, SHRINE } from "./layout.js";
 import { edgeDistance, groundHeight, isOpenGround } from "./terrain.js";
+import { isTree, leafy, OAKS, PINES } from "./trees.js";
 import { wintry } from "./winter.js";
 
-const PINES = ["pine_dense", "pine_wide", "pine_open", "pine_blue", "pine_old"];
-const OAKS = ["oak_great", "oak_split", "oak_twisted", "oak_round"];
-const ROCKS = ["rock_heap", "rock_slabs", "rock_standing", "stump"];
-// Leaves take these colours; the bark keeps its own.
-export const GOLD = ["#dba03e", "#e2b557", "#d49240", "#c87c3c", "#d9bb62", "#bb6a3a", "#dcab4a"];
-export const NEEDLES = ["#4d6b38", "#56733a", "#47663f", "#5f7440"];
+const ROCKS = ["rock_heap", "rock_mossy", "rock_mossy", "stump", "log"];
 
 const NEAR = 12; // m within which a copy is drawn in full detail
 const FAR = 30; // m from which trees are drawn with the fewest triangles
@@ -30,21 +26,26 @@ function plan() {
   const rnd = random(4711);
   const items = [];
   const pick = (list) => list[Math.floor(rnd() * list.length)];
-  const color = (kind) => new THREE.Color(pick(kind.startsWith("oak") ? GOLD : NEEDLES)).multiplyScalar(0.85 + rnd() * 0.3);
-  const put = (kind, x, z, { s = 1, turn = rnd() * 6.3, r = 0, sink = 0, y = groundHeight(x, z), tint } = {}) =>
-    items.push({ kind, x, y: y - sink, z, turn, s, r, color: tint ? new THREE.Color(tint) : kind.startsWith("oak") || kind.startsWith("pine") ? color(kind) : null });
+  // No two trees quite alike: a little lighter or darker, warmer or cooler.
+  const color = () => {
+    const [light, warm] = [0.86 + rnd() * 0.26, (rnd() - 0.5) * 0.14];
+    return new THREE.Color(light * (1 + warm), light, light * (1 - warm));
+  };
+  const put = (kind, x, z, { s = 1, turn = rnd() * 6.3, r = 0, sink = 0, y = groundHeight(x, z) } = {}) =>
+    items.push({ kind, x, y: y - sink, z, turn, s, r, color: isTree(kind) ? color() : null });
 
   // Placed by hand, because she walks past them.
   put("gate", GATE.x, GATE.z, { turn: GATE.turn });
-  put("oak_great", -7.6, -7.4, { s: 1.0, turn: 0.4, r: 1.0, sink: 0.08, tint: "#dfae4c" });
-  put("oak_round", 13.0, 1.6, { s: 1.0, turn: 2, r: 0.7, sink: 0.05, tint: "#d49440" });
-  put("oak_twisted", -8.6, -25.4, { s: 1.0, turn: 2.6, r: 1.0, sink: 0.08, tint: "#c97f3e" });
-  put("pine_crooked", 5.9, -27.6, { s: 1.15, turn: 1.2, r: 0.7, sink: 0.05 });
-  put("pine_crooked", -13.4, -44, { s: 1.0, turn: 4, r: 0.7, sink: 0.05 });
-  put("rock_standing", 3.7, -26, { s: 1.0, turn: 0.4, r: 0.8, sink: 0.08 });
-  put("rock_heap", -5.3, -11.4, { s: 0.9, turn: 1.4, r: 0.7, sink: 0.06 });
-  put("stump", -10.6, -1.5, { s: 0.9, turn: 1, r: 0.8, sink: 0.06 });
-  put("rock_slabs", 6.7, -34, { s: 1.0, turn: 2.2, r: 1.0, sink: 0.06 });
+  put("oak_great", -7.6, -7.4, { s: 1.0, turn: 0.4, r: 0.75, sink: 0.08 });
+  put("oak_golden", 13.0, 1.6, { s: 1.0, turn: 2, r: 0.6, sink: 0.05 });
+  put("oak_red", -8.6, -25.4, { s: 1.05, turn: 2.6, r: 0.6, sink: 0.08 });
+  put("pine_cedar", 5.9, -27.6, { s: 0.9, turn: 1.2, r: 0.7, sink: 0.05 });
+  put("pine_fir", -13.4, -44, { s: 1.0, turn: 4, r: 0.5, sink: 0.05 });
+  put("rock_standing", 3.7, -26, { s: 1.0, turn: 0.4, r: 0.6, sink: 0.08 });
+  put("rock_mossy", -5.3, -11.4, { s: 0.8, turn: 1.4, r: 0.95, sink: 0.24 });
+  put("stump", -10.6, -1.5, { s: 0.9, turn: 1, r: 0.7, sink: 0.04 });
+  put("rock_heap", 6.7, -34, { s: 1.1, turn: 2.2, r: 1.0, sink: 0.06 });
+  put("log", -9.6, -13.6, { s: 1.0, turn: 0.5, r: 0.9, sink: 0.06 });
 
   // A ring of old standing stones around the clearing, open towards the path.
   for (let i = 0; i < 9; i++) {
@@ -63,7 +64,7 @@ function plan() {
       a += side * (i ? -0.045 - 0.05 * rnd() : 0.02);
       const [dx, dz] = [Math.cos(a), -Math.sin(a) * side];
       const [mx, mz] = [x + (dx * LENGTH) / 2, z + (dz * LENGTH) / 2];
-      put("stone_wall", mx, mz, { turn: -Math.atan2(dz, dx), s: 1, sink: 0.04 });
+      put("stone_wall", mx, mz, { turn: -Math.atan2(dz, dx) + (i % 2) * Math.PI, s: 1 + 0.06 * rnd(), sink: 0.05 });
       items.at(-1).wall = LENGTH / 2;
       x += dx * LENGTH;
       z += dz * LENGTH;
@@ -77,7 +78,8 @@ function plan() {
     const [x, z] = [HUB.x + Math.cos(a) * rnd() * 38, HUB.z + Math.sin(a) * rnd() * 38];
     const e = edgeDistance(x, z);
     if (e > 0.6 || e < -1 || !isOpenGround(x, z, 1.2) || !free(x, z, 2.6)) continue;
-    put(pick(ROCKS), x, z, { s: 0.75 + rnd() * 0.7, r: 0.8, sink: 0.1 });
+    const kind = pick(ROCKS);
+    put(kind, x, z, { s: 0.75 + rnd() * 0.7, r: 0.8, sink: kind === "rock_mossy" ? 0.28 : 0.1 });
     n++;
   }
   // The forest: golden leaf trees around the village, dark pines towards the ice.
@@ -91,7 +93,7 @@ function plan() {
     if (z < -50 && Math.abs(x - SHRINE.x - (z + 50) * 0.1) < 9 + (-50 - z) * 0.35) continue;
     const north = THREE.MathUtils.clamp((-z - 6) / 34, 0, 1);
     const kind = rnd() < 0.72 - 0.6 * north ? pick(OAKS) : pick(PINES);
-    const space = kind.startsWith("oak") ? 3.1 : 2.1;
+    const space = kind.startsWith("oak") ? 3.6 : 2.5;
     if (!isOpenGround(x, z, 1.5) || !free(x, z, space)) continue;
     put(kind, x, z, { s: 0.75 + rnd() * 0.5, sink: 0.15 + (kind.startsWith("oak") ? 0.12 : 0) });
     items.at(-1).space = space * 0.8;
@@ -109,14 +111,14 @@ function plan() {
   for (const [x, z, s, turn] of [[-12.5, -61, 0.9, 1], [-6, -64, 1.25, 2.4], [2.5, -62.5, 1.0, 4], [9.5, -60, 0.8, 5.2], [-17.5, -57, 0.7, 0.3], [5.5, -56.8, 0.45, 2]])
     put("ice_block", x, z, { s, turn, sink: 0.4 });
   for (const [x, z, s, turn, r] of [[-7.2, -54.6, 1.5, 2.2, 0], [0.8, -55.6, 1.9, 0.6, 0], [3.4, -53.6, 1.1, 5, 0], [-10.2, -53, 1.2, 3.4, 0], [-2.4, -57.5, 2.4, 1.7, 0]]) put("ice_spike", x, z, { s, turn, r, sink: 0.12 });
-  for (const [x, z, s, turn] of [[-4.6, -58.6, 1.5, 0.15], [6.4, -58.4, 1.1, -0.4]]) put("ice_letters", x, z, { s, turn, sink: 0.25 });
+  for (const [x, z, s, turn] of [[-13.5, -66, 1.0, 0.5], [5.8, -67, 1.15, -0.35]]) put("ice_fall", x, z, { s, turn, sink: 0.4 });
   return items;
 }
 
 export const ITEMS = plan();
 
 // Heights in metres that keep the camera from looking through things.
-const TALL = { rock_standing: 1.6, rock_heap: 0.9, rock_slabs: 1, stump: 1.2 };
+const TALL = { rock_standing: 2, rock_heap: 0.9, rock_mossy: 1.2, stump: 0.9, log: 0.9 };
 
 const GATE_POSTS = [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }));
 /** What stands in her way, for loadProps(). */
@@ -133,22 +135,6 @@ export const SOLIDS = ITEMS.filter((p) => p.r > 0 || p.wall || p.kind === "gate"
 
 // --- drawing them ------------------------------------------------------------------
 
-/** Gives the leaves the colour of the copy and leaves the bark alone. */
-function leafy(material, gain) {
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <color_fragment>",
-      /* glsl */ `
-      #ifdef USE_COLOR
-        float green = diffuseColor.g;
-        float leaf = smoothstep(0.04, 0.26, (green - max(diffuseColor.r, diffuseColor.b)) / max(green, 0.004));
-        float light = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-        diffuseColor.rgb = mix(diffuseColor.rgb * 1.7, vColor.rgb * light * ${gain.toFixed(1)}, leaf);
-      #endif`,
-    );
-  };
-}
-
 function iceLight(material) {
   material.roughness = 0.32;
   material.onBeforeCompile = (shader) => {
@@ -163,21 +149,24 @@ function iceLight(material) {
 }
 
 /** Returns part(name), which gives the { geometry, material, base } of a piece; names end in _0 for the finest detail. */
-export async function loadPieces(url = "./world.glb") {
-  const { scene: model } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
-  model.updateMatrixWorld(true);
+export async function loadPieces(urls = ["./world.glb", "./trees.glb"]) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const models = await Promise.all([urls].flat().map(async (url) => (await loader.loadAsync(url)).scene));
+  for (const model of models) model.updateMatrixWorld(true);
   return (name) => {
-    const mesh = model.getObjectByName(name);
+    const mesh = models.map((model) => model.getObjectByName(name)).find(Boolean);
     if (!mesh) return null;
     // meshopt stores positions in small whole numbers and puts the size into the node.
     const material = mesh.material;
     if (material.map) material.map.anisotropy = 4;
     const kind = name.slice(0, -2);
     const ice = kind.startsWith("ice");
-    if (ice) iceLight(material);
-    else if (/^(oak|pine)/.test(kind)) leafy(material, kind.startsWith("oak") ? 9 : 15);
-    else material.color.setScalar(1.2);
-    wintry(material, { ice, settle: /^pine/.test(kind) ? 0.8 : 0.95 });
+    if (isTree(kind)) leafy(material, kind);
+    else {
+      if (ice) iceLight(material);
+      else material.color.setScalar(1.2);
+      wintry(material, { ice, settle: 0.95 });
+    }
     return { geometry: mesh.geometry, material, base: mesh.matrixWorld.clone() };
   };
 }
@@ -222,7 +211,7 @@ export async function loadScenery(scene) {
         close: false,
       };
     });
-    const big = /^(ice_wall|gate)/.test(kind) ? 1.7 : /^(rock|stump|stone)/.test(kind) ? 0.7 : 1;
+    const big = /^(ice_wall|gate)/.test(kind) ? 1.7 : /^(rock|stump|log|stone)/.test(kind) ? 0.7 : 1;
     sets.push({ levels, caster, copies, near: NEAR * big });
   }
 

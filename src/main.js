@@ -14,7 +14,8 @@ import { createLoading } from "./loading.js";
 import { createMusic } from "./music.js";
 import { createPlayer } from "./player.js";
 import { loadProps } from "./props.js";
-import { loadScenery, SOLIDS } from "./scenery.js";
+import { ITEMS, loadScenery, SOLIDS } from "./scenery.js";
+import { blow } from "./trees.js";
 import { createSky } from "./sky.js";
 import { createTerrain } from "./terrain.js";
 import { createShapeshifter } from "./transform.js";
@@ -57,7 +58,7 @@ const golemOptions = {
 const [hero, fox, terrain, scenery, golem] = await Promise.all([
   loadElf(),
   loadFox(),
-  createTerrain(scene),
+  createTerrain(scene, ITEMS),
   loadScenery(scene),
   params.get("golem") === "off" || params.has("pose")
     ? null
@@ -207,6 +208,7 @@ function drawWorld(dt) {
   lightWorld(camera, player.pos, chill);
   moveAir(dt, clock.elapsedTime, camera, chill);
   terrain.update(clock.elapsedTime, camera);
+  blow(clock.elapsedTime);
   scenery.update(camera, player.pos);
   renderer.render(scene, camera);
 }

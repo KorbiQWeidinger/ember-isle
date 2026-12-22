@@ -1,12 +1,15 @@
-// The ground of the first chapter: autumn grass, the trodden path, tufts and fallen leaves.
-// Ground textures are built by tools/terrain/ (branch claude/project-thread-pwsmoq). 1 unit = 1 metre.
+// The ground of the first chapter: dry grass, moss, the trodden path and fallen leaves, with grass, ferns and mushrooms
+// on it. The pictures of the ground (public/ground/) and public/plants.glb are built by tools/ground/. 1 unit = 1 metre.
 //
 //   groundHeight(x, z)            height of the ground there: 0 wherever she can walk, hills outside
 //   isOpenGround(x, z, clearance) true where something with that radius fits: off the path, clear of everything placed
 //   edgeDistance(x, z)            metres to the edge of the walkable ground, negative outside
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CLEARING, COTTAGE as HOUSE, EDGE, HUB as CENTRE, PATHS, SHRINE } from "./layout.js";
 import { PROPS } from "./props.js";
+import { cutOut } from "./trees.js";
 import { wintry } from "./winter.js";
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -140,34 +143,56 @@ function random(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
+// How much ground each picture shows, as in tools/ground/bake.py.
+const METRES = { grass: 2.4, moss: 1.6, path: 2.4, litter: 2.4 };
 const MASK = { x: -65, z: -100, size: 130, pixels: 448 };
 
-/** Low-resolution map of the island: R = dirt, G = colour drift of the grass, B = shade. */
-function groundMask() {
+/** Low-resolution map of the island: R = path, G = moss, B = shade, A = fallen leaves. items: what stands on it (scenery.js). */
+function groundMask(items) {
   const n = MASK.pixels;
   const data = new Uint8Array(n * n * 4);
+  const pixel = MASK.size / n;
+  // Under each leaf tree lies a carpet of its leaves, around everything it is a little darker.
+  const fallen = new Float32Array(n * n);
+  const contact = new Float32Array(n * n).fill(1);
+  for (const it of items) {
+    const oak = it.kind.startsWith("oak");
+    const pine = it.kind.startsWith("pine");
+    const reach = (oak ? 5.2 : pine ? 3 : it.wall ? 1.5 : 1.6) * it.s;
+    const [ci, cj] = [(it.x - MASK.x) / pixel - 0.5, (it.z - MASK.z) / pixel - 0.5];
+    const w = Math.ceil(reach / pixel);
+    for (let j = Math.max(0, Math.floor(cj - w)); j <= Math.min(n - 1, cj + w); j++) {
+      for (let i = Math.max(0, Math.floor(ci - w)); i <= Math.min(n - 1, ci + w); i++) {
+        const d = (Math.hypot(i - ci, j - cj) * pixel) / reach;
+        if (d >= 1) continue;
+        const k = j * n + i;
+        fallen[k] = Math.max(fallen[k], (1 - d) * (oak ? 1.25 : pine ? 1 : 0.9));
+        if (it.kind !== "gate") contact[k] = Math.min(contact[k], 0.6 + 0.4 * smoothstep(d, oak || pine ? 0.08 : 0.25, oak || pine ? 0.45 : 0.85));
+      }
+    }
+  }
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
-      const x = MASK.x + ((i + 0.5) / n) * MASK.size;
-      const z = MASK.z + ((j + 0.5) / n) * MASK.size;
+      const x = MASK.x + (i + 0.5) * pixel;
+      const z = MASK.z + (j + 0.5) * pixel;
       const inside = edgeDistance(x, z);
       const ragged = 0.55 * noise(x * 0.8, z * 0.8) + 0.3 * noise(x * 2.1 + 9, z * 2.1);
       const house = cottageDistance(x, z);
       const shrine = Math.hypot(x - SHRINE.x, z - SHRINE.z);
-      let dirt = 0.5 - (pathDistance(x, z) + ragged) * 0.7;
-      dirt = Math.max(dirt, 0.75 - house * 0.8 + ragged * 0.5);
-      dirt = Math.max(dirt, 0.95 - shrine * 0.17 + ragged * 0.35); // trodden ground around the crystal
-      dirt = Math.max(dirt, (noise(x * 0.33 + 40, z * 0.33) - 0.62) * 2 + ragged * 0.3); // bare patches
-      dirt = Math.max(dirt, smoothstep(-inside, -0.5, 4) * (0.4 + ragged * 0.6)); // forest floor
-      const drift = 0.5 + 0.42 * noise(x * 0.27 + 5, z * 0.27) + 0.3 * noise(x * 0.75, z * 0.75 + 20);
+      const beside = pathDistance(x, z);
+      const k = j * n + i;
+      let path = 0.5 - (beside + ragged) * 0.7;
+      path = Math.max(path, 0.75 - house * 0.8 + ragged * 0.5);
+      path = Math.max(path, 0.95 - shrine * 0.17 + ragged * 0.35); // trodden ground around the crystal
+      let leaves = fallen[k] + ragged * 0.55 - 0.1;
+      leaves = Math.max(leaves, smoothstep(-inside, -1, 5) * (0.55 + ragged * 0.8)); // forest floor
+      leaves = Math.max(leaves, 0.42 - Math.abs(beside - 0.35) * 0.9 + ragged * 0.7); // blown to the sides of the path
+      leaves = Math.max(leaves, (noise(x * 0.33 + 40, z * 0.33) - 0.35) * 1.3 + ragged * 0.4);
+      const moss = 0.5 + 0.75 * noise(x * 0.23 + 5, z * 0.23) + 0.35 * noise(x * 0.75, z * 0.75 + 20) + 0.25 * smoothstep(-inside, -3, 3);
       let shade = 1 - 0.5 * (1 - smoothstep(house, 0, 0.9));
-      shade *= 1 - 0.35 * smoothstep(-inside, 0, 5);
+      shade *= (1 - 0.25 * smoothstep(-inside, 0, 5)) * contact[k];
       for (const p of STANDING) shade *= 0.55 + 0.45 * smoothstep(Math.hypot(x - p.x, z - p.z), p.r * 0.6, p.r + 0.35);
-      const k = (j * n + i) * 4;
-      data[k] = clamp(dirt, 0, 1) * 255;
-      data[k + 1] = clamp(drift, 0, 1) * 255;
-      data[k + 2] = shade * 255;
-      data[k + 3] = 255;
+      data.set([clamp(path, 0, 1) * 255, clamp(moss, 0, 1) * 255, shade * 255, clamp(leaves, 0, 1) * 255], k * 4);
     }
   }
   const t = new THREE.DataTexture(data, n, n);
@@ -176,46 +201,66 @@ function groundMask() {
   return t;
 }
 
-function groundMaterial(grass, dirt, normals, mask) {
-  const m = new THREE.MeshStandardMaterial({ map: grass, roughness: 1 });
+/** t: the pictures. Each has its height in the alpha channel: where two kinds of ground meet, the higher one wins. */
+function groundMaterial(t, mask) {
+  const m = new THREE.MeshStandardMaterial({ map: t.grass, roughness: 1 });
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uDirt: { value: dirt }, uNormals: { value: normals }, uMask: { value: mask } });
+    Object.assign(shader.uniforms, {
+      uMoss: { value: t.moss }, uPath: { value: t.path }, uLitter: { value: t.litter },
+      uGrassMoss: { value: t.grass_moss_slope }, uPathLitter: { value: t.path_litter_slope }, uMask: { value: mask },
+    });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;"); // the mesh stands at the origin
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>
+        /* glsl */ `#include <common>
         varying vec2 vGround;
-        uniform sampler2D uDirt, uNormals, uMask;
-        float gDirt;`,
+        uniform sampler2D uMoss, uPath, uLitter, uGrassMoss, uPathLitter, uMask;
+        vec4 gShare; // grass, moss, path, litter
+        vec2 gTurned; // the grass a second time, turned, so that no pattern repeats
+        float gOther;
+        const mat2 TURN = mat2(0.755, 0.656, -0.656, 0.755);`,
       )
       .replace(
         "#include <map_fragment>",
         /* glsl */ `
-        vec3 area = texture2D(uMask, (vGround - vec2(${MASK.x.toFixed(1)}, ${MASK.z.toFixed(1)})) / ${MASK.size.toFixed(1)}).rgb;
-        vec3 grass = texture2D(map, vMapUv).rgb;
-        vec3 dirt = texture2D(uDirt, vMapUv).rgb;
-        // Drifts of green, ochre and rust, larger than the texture, so it never looks tiled.
-        vec3 tint = mix(vec3(0.62, 0.95, 0.62), vec3(0.98, 1.0, 0.66), smoothstep(0.12, 0.45, area.g));
-        tint = mix(tint, vec3(1.04, 0.76, 0.48), smoothstep(0.62, 1.0, area.g));
-        grass *= tint;
-        grass = mix(vec3(dot(grass, vec3(0.3, 0.6, 0.1))), grass, 0.66);
-        // Blades stand over the dirt: bright tips win at the border, dark gaps lose.
-        gDirt = smoothstep(0.40, 0.60, area.r + (0.10 - dot(grass, vec3(0.4, 0.5, 0.1))) * 1.5);
-        diffuseColor.rgb = mix(grass * 1.18, dirt * 1.2, gDirt) * area.b;`,
+        vec4 area = texture2D(uMask, (vGround - vec2(${MASK.x.toFixed(1)}, ${MASK.z.toFixed(1)})) / ${MASK.size.toFixed(1)});
+        vec2 level = vec2(vGround.x, -vGround.y);
+        gTurned = TURN * level * ${(1 / (METRES.grass * 1.23)).toFixed(4)};
+        vec4 grass = texture2D(map, level * ${(1 / METRES.grass).toFixed(4)});
+        vec4 grassToo = texture2D(map, gTurned);
+        vec4 broad = texture2D(uMoss, level * 0.047); // slow drifts of light and dark
+        gOther = smoothstep(-0.12, 0.12, grassToo.a - grass.a + (broad.a - 0.62) * 1.6);
+        grass = mix(grass, grassToo, gOther);
+        vec4 moss = texture2D(uMoss, level * ${(1 / METRES.moss).toFixed(4)});
+        vec4 path = texture2D(uPath, level * ${(1 / METRES.path).toFixed(4)});
+        vec4 litter = texture2D(uLitter, TURN * level * ${(1 / METRES.litter).toFixed(4)});
+        vec4 want = vec4(0.42, smoothstep(0.2, 1.0, area.g) * 0.8, area.r, area.a);
+        want.xyw *= 1.0 - smoothstep(0.55, 0.8, area.r); // the middle of the path is bare
+        want += (vec4(grass.a, moss.a, path.a, litter.a) - 0.6) * vec4(0.5, 0.5, 0.35, 0.55);
+        float top = max(max(want.x, want.y), max(want.z, want.w)) - 0.13;
+        gShare = max(want - top, 0.0);
+        gShare /= dot(gShare, vec4(1.0));
+        grass.rgb *= mix(vec3(0.80, 0.88, 0.86), vec3(0.98, 0.98, 0.98), smoothstep(0.45, 0.8, broad.a));
+        grass.rgb = mix(vec3(dot(grass.rgb, vec3(0.3, 0.6, 0.1))), grass.rgb, 0.82);
+        diffuseColor.rgb = (grass.rgb * gShare.x + moss.rgb * gShare.y + path.rgb * gShare.z + litter.rgb * gShare.w) * 1.12 * area.b;`,
       )
       .replace(
         "#include <normal_fragment_maps>",
         /* glsl */ `
-        vec4 bumps = texture2D(uNormals, vMapUv) * 2.0 - 1.0;
-        vec2 bump = mix(bumps.xy, bumps.zw * 1.3, gDirt);
+        vec4 slopes = texture2D(uGrassMoss, level * ${(1 / METRES.grass).toFixed(4)}) * 2.0 - 1.0;
+        vec2 turned = (texture2D(uGrassMoss, gTurned).xy * 2.0 - 1.0) * TURN;
+        vec2 soft = texture2D(uGrassMoss, level * ${(1 / METRES.moss).toFixed(4)}).zw * 2.0 - 1.0;
+        vec2 trodden = texture2D(uPathLitter, level * ${(1 / METRES.path).toFixed(4)}).xy * 2.0 - 1.0;
+        vec2 fallen = (texture2D(uPathLitter, TURN * level * ${(1 / METRES.litter).toFixed(4)}).zw * 2.0 - 1.0) * TURN;
+        vec2 bump = mix(slopes.xy, turned, gOther) * gShare.x * 0.6 + soft * gShare.y * 0.8 + trodden * gShare.z + fallen * gShare.w * 0.8;
         // The ground is nearly level: texture x is world x, texture y is world -z.
-        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz);`,
+        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 0.9);`,
       );
   };
-  wintry(m);
+  wintry(m, { ground: true });
   return m;
 }
 
@@ -260,98 +305,69 @@ function groundGeometry() {
 
 // --- grass, leaves and stones --------------------------------------------------------
 
-/** One tuft of curved blades, about 0.4 m high; colour runs from dark roots to pale tips. */
-function tuftGeometry() {
-  const rnd = random(5);
-  const position = [];
-  const color = [];
-  const index = [];
-  const root = [0.34, 0.27, 0.2];
-  const middle = [0.85, 0.8, 0.7];
-  const tip = [1.35, 1.3, 1.1];
-  for (let b = 0; b < 11; b++) {
-    const a = b * 2.4 + rnd();
-    const out = 0.01 + 0.1 * Math.sqrt(rnd());
-    const high = 0.12 + 0.3 * rnd() ** 1.5;
-    const lean = 0.05 + 0.2 * rnd();
-    const w = 0.005 + 0.005 * rnd();
-    const dx = Math.cos(a);
-    const dz = Math.sin(a);
-    const p = position.length / 3;
-    const put = (d, y, side, c) => {
-      position.push(dx * d - dz * side, y, dz * d + dx * side);
-      color.push(...c);
-    };
-    put(out, -0.03, -w, root);
-    put(out, -0.03, w, root);
-    put(out + lean * 0.35, high * 0.62, -w * 0.8, middle);
-    put(out + lean * 0.35, high * 0.62, w * 0.8, middle);
-    put(out + lean, high, 0, tip);
-    index.push(p, p + 1, p + 2, p + 1, p + 3, p + 2, p + 2, p + 3, p + 4);
+const RANGE = { grass: 22, fern: 20, mushrooms: 11, leaves: 17 }; // m from which they are not drawn
+
+/** Prepares the material of a plant: wind, shrinks away in the distance, lit like the ground it grows from. */
+export function plantMaterial(material, { range, high, time }) {
+  material.side = THREE.DoubleSide;
+  material.roughness = 1;
+  const cut = material.alphaTest > 0;
+  if (cut) {
+    material.alphaTest = 0.4;
+    material.alphaToCoverage = true;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-  // Lit like the ground it grows from.
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setIndex(index);
-  return g;
-}
-
-/** Both sides of a blade are lit alike. */
-function lightBothSides(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    "#include <normal_fragment_begin>",
-    "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;",
-  );
-}
-
-function tuftMaterial(time) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;")
-      .replace(
-        "#include <begin_vertex>",
-        /* glsl */ `#include <begin_vertex>
-        vec2 spot = instanceMatrix[3].xz;
-        float far = 1.0 - smoothstep(${(TUFT_RANGE * 0.7).toFixed(1)}, ${TUFT_RANGE.toFixed(1)}, distance(spot, cameraPosition.xz));
-        transformed *= far;
-        float gust = sin(uTime * 1.3 + spot.x * 0.5 + spot.y * 0.3) + 0.5 * sin(uTime * 3.1 + spot.x * 1.7);
-        transformed.x += gust * 0.09 * position.y * position.y / 0.4;`,
-      )
-      .replace("#include <defaultnormal_vertex>", "vec3 transformedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);");
-    lightBothSides(shader);
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nvarying float vHigh;").replace(
+      "#include <project_vertex>",
+      /* glsl */ `
+      vec2 spot = instanceMatrix[3].xz;
+      vec3 up = (instanceMatrix * vec4(transformed, 0.0)).xyz;
+      vHigh = clamp(up.y / ${high.toFixed(2)}, 0.0, 1.0);
+      transformed *= 1.0 - smoothstep(${(range * 0.7).toFixed(1)}, ${range.toFixed(1)}, distance(spot, cameraPosition.xz));
+      float gust = sin(uTime * 1.3 + spot.x * 0.5 + spot.y * 0.3) + 0.5 * sin(uTime * 3.1 + spot.x * 1.7);
+      transformed.x += gust * 0.06 * vHigh * vHigh;
+      #include <project_vertex>`,
+    );
+    if (cut) cutOut(shader);
+    else shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(0.0, 1.2, 0.0, 0.0)).xyz);");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHigh;").replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      diffuseColor.rgb *= mix(0.4, 1.05, smoothstep(0.0, 0.6, vHigh))${cut ? " * vec3(1.04, 0.90, 0.68)" : ""}; // dark between the stems`,
+    );
   };
-  wintry(m, { settle: 0.75 });
-  return m;
+  return wintry(material, { settle: 0.4 });
 }
 
-/** A curled maple leaf, about 0.12 m, lying flat. */
+/** A curled leaf on a small bent card. Each copy picks one of the four leaves of the picture. */
 function leafGeometry() {
-  const shape = [[0, 1], [0.3, 0.42], [0.62, 0.78], [0.95, 0.4], [1.45, 0.72], [1.95, 0.28], [2.6, 0.34], [Math.PI, 0.16]];
-  const rim = [...shape, ...shape.slice(1, -1).reverse().map(([a, r]) => [-a, r])];
-  const position = [0, 0.012, 0];
-  const index = [];
-  rim.forEach(([a, r], i) => {
-    position.push(Math.sin(a) * r * 0.075, 0.012 + 0.022 * r * r + 0.01 * Math.sin(a * 2), Math.cos(a) * r * 0.075);
-    index.push(0, 1 + i, 1 + ((i + 1) % rim.length));
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  g.setIndex(index);
+  const g = new THREE.PlaneGeometry(0.15, 0.15, 2, 2).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, 0.008 + 2.4 * p.getX(i) ** 2 + 1.2 * p.getZ(i) * p.getX(i) + 1.0 * p.getZ(i) ** 2);
   g.computeVertexNormals();
   return g;
 }
 
-const TUFT_RANGE = 17;
+function leafMaterial(map) {
+  const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <uv_vertex>",
+      /* glsl */ `#include <uv_vertex>
+      float which = floor(fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 3.17) * 4.0);
+      vMapUv = (vMapUv + vec2(mod(which, 2.0), floor(which / 2.0))) * 0.5;`,
+    );
+    cutOut(shader);
+  };
+  return wintry(m, { settle: 0.95 });
+}
 
 /** Copies of one shape, grouped by area so that only the areas in view are drawn. */
-function scatter(parent, geometry, material, items, range) {
+function scatter(parent, geometry, material, items, range, cell = 9) {
   const areas = new Map();
   for (const it of items) {
-    const k = `${Math.floor(it.x / 9)},${Math.floor(it.z / 9)}`;
+    const k = `${Math.floor(it.x / cell)},${Math.floor(it.z / cell)}`;
     if (!areas.has(k)) areas.set(k, []);
     areas.get(k).push(it);
   }
@@ -362,7 +378,7 @@ function scatter(parent, geometry, material, items, range) {
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     list.forEach((it, i) => {
       q.setFromEuler(e.set(it.tilt ?? 0, it.turn, 0, "YXZ"));
-      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.s, it.s, it.s)));
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.s, it.s * (it.high ?? 1), it.s)));
       if (it.color) mesh.setColorAt(i, it.color);
     });
     mesh.receiveShadow = true;
@@ -372,52 +388,110 @@ function scatter(parent, geometry, material, items, range) {
   });
 }
 
-function spread() {
+/** Where grass, ferns, mushrooms and leaves are. items: what stands on the ground (scenery.js). */
+function spread(items) {
   const rnd = random(2024);
-  const pick = (list) => new THREE.Color(list[Math.floor(rnd() * list.length)]).multiplyScalar(0.85 + rnd() * 0.35);
+  const tint = (dark, light) => {
+    const [l, warm] = [dark + rnd() * (light - dark), (rnd() - 0.5) * 0.24];
+    return new THREE.Color(l * (1 + warm), l, l * (1 - warm));
+  };
   const spot = (reach) => {
     const a = rnd() * Math.PI * 2 - Math.PI;
     const r = (edgeRadius(a) + reach) * Math.sqrt(rnd());
     return [CENTRE.x + Math.cos(a) * r, CENTRE.z + Math.sin(a) * r];
   };
-  const tufts = [];
-  for (let tries = 0; tufts.length < 3600 && tries < 90000; tries++) {
-    const [x, z] = spot(5);
-    if (!isOpenGround(x, z, 0.05)) continue;
-    // In clumps, thicker along the path and where the forest begins; thin where the golem walks.
+  const trees = items.filter((it) => /^(oak|pine)/.test(it.kind));
+  const oaks = trees.filter((it) => it.kind.startsWith("oak"));
+  const solid = items.filter((it) => it.kind !== "gate" && !it.kind.startsWith("ice"));
+  const near = (list, x, z) => list.reduce((best, it) => Math.min(best, Math.hypot(it.x - x, it.z - z)), Infinity);
+  const clear = (x, z) => solid.every((it) => Math.hypot(it.x - x, it.z - z) > (it.wall ? 0.45 : /^(rock|log|stump)/.test(it.kind) ? 0.75 * it.s : 0.55 * it.s));
+  const golem = (x, z) => Math.hypot(x - SHRINE.x, z - SHRINE.z) < CLEARING - 2;
+  const put = (x, z, s, more) => ({ x, y: groundHeight(x, z), z, turn: rnd() * 6.3, s, ...more });
+
+  const grass = [];
+  for (let tries = 0; grass.length < 5200 && tries < 90000; tries++) {
+    const [x, z] = spot(7);
+    if (!isOpenGround(x, z, 0.12) || !clear(x, z)) continue;
+    // In drifts, thicker where nobody walks: beside the path, along the wall and where the forest begins.
     const beside = pathDistance(x, z);
-    const open = Math.hypot(x - SHRINE.x, z - SHRINE.z) < CLEARING - 2;
-    const thick = 0.05 + 0.9 * smoothstep(noise(x * 0.5 + 70, z * 0.5), 0.05, 0.5) + (beside < 0.7 ? 0.35 : 0) + (edgeDistance(x, z) < 2 ? 0.4 : 0);
-    if (rnd() > thick * (open ? 0.45 : 1)) continue;
-    const s = 0.55 + rnd() * 0.75;
-    tufts.push({ x, y: groundHeight(x, z), z, turn: rnd() * 6.3, s, color: pick(["#a0682a", "#a87a36", "#8f4c28", "#a2873f", "#7f7a38"]) });
+    const thick = 0.04 + 0.95 * smoothstep(noise(x * 0.32 + 70, z * 0.32) + 0.4 * noise(x * 1.1, z * 1.1 + 30), 0.05, 0.6) + (beside < 0.8 ? 0.3 : 0) + (edgeDistance(x, z) < 2 ? 0.3 : 0);
+    if (rnd() > thick * (golem(x, z) ? 0.3 : 1)) continue;
+    const s = 0.5 + rnd() * 0.6;
+    grass.push(put(x, z, s * (golem(x, z) ? 0.75 : 1), { high: 0.75 + rnd() * 0.5, color: tint(0.62, 0.92) }));
+  }
+  const fern = [];
+  const mushrooms = [];
+  for (let tries = 0; fern.length < 130 && tries < 30000; tries++) {
+    const [x, z] = spot(8);
+    if (golem(x, z) || !isOpenGround(x, z, 0.6) || !clear(x, z)) continue;
+    const shelter = near(trees, x, z);
+    const stone = near(solid, x, z);
+    if (rnd() > (shelter < 2.6 ? 0.8 : 0) + (stone < 1.5 ? 0.6 : 0) + 0.015 || fern.some((f) => Math.hypot(f.x - x, f.z - z) < 0.7)) continue;
+    fern.push(put(x, z, 0.8 + rnd() * 0.6, { color: tint(0.8, 1.1) }));
+  }
+  for (const it of [...items.filter((i) => /^(stump|log)/.test(i.kind)), ...trees.filter(() => rnd() < 0.3)]) {
+    if (edgeDistance(it.x, it.z) < -9) continue;
+    const a = rnd() * 6.3;
+    const r = (it.kind === "log" ? 1.0 : it.kind === "stump" ? 0.85 : 0.95) * it.s;
+    const [x, z] = [it.x + Math.cos(a) * r, it.z + Math.sin(a) * r];
+    if (isOpenGround(x, z, 0.3)) mushrooms.push(put(x, z, 0.8 + rnd() * 0.7));
   }
   const leaves = [];
-  while (leaves.length < 620) {
-    const [x, z] = spot(1);
+  for (let tries = 0; leaves.length < 1500 && tries < 60000; tries++) {
+    const [x, z] = spot(4);
     if (cottageDistance(x, z) < 0.2) continue;
-    leaves.push({ x, y: groundHeight(x, z) + 0.006, z, turn: rnd() * 6.3, tilt: (rnd() - 0.5) * 0.35, s: 0.8 + rnd() * 0.7, color: pick(["#b8402a", "#c9542c", "#cf7a30", "#c99a3a"]) });
+    const under = near(oaks, x, z);
+    if (rnd() > 0.10 + 0.9 * (1 - smoothstep(under, 2, 6.5)) + (Math.abs(pathDistance(x, z)) < 0.5 ? 0.25 : 0)) continue;
+    leaves.push(put(x, z, 0.65 + rnd() * 0.55, { tilt: (rnd() - 0.5) * 0.4, color: tint(0.55, 0.95) }));
   }
-  return { tufts, leaves };
+  return { grass, fern, mushrooms, leaves };
 }
 
-export async function createTerrain(scene) {
+/** Returns plant(kind): { geometry in metres, material, high } of "grass", "fern" or "mushrooms". */
+export async function loadPlants(url = "./plants.glb") {
+  const { scene: model } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  model.updateMatrixWorld(true);
+  return (kind) => {
+    const { geometry: packed, material, matrixWorld } = model.getObjectByName(`${kind}_0`);
+    // Out of meshopt's small whole numbers, so that the wind can bend it in metres.
+    const geometry = new THREE.BufferGeometry().setIndex(packed.index);
+    for (const [name, size] of [["position", 3], ["normal", 3], ["uv", 2]]) {
+      const from = packed.attributes[name];
+      const to = new THREE.BufferAttribute(new Float32Array(from.count * size), size);
+      for (let i = 0; i < from.count; i++) for (let k = 0; k < size; k++) to.setComponent(i, k, from.getComponent(i, k));
+      geometry.setAttribute(name, to);
+    }
+    geometry.applyMatrix4(matrixWorld);
+    geometry.computeBoundingBox();
+    if (material.map) material.map.anisotropy = 4;
+    return { geometry, material, high: geometry.boundingBox.max.y };
+  };
+}
+
+/** items: everything scenery.js puts on the ground. */
+export async function createTerrain(scene, items) {
   const textures = new THREE.TextureLoader();
   const load = async (name, srgb) => {
     const t = await textures.loadAsync(`./ground/${name}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    return [name, t];
   };
   const time = { value: 0 };
-  const { tufts, leaves } = spread();
-  const areas = [
-    ...scatter(scene, tuftGeometry(), tuftMaterial(time), tufts, TUFT_RANGE),
-    ...scatter(scene, leafGeometry(), wintry(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { settle: 0.95 }), leaves, 18),
-  ];
-  const [grass, dirt, normals] = await Promise.all([load("grass_color", true), load("dirt_color", true), load("ground_normal", false)]);
-  const mesh = new THREE.Mesh(groundGeometry(), groundMaterial(grass, dirt, normals, groundMask()));
+  const [plants, ...pictures] = await Promise.all([
+    loadPlants(),
+    ...["grass", "moss", "path", "litter", "leaves"].map((name) => load(name, true)),
+    ...["grass_moss_slope", "path_litter_slope"].map((name) => load(name, false)),
+  ]);
+  const t = Object.fromEntries(pictures);
+  const spots = spread(items);
+  const areas = scatter(scene, leafGeometry(), leafMaterial(t.leaves), spots.leaves, RANGE.leaves);
+  for (const kind of ["grass", "fern", "mushrooms"]) {
+    const { geometry, material, high } = plants(kind);
+    areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], high, time }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
+  }
+  const mesh = new THREE.Mesh(groundGeometry(), groundMaterial(t, groundMask(items)));
   mesh.receiveShadow = true;
   scene.add(mesh);
 

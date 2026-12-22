@@ -132,7 +132,7 @@ export async function loadGolem(scene, {
   const blob = softShadow();
   root.add(blob);
   scene.add(root);
-  const slam = createSlam(scene);
+  const slam = await createSlam(scene);
   const bone = (n) => gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName("mixamorig:" + n));
   const rightHand = bone("RightHand");
   const spine = bone("Spine1");

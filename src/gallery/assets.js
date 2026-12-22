@@ -16,10 +16,12 @@ import { loadGolem } from "../golem.js";
 import { loadInnkeeper } from "../innkeeper.js";
 import { LINES, lineFile } from "../innkeeper-lines.js";
 import { loadProp, PROPS } from "../props.js";
-import { GOLD, loadPieces, NEEDLES } from "../scenery.js";
+import { loadPieces } from "../scenery.js";
+import { loadShards } from "../slam.js";
 import { createSpeech } from "../speech.js";
 import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
+import { loadPlants, plantMaterial } from "../terrain.js";
 import { CATALOGUE } from "./catalogue.js";
 
 let audio; // made with the first voice
@@ -282,9 +284,9 @@ async function prop({ file }) {
   return performer({ root, box }, moves, (dt, speed, now) => update(dt, now));
 }
 
-function blade() {
+async function blade() {
   const uniforms = { time: { value: 0 }, lit: { value: 1 } };
-  const sword = createBlade(uniforms);
+  const sword = await createBlade(uniforms);
   sword.traverse((o) => (o.castShadow = true));
   // Stuck in the ground.
   sword.rotation.set(0.1, 0, Math.PI - 0.12);
@@ -316,11 +318,9 @@ async function piece({ file }) {
     throw err;
   });
   const { geometry, material, base } = (await pieces)(`${file}_0`);
-  // One copy, because the leaves take their colour from the copy.
+  // One copy, because the wind asks where the copy stands.
   const mesh = new THREE.InstancedMesh(geometry, material, 1);
   mesh.setMatrixAt(0, base);
-  const wood = file.split("_")[0];
-  if (wood === "oak" || wood === "pine") mesh.setColorAt(0, new THREE.Color((wood === "oak" ? GOLD : NEEDLES)[0]));
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   const root = new THREE.Group();
@@ -330,16 +330,47 @@ async function piece({ file }) {
   return { root, box: geometry.boundingBox.clone().applyMatrix4(base) };
 }
 
+/** A plant of the ground, or a shard of the golem's slam: one plain copy. */
+async function single(find, { file }) {
+  const { geometry, material, base } = await find(file);
+  const mesh = new THREE.InstancedMesh(geometry, material, 1);
+  mesh.setMatrixAt(0, base ?? new THREE.Matrix4());
+  mesh.frustumCulled = false;
+  mesh.castShadow = mesh.receiveShadow = true;
+  const root = new THREE.Group();
+  root.add(mesh);
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox.clone();
+  return { root, box: base ? box.applyMatrix4(base) : box };
+}
+
+let plants;
+async function plant(entry) {
+  plants ??= loadPlants().catch((err) => {
+    plants = null;
+    throw err;
+  });
+  const find = await plants;
+  return single((kind) => {
+    const { geometry, material, high } = find(kind);
+    return { geometry, material: plantMaterial(material, { range: 1000, high, time: { value: 0 } }) };
+  }, entry);
+}
+
+const shard = (entry) => single(async (name) => (await loadShards())[name === "slam_spike" ? 0 : 1], entry);
+
 const KINDS = {
   hero: { file: () => "./elf.glb", load: hero },
   fox: { file: () => "./fox.glb", load: fox },
   golem: { file: () => "./golem.glb", load: golem },
   prop: { file: (entry) => `./props/${entry.file}.glb`, load: prop },
-  blade: { load: blade },
+  blade: { file: () => "./props/blade.glb", load: blade },
   elder: { file: () => ["./elder.glb", "./props/staff.glb"], load: elder },
   innkeeper: { file: () => ["./innkeeper.glb", "./props/innkeeper-tools.glb"], load: innkeeper },
   staff: { file: () => "./props/staff.glb", load: staff },
-  piece: { file: () => "./world.glb", load: piece },
+  piece: { file: () => ["./world.glb", "./trees.glb"], load: piece },
+  plant: { file: () => "./plants.glb", load: plant },
+  shard: { file: () => "./props/slam.glb", load: shard },
 };
 
 /** The files number nr needs, for the loading animation. */

@@ -36,7 +36,7 @@ export async function loadElf(url = "./elf.glb") {
     if (o.material.map) o.material.map.anisotropy = 4;
   });
 
-  const sword = createSword(gltf.scene);
+  const sword = await createSword(gltf.scene);
 
   // This file moves every clip itself, so the mixer only blends.
   const mixer = new THREE.AnimationMixer(gltf.scene);

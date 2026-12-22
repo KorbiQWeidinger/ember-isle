@@ -39,11 +39,9 @@ for name in names:
     for i in range(3):
         if f"{i}_p" not in d:
             break
-        m = dict(name=f"{name}_{i}", pbrMetallicRoughness=dict(baseColorTexture=texture(d[f"{i}_color"]), metallicFactor=0, roughnessFactor=0.4 if name.startswith("ice") else 0.95))
+        m = dict(name=f"{name}_{i}", pbrMetallicRoughness=dict(baseColorTexture=texture(d[f"{i}_color"]), metallicFactor=0, roughnessFactor=0.4 if name.startswith(("ice", "slam")) else 0.95))
         if f"{i}_normal" in d:
             relief = d[f"{i}_normal"]
-            if name.startswith(("oak", "pine")):  # leaves and needles hide half of it anyway
-                relief = np.asarray(Image.fromarray(relief).resize((relief.shape[1] // 2, relief.shape[0] // 2), Image.LANCZOS))
             m["normalTexture"] = texture(relief)
         g["materials"].append(m)
         f = d[f"{i}_f"].reshape(-1, 1).astype(np.uint16)
