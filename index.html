@@ -22,15 +22,10 @@
       #stick.on { opacity: 1; }
       #knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
         border-radius: 50%; background: rgba(255, 248, 238, 0.75); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
-      #hint { position: fixed; left: 0; right: 0; bottom: calc(28px + env(safe-area-inset-bottom)); text-align: center;
-        font: 500 15px/1.4 -apple-system, system-ui, sans-serif; color: rgba(60, 45, 35, 0.75);
-        pointer-events: none; transition: opacity 0.6s; }
-      #hint.gone { opacity: 0; }
     </style>
   </head>
   <body>
     <div id="stick"><div id="knob"></div></div>
-    <div id="hint">Drag anywhere to walk · push further to run<br />Second finger turns the camera</div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
