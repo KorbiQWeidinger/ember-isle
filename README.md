@@ -68,7 +68,7 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/main.js`: puts it all together: movement, follow camera and the drawing loop.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
   `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender;
-  `tools/music/` plays the sketches of the music;
+  `tools/music/` cuts songs into loops;
   `tools/controls-screen/` carves the pictures for the controls screen.
 
 The first scout (`src/scout.js`, `public/scout.glb`) is kept but not loaded.
