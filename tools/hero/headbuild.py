@@ -34,6 +34,9 @@ def write_glb(path, meshes, materials, images):
         at = {'POSITION': add(Y(m['V']), 'VEC3', 5126, 34962), 'NORMAL': add(Y(N), 'VEC3', 5126, 34962), 'TEXCOORD_0': add(m['uv'].astype('<f4'), 'VEC2', 5126, 34962)}
         if m.get('color') is not None:
             at['COLOR_0'] = add(np.concatenate([m['color'], np.ones((len(m['V']), 1))], 1).astype('<f4'), 'VEC4', 5126, 34962)
+        if m.get('T') is not None:                                        # which way the strands run, for the hair shine
+            t = m['T'] - N * (m['T'] * N).sum(1, keepdims=True); t = t / (np.linalg.norm(t, axis=1, keepdims=True) + 1e-9)
+            at['TANGENT'] = add(np.concatenate([Y(t), np.ones((len(t), 1), '<f4')], 1).astype('<f4'), 'VEC4', 5126, 34962)
         ms.append({'primitives': [{'attributes': at, 'indices': add(F.astype('<u4').ravel(), 'SCALAR', 5125, 34963), 'material': m['mat']}]})
         nodes.append({'mesh': len(ms) - 1, 'name': m['name']})
     ims = []
@@ -80,7 +83,7 @@ if __name__ == '__main__':
     hair = locks.collect()
     meshes = [dict(p, name=f'skin{i}', mat=0) for i, p in enumerate(parts)]
     for b, p in hair.items():
-        meshes.append(dict(V=p['V'], F=p['F'], N=p['N'], uv=p['uv'], color=locks.tint(p['b'], p['q']), mat=1, name='hair_' + b))
+        meshes.append(dict(V=p['V'], F=p['F'], N=p['N'], T=p['T'], uv=p['uv'], color=locks.tint(p['b'], p['q']), mat=1, name='hair_' + b))
     for i, (c, b, G) in enumerate(trims):
         V, F, N = grid_tris(G)
         meshes.append(dict(V=V, F=F, N=N, uv=np.zeros((len(V), 2)), mat={'cord': 2, 'steel': 3, 'brass': 4}[c], name=f'trim{i}'))
@@ -98,9 +101,9 @@ if __name__ == '__main__':
     imgs = [Image.fromarray(tex['base']), Image.fromarray(tex['normal']), Image.fromarray(tex['orm']), Image.fromarray(np.dstack([g, g, g, a8(ha)])), Image.fromarray(a8(hn * .5 + .5))]
     T = lambda i: {'index': i}
     flat = lambda c, r, m: {'pbrMetallicRoughness': {'baseColorFactor': [*[(v / 255) ** 2.2 for v in c], 1], 'roughnessFactor': r, 'metallicFactor': m}}
-    mats = [{'pbrMetallicRoughness': {'baseColorTexture': T(0), 'metallicRoughnessTexture': T(2)}, 'normalTexture': T(1)},
-            {'pbrMetallicRoughness': {'baseColorTexture': T(3), 'roughnessFactor': .68, 'metallicFactor': 0}, 'normalTexture': T(4), 'alphaMode': 'MASK', 'alphaCutoff': .36, 'doubleSided': True},
-            flat((128, 92, 62), .7, 0), flat((150, 146, 138), .38, .6), flat((190, 146, 84), .38, .6),
+    mats = [{'name': 'skin', 'pbrMetallicRoughness': {'baseColorTexture': T(0), 'metallicRoughnessTexture': T(2)}, 'normalTexture': T(1)},
+            {'name': 'hair', 'pbrMetallicRoughness': {'baseColorTexture': T(3), 'roughnessFactor': .68, 'metallicFactor': 0}, 'normalTexture': T(4), 'alphaMode': 'MASK', 'alphaCutoff': .36, 'doubleSided': True},
+            flat((128, 92, 62), .7, 0), flat((116, 106, 94), .52, .5), flat((158, 122, 74), .48, .5),
             flat((140, 70, 58), .9, 0), flat((62, 80, 100), .9, 0), flat((110, 70, 50), .6, 0), flat((190, 170, 140), .9, 0)]
     write_glb(f'{out}/head.glb', meshes, mats, imgs)
     print({m['name']: len(m['F']) for m in meshes if len(m['F']) > 700})

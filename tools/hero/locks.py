@@ -20,7 +20,7 @@ def texture():
     S = 2
     col, alp = np.zeros((TH * S, TW * S), np.float32), np.zeros((TH * S, TW * S), np.float32)
     for t in range(TILES):
-        n, wid = [(170, 13), (170, 13), (160, 13), (150, 14), (64, 13), (50, 13), (13, 13), (240, 13)][t]
+        n, wid = [(290, 8), (290, 8), (270, 8), (260, 9), (120, 8), (90, 8), (18, 11), (380, 8)][t]
         c, a = np.zeros((TH * S, w * S), np.float32), np.zeros((TH * S, w * S), np.float32)
         order = np.linspace(0, 1, n)
         # strands gather in a few sub-locks, which gives the broad light and dark streaks
@@ -33,12 +33,12 @@ def texture():
             pull = np.interp(v, [0, .5, 1], [0, .12, .62]) if t < 7 else v * 0
             x = edge * (1 - pull) + (g[j] * .5 + .25) * pull + .022 * np.sin(v * R.uniform(2, 6) + R.uniform(0, 6)) * (0 if t == 7 else 1)
             x = np.clip(x, .03, .97)
-            b = np.clip(.60 + .14 * order[i] + gb[j] * .75 + R.normal() * .055, .2, 1)
+            b = np.clip(.64 + .10 * order[i] + gb[j] * .42 + R.normal() * .06, .2, 1)
             ww = wid * R.uniform(.6, 1.15)
             for q in range(39):
                 if v[q] >= end:
                     break
-                k = np.clip((end - v[q]) / .22, 0.16, 1)
+                k = np.clip((end - v[q]) / .22, 0.45, 1)
                 th = max(1, int(ww * k * S / 2))
                 p0 = (int(x[q] * w * S), int(v[q] * TH * S)); p1 = (int(x[q + 1] * w * S), int(v[q + 1] * TH * S))
                 cv2.line(c, p0, p1, float(b * .86), th, cv2.LINE_AA)
@@ -92,18 +92,18 @@ def lock(pts, w, bone='head', tile=0, n=12, wave=0., cycles=1.2, phase=None, lif
         F = F[:, ::-1]
     b = np.interp(k, [0, .30, 1], [light[0], (light[0] + light[1]) / 2 + .08, light[1]])
     q = tone + np.interp(k, [0, .5, 1], [-.45, .02, .60])
-    OUT.setdefault(bone, []).append(dict(V=V, F=F, N=nrm.reshape(-1, 3), uv=uv.reshape(-1, 2), k=np.repeat(k, C), b=np.repeat(b, C), q=np.repeat(q, C)))
+    OUT.setdefault(bone, []).append(dict(V=V, F=F, N=nrm.reshape(-1, 3), uv=uv.reshape(-1, 2), T=np.repeat(T, C, 0), k=np.repeat(k, C), b=np.repeat(b, C), q=np.repeat(q, C)))
 
 
-def solid(V, F, N, b, bone, q=-.6, uv=None):
+def solid(V, F, N, b, bone, q=-.6, uv=None, T=(0, 0, -1)):
     V = np.asarray(V, float)
     uv = np.tile([(7.5) / TILES, .5], (len(V), 1)) if uv is None else uv
-    OUT.setdefault(bone, []).append(dict(V=V, F=np.asarray(F), N=N, uv=uv, k=np.zeros(len(V)), b=np.broadcast_to(b, len(V)).astype(float), q=np.full(len(V), float(q))))
+    OUT.setdefault(bone, []).append(dict(V=V, F=np.asarray(F), N=N, uv=uv, T=np.broadcast_to(np.asarray(T, float), V.shape), k=np.zeros(len(V)), b=np.broadcast_to(b, len(V)).astype(float), q=np.full(len(V), float(q))))
 
 
 def tint(b, q):
     """Vertex colour (linear) for the grey strands."""
-    ramp = np.array([[88, 36, 27], [150, 74, 53], [204, 134, 98]]) / 255.
+    ramp = np.array([[84, 33, 25], [138, 63, 45], [184, 108, 76]]) / 255.
     x = np.clip((q + 1) / 2, 0, 1) * 2
     i = np.clip(x.astype(int), 0, 1)
     c = ramp[i] * (1 - (x - i))[:, None] + ramp[i + 1] * (x - i)[:, None]
@@ -114,7 +114,7 @@ def collect():
     out = {}
     for bone, L in OUT.items():
         o = np.cumsum([0] + [len(p['V']) for p in L])
-        r = {a: np.concatenate([p[a] for p in L]) for a in ('V', 'N', 'uv', 'k', 'b', 'q')}
+        r = {a: np.concatenate([p[a] for p in L]) for a in ('V', 'N', 'T', 'uv', 'k', 'b', 'q')}
         r['F'] = np.concatenate([p['F'] + i for p, i in zip(L, o)])
         out[bone] = r
     return out
