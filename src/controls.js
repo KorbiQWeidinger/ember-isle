@@ -10,7 +10,6 @@ const RADIUS = 56;
 export function createControls(el) {
   const ui = document.getElementById("stick");
   const knob = document.getElementById("knob");
-  const hint = document.getElementById("hint");
   let stick = null; // { id, x0, y0, x, y }
   let lookId = null;
   let lookX = 0;
@@ -19,13 +18,6 @@ export function createControls(el) {
   let tiltDelta = 0;
   const keys = new Set();
   const gamepad = createGamepad();
-  let hintHold = 0; // s the controller message stays, even while already walking
-
-  addEventListener("gamepadconnected", () => {
-    hint.innerHTML = "Controller connected<br />Left stick to walk · push further to run · right stick turns the camera";
-    hint.classList.remove("gone");
-    hintHold = 4;
-  });
 
   function showStick(x, y) {
     ui.style.left = x + "px";
@@ -36,7 +28,6 @@ export function createControls(el) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("pointerdown", (e) => {
     el.setPointerCapture(e.pointerId);
-    hint.classList.add("gone");
     const wantsLook = e.button === 2 || (stick && e.pointerType === "touch");
     if (!wantsLook && !stick) {
       stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
@@ -83,7 +74,6 @@ export function createControls(el) {
 
   addEventListener("keydown", (e) => {
     keys.add(e.code);
-    hint.classList.add("gone");
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
@@ -115,8 +105,6 @@ export function createControls(el) {
         x = pad.x;
         y = pad.y;
       }
-      hintHold -= dt;
-      if (hintHold <= 0 && (x || y || pad.look || pad.tilt)) hint.classList.add("gone");
       const look = lookDelta + pad.look;
       lookDelta = 0;
       const tilt = tiltDelta + pad.tilt;
