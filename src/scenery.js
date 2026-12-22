@@ -118,8 +118,8 @@ export const ITEMS = plan();
 // Heights in metres that keep the camera from looking through things.
 const TALL = { rock_standing: 1.6, rock_heap: 0.9, rock_slabs: 1, stump: 1.2 };
 
+const GATE_POSTS = [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }));
 /** What stands in her way, for loadProps(). */
-export const GATE_POSTS = [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }));
 export const SOLIDS = ITEMS.filter((p) => p.r > 0 || p.wall || p.kind === "gate").map((p) => ({
   position: [p.x, 0, p.z],
   rotationY: p.turn,

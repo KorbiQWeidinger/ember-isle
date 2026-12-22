@@ -11,6 +11,7 @@ import { createSlam, REACH } from "./slam.js";
 
 export const GOLEM_RADIUS = 0.85;
 const HEIGHT = 3.2;
+export { IMPACT as SLAM_LANDS };
 
 // Ground speeds the clips were made for and where in the loops his feet land (tools/golem/build.py prints them).
 const WALK_PACE = 2.64;
@@ -278,8 +279,7 @@ export async function loadGolem(scene, {
       } else walkTo(player.x, player.z, CHASE * (1 - 0.35 * weak), dt);
     } else if (state === "slam") {
       if (since < AIM_UNTIL) turnTo(towards, 1.5, dt);
-      const x = pos.x + FIST.x * Math.cos(heading) + FIST.z * Math.sin(heading);
-      const z = pos.z - FIST.x * Math.sin(heading) + FIST.z * Math.cos(heading);
+      const [x, z] = slamPoint();
       if (since < IMPACT) slam.warn(smoothstep(since, 0.25, IMPACT - 0.35), x, z);
       else if (since - dt < IMPACT) {
         slam.strike(x, z);
@@ -349,6 +349,29 @@ export async function loadGolem(scene, {
     }
   }
 
+  function slamPoint() {
+    return [pos.x + FIST.x * Math.cos(heading) + FIST.z * Math.sin(heading), pos.z - FIST.x * Math.sin(heading) + FIST.z * Math.cos(heading)];
+  }
+
+  // Someone else decides what he does, see drive().
+  function follow(dt, at, facing, v) {
+    pos.set(at.x, 0, at.z);
+    heading = facing;
+    speed = v;
+    since += dt;
+    if (state === "slam") {
+      const point = slamPoint();
+      if (since < IMPACT) slam.warn(smoothstep(since, 0.25, IMPACT - 0.35), ...point);
+      else if (since - dt < IMPACT) {
+        slam.strike(...point);
+        shake(1, pos);
+      }
+      if (since > length(actions.slam) - 0.2) enter("driven");
+    } else if (state === "kneel") {
+      if (since >= KNEE_DOWN && since - dt < KNEE_DOWN) slam.step(pos.x + Math.sin(heading) * 0.4, pos.z + Math.cos(heading) * 0.4);
+    } else state = "driven";
+  }
+
   function animate(dt, player) {
     // On the spot he shifts his feet while he turns.
     const shuffle = state === "turn" ? 1.1 : 0;
@@ -396,7 +419,7 @@ export async function loadGolem(scene, {
   }
 
   function light(dt, player) {
-    const angry = state !== "guard" && state !== "home" && !sleeping();
+    const angry = state !== "guard" && state !== "home" && state !== "driven" && !sleeping();
     let want = angry ? 1.1 : 0.55 + 0.15 * Math.sin(idleTime * 1.6);
     if (state === "roar") want = 1.1 + 1.2 * smoothstep(since, 0.6, ROAR_PEAK / ROAR_RATE);
     weak = 1 - health / GOLEM_HEALTH;
@@ -420,9 +443,59 @@ export async function loadGolem(scene, {
     }
   }
 
+  // Shows a hit: a flash and splinters where it landed, and he rocks away from it.
+  function feel(at, full, damage) {
+    uniforms.hurt.value = full ? 1 : 0.25;
+    uniforms.wound.value.copy(at);
+    slam.shatter(at, full ? 12 : 4, full ? 0.6 : 0.3);
+    const from = Math.atan2(at.x - pos.x, at.z - pos.z) - heading;
+    const push = full ? 0.75 + 0.35 * damage : 0.25;
+    lean.vx -= Math.sin(from) * push;
+    lean.vz -= Math.cos(from) * push;
+  }
+
+  function show(dt, player) {
+    root.position.copy(pos);
+    root.rotation.y = heading;
+    rock(dt);
+    animate(dt, player);
+    root.updateWorldMatrix(true, true);
+    light(dt, player);
+    slam.update(dt);
+  }
+
   return {
     root,
     pos,
+    feel,
+    burst: slam.shatter,
+    /** Instead of update(): he stands at `at`, faces `facing` and walks at v m/s, as someone else wants. */
+    drive(dt, at, facing, v) {
+      follow(dt, at, facing, v);
+      show(dt, pos);
+    },
+    /** While he is driven: plays a clip once. "slam" and "kneel" come with all that belongs to them; null ends it. */
+    act(name) {
+      slam.warn(0);
+      if (!name) {
+        if (shot) Object.assign(shot, { hold: false, end: Math.min(shot.end, shot.time + 0.45) });
+        return enter("driven");
+      }
+      play(name, { hold: name === "kneel" });
+      enter(name === "slam" || name === "kneel" ? name : "driven");
+    },
+    /** Is a clip playing over his standing and walking? */
+    get acting() {
+      return shot !== null;
+    },
+    /** While he is driven: s until his fist comes down, or null. */
+    get threat() {
+      return state === "slam" && since < IMPACT ? IMPACT - since : null;
+    },
+    /** 0 unhurt, 1 beaten. */
+    set wounds(share) {
+      health = GOLEM_HEALTH * (1 - share);
+    },
     get state() {
       return state;
     },
@@ -446,11 +519,11 @@ export async function loadGolem(scene, {
       return !fallen() && !sleeping();
     },
     /** Is he close enough, and in front of someone standing at `from`? */
-    inReach(from, facing, reach) {
+    inReach(from, facing, reach, around = false) {
       if (fallen() || sleeping()) return false;
       const dx = pos.x - from.x;
       const dz = pos.z - from.z;
-      return Math.hypot(dx, dz) < reach + GOLEM_RADIUS && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < 1.2;
+      return Math.hypot(dx, dz) < reach + GOLEM_RADIUS && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < (around ? 4 : 1.2);
     },
     /** Takes a hit at a point in the world. Returns what he lost, 0 if he cannot be hurt. */
     hurt(damage, at) {
@@ -458,13 +531,7 @@ export async function loadGolem(scene, {
       const full = open();
       const loss = Math.min(health, full ? damage : damage * ARMOUR);
       health -= loss;
-      uniforms.hurt.value = full ? 1 : 0.25;
-      uniforms.wound.value.copy(at);
-      slam.shatter(at, full ? 12 : 4, full ? 0.6 : 0.3);
-      const from = Math.atan2(at.x - pos.x, at.z - pos.z) - heading;
-      const push = full ? 0.75 + 0.35 * damage : 0.25;
-      lean.vx -= Math.sin(from) * push;
-      lean.vz -= Math.cos(from) * push;
+      feel(at, full, damage);
       if (health <= 0) {
         speed = 0;
         slam.warn(0);
@@ -504,12 +571,13 @@ export async function loadGolem(scene, {
       shot?.a.stop();
       shot = null;
       slam.warn(0);
+      freed = false;
       root.visible = true;
       enter("guard");
     },
     /** Beaten and on his knee: his wounds close, and the ice in him turns to amber. */
-    free() {
-      freed = true;
+    free(on = true) {
+      freed = on;
       health = GOLEM_HEALTH;
     },
     get freed() {
@@ -527,13 +595,7 @@ export async function loadGolem(scene, {
      */
     update(dt, player, height, vulnerable, ready) {
       think(dt, player, height, vulnerable, ready);
-      root.position.copy(pos);
-      root.rotation.y = heading;
-      rock(dt);
-      animate(dt, player);
-      root.updateWorldMatrix(true, true);
-      light(dt, player);
-      slam.update(dt);
+      show(dt, player);
     },
     /** Keeps the player from walking through him. */
     pushOut(position, radius) {

@@ -165,7 +165,6 @@ function frame() {
     foxCalls = false;
     if (shifter.form === "hero") shifter.toggle();
   } else if (input.transform && foxFound && !pose && !player.airborne && !duel.fight.busy) shifter.toggle();
-  const isFox = shifter.form === "fox";
   cam.turn(input);
 
   const lunge = duel.strike(dt, input.attack && !pose);
@@ -187,7 +186,7 @@ function frame() {
 
   // With the golem after her the camera steps back, because he is twice her height.
   const wide = golem?.engaged || golem?.falling ? 1 : 0;
-  if (!pose) cam.frame(dt, isFox, wide);
+  if (!pose) cam.frame(dt, shifter.form, wide);
   // At the start it comes down to her from above the garden.
   arrival = Math.min(1, arrival + realDt / 5.5);
   cam.follow(dt, player, {

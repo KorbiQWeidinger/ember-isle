@@ -109,9 +109,13 @@ export async function loadFox(url = "./fox.glb") {
     return tumble.end;
   }
 
-  // Model check: repeats one clip for as long as this is called every frame.
+  // Model check: repeats one clip until show(null).
   function show(name) {
-    if (shot?.name !== name) play(name, 0, Infinity);
+    if (name && shot?.name !== name) {
+      const w = shot?.w ?? 0; // straight from one clip to the next, not by way of standing
+      play(name, 0, Infinity);
+      if (shot) shot.w = w;
+    } else if (!name && shot) shot.leaving = true;
   }
 
   function update(dt, speed = 0, turnRate = 0) {
@@ -147,7 +151,7 @@ export async function loadFox(url = "./fox.glb") {
         end = Infinity;
         if (shot.time > AIRBORNE[1]) shot.time -= AIRBORNE[1] - AIRBORNE[0];
         shot.w = THREE.MathUtils.clamp(shot.w + (shot.leaving ? -dt / 0.16 : dt / 0.07), 0, 1);
-      } else if (shot.name === "leap") {
+      } else if (shot.name === "leap" && !shot.hold) {
         shot.w = 1 - THREE.MathUtils.smoothstep(shot.time, shot.len * 0.74, shot.len * 0.98);
       } else if (shot.name === "attack" && !shot.hold) {
         shot.w = THREE.MathUtils.smoothstep(shot.time, 0, 0.07) * (1 - THREE.MathUtils.smoothstep(shot.time, shot.len - 0.1, shot.len));

@@ -1,135 +1,226 @@
-// Brings in what catalogue.js lists. Every kind of entry has a loader here; a new enemy or character only needs one
-// more, and its page and card follow from what the loader returns:
-//   { root,            what to look at, standing on the ground at the middle, front towards +Z
-//     box,             its bounds in metres
-//     colliders,       what she cannot walk through, see props.js; [] if it takes care of that itself
-//     floors,          places to stand on, see props.js (optional)
-//     aside,           rad the camera starts to the side of her (optional), so that she does not hide what matters
-//     update(dt, now, arena),  moves it (optional). arena: { player, vulnerable, ready } on its own page, null on a card
-//     enemy }          someone to fight (optional): what duel.js asks for, plus reset(), pushOut() and clearView()
+// Brings in what catalogue.js lists. Every kind of entry has a loader here, which returns
+//   { root,       what to look at, standing on the ground at the middle, front towards +Z
+//     box,        its bounds in metres
+//     update(dt, now, eye),  moves it (optional). eye: where the camera is, or null on a card
+//     moves }     its movements, listed at the side of its page (optional); the first one is how it is on a card
+// A move is { name, unused, speed, start(), tick(dt), fire(), stop() }, all but the name optional.
+// speed: m/s it walks on the spot. fire(): does it once and returns the s until it is done again.
+// unused: the game does not use it yet.
 import * as THREE from "three";
+import { ember } from "../crystal.js";
 import { loadElder } from "../elder.js";
 import { loadElf } from "../elf.js";
 import { loadFox } from "../fox.js";
 import { loadGolem } from "../golem.js";
 import { loadProp, PROPS } from "../props.js";
-import { GATE_POSTS, GOLD, loadPieces, NEEDLES } from "../scenery.js";
+import { GOLD, loadPieces, NEEDLES } from "../scenery.js";
 import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
 import { CATALOGUE } from "./catalogue.js";
 
-const STEP_OVER = 1.2; // m: what is higher up does not stop her
-const REMATCH = 5; // s after he is beaten
-const NEAR = 3.6; // m from which the elder turns to her
-const GONE = 7; // m at which he lets his staff go again
-const TRUNK = { oak: 0.9, pine: 0.55 };
+const PAUSE = 0.7; // s between two rounds of the same movement
+const { clamp } = THREE.MathUtils;
 
-const round = (r, h) => [{ type: "circle", x: 0, z: 0, r, h }];
-
-/** Someone who only stands there. */
-async function character(form, radius) {
-  const group = new THREE.Group();
-  group.add(form.root);
-  form.update(0, 0);
-  return { root: group, box: new THREE.Box3().setFromObject(group), colliders: round(radius, 0), update: (dt) => form.update(dt, 0) };
-}
-
-// Calm until she strikes him first, so that one can walk around him; after a fight he is soon ready for another.
-async function golem() {
-  const group = new THREE.Group();
-  const nobody = new THREE.Vector3(0, 0, 1000);
-  let arena = null;
-  const him = await loadGolem(group, {
-    props: { resolveCollisions() {} },
-    home: { x: 0, z: 0, heading: 0 },
-    kneels: true,
-    rematch: REMATCH,
-    onHit: (dx, dz) => arena?.onHit(dx, dz),
-    onShake: (power) => arena?.onShake(power),
-  });
-  him.update(0, nobody, 0, false, false);
+/** Adds pick(i) and runs the picked move. step(dt, speed, now, eye) moves the model itself. */
+function performer(asset, moves, step) {
+  let move = moves[0];
+  let wait = 0;
   return {
-    root: group,
-    box: new THREE.Box3().setFromObject(him.root),
-    colliders: [],
-    enemy: him,
-    update(dt, now, here) {
-      arena = here;
-      if (here) him.update(dt, here.player.pos, here.player.pos.y, here.vulnerable, here.ready && him.engaged);
-      else him.update(dt, nobody, 0, false, false);
+    ...asset,
+    moves,
+    pick(i) {
+      if (moves[i] === move) return;
+      move.stop?.();
+      move = moves[i];
+      wait = 0;
+      move.start?.();
+    },
+    update(dt, now, eye) {
+      wait -= dt;
+      if (move.fire && wait <= 0) wait = move.fire();
+      move.tick?.(dt);
+      step(dt, move.speed ?? 0, now, eye);
     },
   };
 }
 
-// He greets her when she comes near, calls his staff and goes on talking with it in his hand. On a card he already has it.
+function character(form, moves) {
+  const root = new THREE.Group();
+  root.add(form.root);
+  form.update(0, 0);
+  const clip = ([name, label], unused = false) => ({ name: label, unused, start: () => form.show(name), stop: () => form.show(null) });
+  return performer({ root, box: new THREE.Box3().setFromObject(root) }, moves(clip), (dt, speed) => form.update(dt, speed));
+}
+
+async function hero() {
+  const form = await loadElf();
+  let blow = 0;
+  return character(form, (clip) => [
+    { name: "Stand" },
+    clip(["look", "Look around"]),
+    { name: "Walk", speed: form.walkSpeed },
+    { name: "Run", speed: form.runSpeed },
+    clip(["jump", "Jump"]),
+    clip(["runjump", "Jump while running"]),
+    clip(["leap", "Leap into the fox"]),
+    {
+      name: "Sword strikes",
+      start: () => (blow = 0),
+      fire() {
+        const { next, length } = form.attack(blow);
+        blow = (blow + 1) % 4;
+        return blow ? next : length + 1;
+      },
+    },
+    { name: "Knocked down", fire: () => form.knockDown(false) + PAUSE, stop: () => form.standUp() },
+    ...[
+      ["block", "Block"], ["guard", "On guard"], ["backstep", "Step back"], ["backflip", "Backflip"], ["sneakright", "Sneak"], ["cheer", "Cheer"], ["pushup", "Push-up"],
+      ["fall", "Fall"], ["dead", "Die"], ["climbup", "Climb up"], ["climbdown", "Climb down"], ["climbleft", "Climb left"], ["climbright", "Climb right"], ["ladder", "Ladder"], ["rope", "Rope"],
+    ].map((c) => clip(c, true)),
+  ]);
+}
+
+async function fox() {
+  const form = await loadFox();
+  return character(form, (clip) => [
+    { name: "Stand" },
+    ...[["look", "Look around"], ["sniff", "Sniff"], ["stretch", "Stretch"], ["sit", "Sit"], ["alert", "Listen"]].map((c) => clip(c)),
+    { name: "Walk", speed: 0.59 },
+    { name: "Trot", speed: 1 },
+    { name: "Run", speed: form.runSpeed },
+    clip(["leap", "Leap"]),
+    { name: "Bite", fire: () => form.attack().length + PAUSE },
+    { name: "Knocked down", fire: () => form.knockDown(false) + PAUSE, stop: () => form.standUp() },
+    clip(["eat", "Eat"], true),
+    clip(["sprint", "Sprint"], true),
+  ]);
+}
+
+async function golem() {
+  const root = new THREE.Group();
+  const here = new THREE.Vector3();
+  const him = await loadGolem(root, { home: { x: 0, z: 0, heading: 0 }, kneels: true, onShake() {}, onHit() {} });
+  him.drive(0, here, 0, 0);
+  const once = (name, label, unused = false) => ({
+    name: label,
+    unused,
+    fire() {
+      if (him.acting) return 0.1;
+      him.act(name);
+      return PAUSE;
+    },
+    stop: () => him.act(null),
+  });
+  const moves = [
+    { name: "Stand" },
+    { name: "Walk", speed: 1.6 },
+    { name: "Chase", speed: 3.4 },
+    once("roar", "Roar"),
+    once("slam", "Ground slam"),
+    once("fallfront", "Stagger"),
+    { name: "Kneel", start: () => him.act("kneel"), stop: () => him.act(null) },
+    {
+      name: "Freed from the ice",
+      start() {
+        him.act("kneel");
+        him.free();
+      },
+      stop() {
+        him.free(false);
+        him.act(null);
+      },
+    },
+    once("kick", "Kick", true),
+    once("cast", "Call the ice", true),
+    once("fallback", "Fall", true),
+    once("rise", "Get up", true),
+  ];
+  return performer({ root, box: new THREE.Box3().setFromObject(him.root) }, moves, (dt, speed) => him.drive(dt, here, 0, speed));
+}
+
 async function elder() {
   const him = await loadElder();
-  const group = new THREE.Group();
-  group.add(him.root, him.embers);
+  const root = new THREE.Group();
+  root.add(him.root, him.embers);
   him.arm(true);
   him.update(0);
   const box = new THREE.Box3().setFromObject(him.root);
-  const face = new THREE.Vector3();
-  let met = false;
-  let since = 0; // s since she came near, or since his last gesture
-  let gesture = 0;
-  let onPage = false;
-  return {
-    root: group,
-    box,
-    aside: -0.42,
-    colliders: [{ type: "circle", x: 0, z: 0, r: 0.32, h: 0 }, { type: "circle", x: -0.47, z: 0.3, r: 0.06, h: 0 }],
-    update(dt, now, here) {
-      if (!here) {
-        if (onPage) him.arm(true);
-        onPage = false;
-        return him.update(dt);
-      }
-      if (!onPage) {
-        him.arm(false);
-        met = false;
-        since = 0;
-      }
-      onPage = true;
-      const away = Math.hypot(here.player.pos.x, here.player.pos.z);
-      const near = away < NEAR || (met && away < GONE);
-      since = near ? since + dt : 0;
-      if (!near) {
-        if (him.armed) him.dismiss();
-        met = false;
-      } else if (!him.busy) {
-        if (!met && since > 2.4) {
-          him.talk("talkright");
-          met = true;
-          gesture = 0;
-          since = 0;
-        } else if (met && !him.armed && since > 1) {
-          him.summon();
-          since = 1.5; // so that the first words come soon after
-        } else if (him.armed && since > 6) {
-          him.talk(gesture++ % 2 ? "talklong" : "talkhands");
-          since = 0;
-        }
-      }
-      him.update(dt, 0, { watch: near ? face.copy(here.player.pos).setY(here.player.pos.y + 1.45) : null });
+  const armed = () => him.arm(true);
+  const talk = (name, label) => ({
+    name: label,
+    fire() {
+      if (him.busy) return 0.1;
+      him.talk(name);
+      return PAUSE;
     },
-  };
+    stop: armed,
+  });
+  let watches = false;
+  let t = 0;
+  let done = 0;
+  const moves = [
+    { name: "Stand" },
+    talk("idle", "Look around"),
+    { name: "Walk", speed: him.walkSpeed },
+    talk("talkhands", "Talk with his hands"),
+    talk("talkright", "Welcome"),
+    talk("talklong", "Tell a story"),
+    { name: "Call the staff", fire: () => (him.arm(false), him.summon(), 4.5), stop: armed },
+    { name: "Let the staff go", fire: () => (him.arm(true), him.dismiss(), 3), stop: armed },
+    {
+      // As he meets someone: he looks up, welcomes them, calls his staff and goes on talking with it in his hand.
+      name: "Meet someone",
+      start() {
+        him.arm(false);
+        watches = true;
+        t = done = 0;
+      },
+      tick(dt) {
+        if (him.busy) return;
+        t += dt;
+        const [wait, act] = [[2, () => him.talk("talkright")], [1, () => him.summon()], [3, () => him.talk("talkhands")], [5, () => him.talk("talklong")]][Math.min(done, 2 + (done % 2))];
+        if (t < wait) return;
+        act();
+        done++;
+        t = 0;
+      },
+      stop() {
+        watches = false;
+        armed();
+      },
+    },
+  ];
+  return performer({ root, box }, moves, (dt, speed, now, eye) => him.update(dt, speed, { watch: watches ? eye : null }));
 }
 
 async function staff() {
   const it = await loadStaff();
-  const group = new THREE.Group();
-  group.add(it.root, it.embers);
-  return { root: group, box: new THREE.Box3().setFromObject(it.root), colliders: round(0.08, 0), update: (dt) => it.update(dt) };
+  const root = new THREE.Group();
+  root.add(it.root, it.embers);
+  let t = 0;
+  const moves = [
+    { name: "Stand" },
+    {
+      name: "Grow out of the embers",
+      start: () => (t = 0),
+      tick(dt) {
+        t = (t + dt) % 6;
+        if (t < 1.1) it.gather(dt, clamp(t * 2, 0, 1));
+        it.grow(t < 4 ? clamp((t - 0.7) / 0.8, 0, 1) : clamp(1 - (t - 4) / 1.3, 0, 0.999));
+      },
+      stop: () => it.grow(1),
+    },
+  ];
+  return performer({ root, box: new THREE.Box3().setFromObject(it.root) }, moves, (dt) => it.update(dt));
 }
 
 async function prop({ file }) {
-  const entry = PROPS.find((p) => p.url.endsWith(`/${file}.glb`));
-  const { model, box, update } = await loadProp(entry);
+  const { model, box, update } = await loadProp(PROPS.find((p) => p.url.endsWith(`/${file}.glb`)));
   const root = new THREE.Group();
   root.add(model);
-  const larger = (list) => list?.map((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === "number" ? v * (entry.scale ?? 1) : v])));
-  return { root, box, update, colliders: larger(entry.colliders), floors: larger(entry.floors) };
+  if (file !== "crystal") return { root, box, update };
+  const moves = [{ name: "Burning" }, { name: "Gone out", start: () => (ember.power = 0), stop: () => (ember.power = 1) }];
+  return performer({ root, box }, moves, (dt, speed, now) => update(dt, now));
 }
 
 function blade() {
@@ -143,7 +234,20 @@ function blade() {
   root.add(sword);
   const box = new THREE.Box3().setFromObject(root);
   box.min.y = 0;
-  return { root, box, colliders: round(0.12, 0), update: (dt) => (uniforms.time.value += dt) };
+  let t = 0;
+  const moves = [
+    { name: "Burning" },
+    {
+      name: "Flare up",
+      start: () => (t = 0),
+      tick(dt) {
+        t = (t + dt) % 2.6;
+        uniforms.lit.value = t < 1.6 ? clamp((t - 0.4) / 0.12, 0, 1) : clamp(1 - (t - 1.6) / 0.45, 0, 1);
+      },
+      stop: () => (uniforms.lit.value = 1),
+    },
+  ];
+  return performer({ root, box }, moves, (dt) => (uniforms.time.value += dt));
 }
 
 let pieces; // the file with all of them is unpacked once
@@ -157,35 +261,19 @@ async function piece({ file }) {
   const mesh = new THREE.InstancedMesh(geometry, material, 1);
   mesh.setMatrixAt(0, base);
   const wood = file.split("_")[0];
-  if (wood in TRUNK) mesh.setColorAt(0, new THREE.Color((wood === "oak" ? GOLD : NEEDLES)[0]));
+  if (wood === "oak" || wood === "pine") mesh.setColorAt(0, new THREE.Color((wood === "oak" ? GOLD : NEEDLES)[0]));
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   const root = new THREE.Group();
   root.add(mesh);
 
   geometry.computeBoundingBox();
-  const box = geometry.boundingBox.clone().applyMatrix4(base);
-  let colliders;
-  if (file === "gate") colliders = GATE_POSTS;
-  else if (wood in TRUNK) colliders = round(TRUNK[wood], 4);
-  else {
-    const low = new THREE.Box3();
-    const p = new THREE.Vector3();
-    const at = geometry.attributes.position;
-    for (let i = 0; i < at.count; i++) {
-      p.fromBufferAttribute(at, i).applyMatrix4(base);
-      if (p.y < STEP_OVER) low.expandByPoint(p);
-    }
-    const c = low.getCenter(new THREE.Vector3());
-    const s = low.getSize(p);
-    colliders = [{ type: "box", x: c.x, z: c.z, hx: s.x * 0.44, hz: s.z * 0.44, h: box.max.y }];
-  }
-  return { root, box, colliders };
+  return { root, box: geometry.boundingBox.clone().applyMatrix4(base) };
 }
 
 const KINDS = {
-  hero: { file: () => "./elf.glb", load: async () => character(await loadElf(), 0.3) },
-  fox: { file: () => "./fox.glb", load: async () => character(await loadFox(), 0.45) },
+  hero: { file: () => "./elf.glb", load: hero },
+  fox: { file: () => "./fox.glb", load: fox },
   golem: { file: () => "./golem.glb", load: golem },
   prop: { file: (entry) => `./props/${entry.file}.glb`, load: prop },
   blade: { load: blade },

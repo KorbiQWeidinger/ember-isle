@@ -8,6 +8,7 @@ const GRACE = 1.3; // s on her feet again before anything can hit her
 
 /**
  * cam: from createFollowCamera(). restartAt(): { x, z, heading } where she comes to after losing.
+ * A form with flinch(dx, dz) is not thrown to the ground, except by the last blow.
  * onKnocked(last): she is thrown to the ground; last = it was the last blow she could take.
  */
 export function createDuel({ player, shifter, cam, controls, restartAt, onKnocked }) {
@@ -54,6 +55,17 @@ export function createDuel({ player, shifter, cam, controls, restartAt, onKnocke
     },
     /** An enemy has hit her, throwing her in this direction. */
     knockDown(dx, dz) {
+      const { current } = shifter;
+      if (current.flinch && fight.health > 1) {
+        // Too heavy to fall
+        fight.hurt();
+        current.flinch(dx, dz);
+        slowMo = 0.05;
+        trauma = Math.min(1, trauma + 0.3);
+        controls.rumble(0.7, 160);
+        safe = 0.35;
+        return;
+      }
       player.stop();
       player.heading = Math.atan2(-dx, -dz); // she falls backwards, facing him
       thrown.set(dx, 0, dz).multiplyScalar(THROW);

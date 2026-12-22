@@ -4,8 +4,8 @@
 import "./controls-screen.css";
 
 const ui = import.meta.glob("./ui/*.webp", { eager: true, query: "?url", import: "default" });
-const img = (name, attrs = "") => `<img src="${ui[`./ui/${name}.webp`]}" alt="" draggable="false" ${attrs}>`;
-const key = (text, lit = true, style = "") => `<span class="key ${lit ? "lit" : ""}" style="${style}">${text}</span>`;
+export const img = (name, attrs = "") => `<img src="${ui[`./ui/${name}.webp`]}" alt="" draggable="false" ${attrs}>`;
+export const key = (text, lit = true, style = "") => `<span class="key ${lit ? "lit" : ""}" style="${style}">${text}</span>`;
 const keys = (...names) => names.map((n) => key(n)).join("");
 
 const PANEL = { w: 1240, h: 770 };

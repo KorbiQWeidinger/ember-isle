@@ -1,122 +1,128 @@
-// /assets/<nr>: one model on the gray pane, and the hero to run around it. Enemies can be fought.
+// /assets/<nr>: one model alone on the gray pane, to look at from all sides, with its movements in a list at the side.
 import * as THREE from "three";
-import { createDuel } from "../duel.js";
-import { loadElf } from "../elf.js";
-import { createFollowCamera } from "../followCamera.js";
-import { loadFox } from "../fox.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createLoading, placeCrystal } from "../loading.js";
-import { createPlayer } from "../player.js";
-import { loadProps } from "../props.js";
 import { createStudio } from "../studio.js";
-import { createShapeshifter } from "../transform.js";
 import { filesOf, loadAsset, warmUp } from "./assets.js";
+import { createBar } from "./bar.js";
 import { CATALOGUE } from "./catalogue.js";
 
-const ARRIVAL = 3; // s in which the camera comes down to her
-const NEAREST = 2;
-const FURTHEST = 16; // m, for the mouse wheel
-const ARROW = (way) => `<svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="M${-2.5 * way} -5.5L${3 * way} 0L${-2.5 * way} 5.5"/></svg>`;
-const CARDS = `<svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="M-5 -5h3.5v3.5h-3.5zM1.5 -5h3.5v3.5h-3.5zM-5 1.5h3.5v3.5h-3.5zM1.5 1.5h3.5v3.5h-3.5z"/></svg>`;
-const KEYS = { keyboard: ["Esc", "Q", "E"], pad: ["B", "LB", "RB"], touch: [CARDS, ARROW(-1), ARROW(1)] };
+const STICK_REPEAT = 0.25; // s between two steps down the list while the stick is held
 
-export function createViewer(renderer, controls, { onBack, onTurn }) {
+export function createViewer(renderer, { onBack, onTurn, onOpen }) {
   const root = document.createElement("div");
   root.id = "viewer";
+  root.className = "stage";
   root.hidden = true;
-  root.innerHTML = `
-    <nav>
-      <button type="button" class="back"><span class="key lit"></span><span>Back</span></button>
-      <h1></h1>
-      <button type="button" class="previous"><span class="key lit"></span><span>Previous</span></button>
-      <button type="button" class="next"><span>Next</span><span class="key lit"></span></button>
-    </nav>`;
+  const bar = createBar(root, {
+    back: { label: "Back", act: onBack },
+    previous: { label: "Previous", act: () => onTurn(-1) },
+    next: { label: "Next", act: () => onTurn(1) },
+  });
+  const side = document.createElement("aside");
+  side.innerHTML = `<div class="ways"><a class="play">Play as</a><a class="fight">Fight</a></div><div class="moves" role="listbox" aria-label="Movements"></div>`;
+  root.append(side);
   document.body.append(root);
-  const title = root.querySelector("h1");
-  const caps = [...root.querySelectorAll(".key")];
-  const act = { back: onBack, previous: () => onTurn(-1), next: () => onTurn(1) };
-  for (const [name, fn] of Object.entries(act)) {
-    const button = root.querySelector(`.${name}`);
-    button.addEventListener("click", () => {
-      button.blur(); // or Space would press it again instead of jumping
-      fn();
+  const ways = side.querySelector(".ways");
+  const [play, fight] = ways.children;
+  const list = side.querySelector(".moves");
+  for (const way of [play, fight]) {
+    way.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      onOpen(way.getAttribute("href"));
     });
   }
-  addEventListener("keydown", (e) => {
-    if (root.hidden || e.repeat) return;
-    if (e.code === "KeyQ") act.previous();
-    if (e.code === "KeyE") act.next();
-  });
-  renderer.domElement.addEventListener("wheel", (e) => {
-    if (cam) cam.dist = THREE.MathUtils.clamp(cam.dist * Math.exp(e.deltaY * 0.001), NEAREST, FURTHEST);
-  }, { passive: true });
 
   const studio = createStudio();
   const { scene } = studio;
-  scene.fog.near = 24;
-  scene.fog.far = 70;
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.15, 200);
-  let shifter;
-  let player;
-  let cam;
-  let duel;
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 400);
+  const orbit = new OrbitControls(camera, renderer.domElement);
+  Object.assign(orbit, { enabled: false, enableDamping: true, dampingFactor: 0.09, maxPolarAngle: 1.62, rotateSpeed: 0.8, zoomSpeed: 0.8 });
+  const middle = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  const around = new THREE.Spherical();
+  const offset = new THREE.Vector3();
   let asset = null;
-  let world = null; // what she cannot walk through
-  let start = null;
-  let reach = 8;
-  let arrival = 1;
+  let current = 0;
   let visit = 0; // counts the models opened, so a slow one cannot appear after a later one
-  let device = null;
+  let wait = 0;
 
-  let heroine; // she is loaded once
-  function loadPlayer() {
-    heroine ??= Promise.all([loadElf(), loadFox()]).then(
-      async ([hero, fox]) => {
-        shifter = createShapeshifter(scene, hero, fox);
-        player = createPlayer(shifter, { x: 0, z: 0, heading: 0 });
-        cam = createFollowCamera(camera, { x: 0, z: 0, heading: 0 });
-        duel = createDuel({ player, shifter, cam, controls, restartAt: () => start });
-        fox.root.visible = true;
-        await warmUp(renderer, scene, camera, scene);
-        shifter.settle("hero");
-      },
-      (err) => {
-        heroine = null;
-        throw err;
-      },
-    );
-    return heroine;
+  function pick(i, { scroll = true } = {}) {
+    current = i;
+    asset?.pick?.(i);
+    const buttons = [...list.querySelectorAll("button")];
+    buttons.forEach((b, k) => b.setAttribute("aria-selected", String(k === i)));
+    if (scroll) buttons[i]?.scrollIntoView({ block: "nearest", inline: "center" });
+    const url = new URL(location.href);
+    if (i) url.searchParams.set("move", i);
+    else url.searchParams.delete("move");
+    history.replaceState(history.state, "", url);
+  }
+  function fill(moves = []) {
+    list.replaceChildren();
+    moves.forEach((move, i) => {
+      if (move.unused && !moves[i - 1]?.unused) {
+        const heading = document.createElement("h2");
+        heading.textContent = "Not in the game yet";
+        list.append(heading);
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "option");
+      button.textContent = move.name;
+      button.addEventListener("click", () => {
+        pick(i, { scroll: false });
+        button.blur();
+      });
+      list.append(button);
+    });
+    list.hidden = !moves.length;
+    side.hidden = !moves.length && ways.hidden;
   }
 
   function leave() {
     visit++;
     root.querySelector(".loading")?.remove();
     if (asset) {
-      asset.enemy?.reset();
+      asset.pick?.(0); // as it is on its card
       scene.remove(asset.root);
     }
     asset = null;
-    duel?.reset();
+    orbit.enabled = false;
   }
 
   async function open(nr) {
     leave();
     const mine = visit;
+    const entry = CATALOGUE[nr - 1];
+    const wanted = Number(new URLSearchParams(location.search).get("move") ?? 0);
     root.hidden = false;
-    title.textContent = CATALOGUE[nr - 1].name;
-    document.title = `${CATALOGUE[nr - 1].name} · Ember Isle`;
+    bar.title.textContent = entry.name;
+    document.title = `${entry.name} · Ember Isle`;
+    play.href = `/play/${nr}`;
+    fight.href = `/fight/${nr}`;
+    fight.hidden = !entry.fight;
+    ways.hidden = !entry.play;
+    fill();
     resize();
     const crystal = placeCrystal(root);
     const loading = createLoading(crystal);
     try {
-      await loading.fetch([...new Set([...filesOf(nr), "./elf.glb", "./fox.glb"])]);
-      const [next] = await Promise.all([loadAsset(nr), loadPlayer()]);
+      await loading.fetch(filesOf(nr));
+      const next = await loadAsset(nr);
       if (mine !== visit) return;
       loading.step(0.5);
       next.root.rotation.y = 0;
-      scene.add(next.root);
       await warmUp(renderer, next.root, camera, scene);
-      if (mine !== visit) return scene.remove(next.root);
-      enter(next);
+      if (mine !== visit) return;
+      asset = next;
+      scene.add(asset.root);
+      fill(asset.moves);
+      resize();
+      frame();
+      if (asset.moves) pick(wanted > 0 && wanted < asset.moves.length ? wanted : 0);
+      orbit.enabled = true;
       loading.finish({ keep: true });
     } catch (err) {
       if (mine !== visit) return;
@@ -125,78 +131,81 @@ export function createViewer(renderer, controls, { onBack, onTurn }) {
     }
   }
 
-  function enter(next) {
-    asset = next;
-    const size = next.box.getSize(new THREE.Vector3());
-    const wide = Math.max(size.x, size.z) / 2;
-    world = loadProps(scene, [{ position: [0, 0, 0], colliders: next.colliders, floors: next.floors }], []);
-    // She faces it from in front, further off the bigger it is.
-    start = { x: 0, z: next.box.max.z + Math.max(1.7, size.y * 1.05 - 1, wide * 0.7), heading: Math.PI };
-    reach = Math.max(7, wide * 1.4 + 4, size.y * 0.9);
-    shifter.settle("hero");
-    duel.enemy = next.enemy ?? null;
-    duel.place(start);
-    player.pos.y = 0;
-    cam.yaw += next.aside ?? 0.3; // so that she does not stand in front of it
-    cam.pitch = size.y > 3 ? -0.1 : 0.12; // up at big things
-    cam.dist = camera.aspect < 1 ? 3.6 : 4;
-    arrival = 0;
+  // Puts the camera so that all of it is in view.
+  function frame() {
+    asset.box.getSize(size);
+    middle.set(0, size.y * 0.5, 0);
+    const wide = Math.hypot(size.x, size.z) / 2;
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const aspect = Math.min(1, (innerWidth - (besides() ? 280 : 0)) / innerHeight);
+    const free = 1 - (side.hidden || besides() ? 80 : 160) / innerHeight; // between the bar and the list
+    const away = (Math.max((size.y * 0.5) / free, (wide * 0.9) / aspect) / half) * 1.15 + wide * 0.4;
+    camera.position.setFromSphericalCoords(away, 1.43, 0.5).add(middle);
+    orbit.target.copy(middle);
+    orbit.minDistance = Math.max(0.25, away * 0.12);
+    orbit.maxDistance = away * 2.2;
+    camera.near = away / 100;
+    scene.fog.near = away * 1.8;
+    scene.fog.far = away * 6;
+    camera.updateProjectionMatrix();
+    orbit.update();
+    studio.light(0, 0, Math.max(size.y, wide) * 1.3 + 0.6);
   }
 
+  const besides = () => !side.hidden && innerWidth > 900;
+  // The model stands in the middle of what the list leaves free: beside it, or above it on a phone.
   function resize() {
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 1 ? 46 : 40; // as in the game
-    camera.updateProjectionMatrix();
+    camera.setViewOffset(innerWidth, innerHeight, besides() ? 120 : 0, side.hidden || besides() ? 0 : 45, innerWidth, innerHeight);
     renderer.setSize(innerWidth, innerHeight);
   }
 
-  function name(input) {
-    if (input.device === device) return;
-    device = root.dataset.device = input.device;
-    caps.forEach((cap, i) => (cap.innerHTML = KEYS[device][i]));
+  // A controller's right stick turns the model, up and down on the left one goes through the list.
+  function steer(dt, input) {
+    if (input.device !== "pad") return;
+    if (input.look || input.tilt) {
+      around.setFromVector3(offset.copy(camera.position).sub(orbit.target));
+      around.theta -= input.look;
+      around.phi = THREE.MathUtils.clamp(around.phi - input.tilt, 0.05, orbit.maxPolarAngle);
+      camera.position.setFromSpherical(around).add(orbit.target);
+    }
+    wait -= dt;
+    if (Math.abs(input.y) < 0.5) wait = 0;
+    else if (wait <= 0 && asset?.moves) {
+      wait = STICK_REPEAT;
+      pick((current + Math.sign(input.y) + asset.moves.length) % asset.moves.length);
+    }
   }
+  addEventListener("keydown", (e) => {
+    if (root.hidden || e.repeat) return;
+    if (e.code === "KeyQ") onTurn(-1);
+    if (e.code === "KeyE") onTurn(1);
+    const by = { ArrowUp: -1, ArrowDown: 1 }[e.code];
+    if (by && asset?.moves) {
+      e.preventDefault();
+      pick((current + by + asset.moves.length) % asset.moves.length);
+    }
+  });
 
   return {
     open,
-    resize() {
-      if (!root.hidden) resize();
-    },
+    resize,
+    root,
     close() {
+      if (root.hidden) return;
       leave();
       root.hidden = true;
     },
-    update(realDt, now, input) {
-      name(input);
+    update(dt, now, input) {
+      bar.device(input.device);
       if (input.menu || input.back) return onBack();
       if (input.device === "pad" && input.tab) return onTurn(input.tab);
+      if (input.device === "pad" && input.jump && !play.parentElement.hidden) return onOpen(play.getAttribute("href"));
+      if (input.device === "pad" && input.attack && !fight.hidden && !ways.hidden) return onOpen(fight.getAttribute("href"));
       if (!asset) return;
-      const { enemy } = asset;
-      const dt = duel.tick(realDt, input);
-      if (input.transform && !player.airborne && !duel.fight.busy) shifter.toggle();
-      cam.turn(input);
-      player.walk(dt, input, cam.yaw, { lunge: duel.strike(dt, input.attack) });
-      duel.slide(dt);
-      enemy?.pushOut(player.pos, player.radius);
-      world.resolveCollisions(player.pos, player.radius);
-      const ground = world.floorHeight(player.pos.x, player.pos.z);
-      player.jumpOrFall(dt, input.jump, !shifter.busy && !duel.fight.busy, ground);
-      asset.update?.(dt, now, { player, vulnerable: duel.vulnerable, ready: !duel.down, onHit: (dx, dz) => duel.knockDown(dx, dz), onShake: duel.shake });
-      shifter.update(dt, player.pos, player.heading, player.speed, player.turnRate, ground);
-
-      cam.frame(dt, shifter.form === "fox", enemy?.engaged || enemy?.falling ? 1 : 0);
-      arrival = Math.min(1, arrival + realDt / ARRIVAL);
-      cam.follow(dt, player, {
-        ground,
-        drift: !input.looking,
-        far: 1 - THREE.MathUtils.smootherstep(arrival, 0, 1),
-        clearView: (from, to) => Math.min(world.clearView(from, to), enemy?.clearView(from, to) ?? 1),
-      });
-      duel.shakeCamera(camera, realDt, now);
-
-      // The light stays on the model for as long as she is near it, then goes with her.
-      const away = Math.hypot(player.pos.x, player.pos.z);
-      const share = Math.max(0, away - reach * 0.7) / Math.max(away, 1e-3);
-      studio.light(player.pos.x * share, player.pos.z * share, reach);
+      steer(dt, input);
+      orbit.update(dt);
+      asset.update?.(dt, now, camera.position);
       renderer.render(scene, camera);
     },
   };

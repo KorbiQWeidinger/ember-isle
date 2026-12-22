@@ -1,7 +1,8 @@
 // The player's side of a fight: attacks, health, and starting again after a defeat.
 // A form can fight if it has attack(step): it plays its clip and returns the move as
-//   { hit, length, next, reach, damage, speed, until }
-// hit: s until the blow lands, next: s until another attack may follow, speed: m/s she lunges forward `until` s.
+//   { hit, length, next, reach, damage, speed, until, around }
+// hit: s until the blow lands, next: s until another attack may follow, speed: m/s she lunges forward `until` s,
+// around: it hits on all sides, but not who is in the air. A form may have a second attack, special(), and its own `health`.
 import * as THREE from "three";
 
 export const HEALTH = 5;
@@ -21,8 +22,10 @@ export function createFight({ player, shifter, onLand, onRestart }) {
   veil.style.cssText = "position:fixed;inset:0;background:#1a120c;opacity:0;pointer-events:none;z-index:4";
   document.body.append(veil);
 
-  let health = HEALTH;
+  const full = () => shifter.current.health ?? HEALTH;
+  let health = full();
   let wants = 0;
+  let kind = null; // of the press it remembers
   let move = null; // the attack she is in, with its time
   let step = 0;
   let peace = 0;
@@ -35,17 +38,21 @@ export function createFight({ player, shifter, onLand, onRestart }) {
     },
     /** 0 unhurt, 1 defeated. */
     get wounds() {
-      return 1 - health / HEALTH;
+      return 1 - health / full();
     },
     get busy() {
       return move !== null;
+    },
+    /** She has raised her weapon and the blow has yet to land. */
+    get swinging() {
+      return move !== null && !move.landed;
     },
     get defeated() {
       return defeat >= 0;
     },
     /** Unhurt, and no fight going on. */
     reset() {
-      health = HEALTH;
+      health = full();
       wants = peace = 0;
       move = null;
       defeat = -1;
@@ -60,32 +67,34 @@ export function createFight({ player, shifter, onLand, onRestart }) {
       if (health === 0) defeat = 0;
       return health === 0;
     },
-    /** Returns the speed the lunge gives her, or null when she moves as usual. */
+    /** pressed: true, or "special". Returns the speed the lunge gives her, or null when she moves as usual. */
     update(dt, pressed, free, enemy) {
       if (defeat >= 0) {
         const before = defeat;
         defeat += dt;
         veil.style.opacity = smoothstep(defeat, 1.9, 2.9) * (1 - smoothstep(defeat, DEFEAT + 0.2, DEFEAT + 1));
         if (before < DEFEAT && defeat >= DEFEAT) {
-          health = HEALTH;
+          health = full();
           onRestart();
         }
         if (defeat > DEFEAT + 1) defeat = -1;
         return null;
       }
       peace = enemy?.engaged ? 0 : peace + dt;
-      if (health < HEALTH && peace > HEAL_AFTER) {
+      if (health < full() && peace > HEAL_AFTER) {
         peace -= HEAL_EVERY;
         health++;
       }
       wants = pressed ? MEMORY : wants - dt;
+      kind = pressed || kind;
       if (!free) move = null;
       if (move) move.time += dt;
       const ready = !move || move.time >= move.next;
       if (wants > 0 && free && ready && shifter.current.attack) {
         step = move && move.time < move.next + COMBO ? step + 1 : 0;
         wants = 0;
-        move = { ...shifter.current.attack(step), time: 0, landed: false };
+        const blow = kind === "special" ? shifter.current.special() : shifter.current.attack(step);
+        move = { ...blow, time: 0, landed: false };
       }
       if (!move) return null;
 
@@ -97,15 +106,15 @@ export function createFight({ player, shifter, onLand, onRestart }) {
       }
       if (!move.landed && move.time >= move.hit) {
         move.landed = true;
-        if (enemy?.inReach(player.pos, player.heading, move.reach)) {
+        if (enemy?.inReach(player.pos, player.heading, move.reach, move.around)) {
           // on his skin, on the side she stands
           const dx = player.pos.x - enemy.pos.x;
           const dz = player.pos.z - enemy.pos.z;
           const d = Math.hypot(dx, dz) || 1;
           at.set(enemy.pos.x + (dx / d) * 0.5, player.pos.y + (shifter.form === "fox" ? 0.8 : 1.15), enemy.pos.z + (dz / d) * 0.5);
-          const full = enemy.open;
+          const through = enemy.open;
           enemy.hurt(move.damage, at);
-          onLand(at, full);
+          onLand(at, through);
         }
       }
       const speed = move.time < move.until ? move.speed : 0;
