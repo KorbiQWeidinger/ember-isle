@@ -94,7 +94,7 @@ def lock(pts, w, bone='head', tile=0, n=12, wave=0., cycles=1.2, phase=None, lif
     if (fn * nrm.reshape(-1, 3)[F[:, 0]]).sum() < 0:
         F = F[:, ::-1]
     b = np.interp(k, [0, .30, 1], [light[0], (light[0] + light[1]) / 2 + .08, light[1]])
-    q = tone + np.interp(k, [0, .5, 1], [-.85, -.05, .75])
+    q = tone + np.interp(k, [0, .5, 1], [-.80, -.10, .55])
     OUT.setdefault(bone, []).append(dict(V=V, F=F, N=nrm.reshape(-1, 3), uv=uv.reshape(-1, 2), T=np.repeat(T, C, 0), k=np.repeat(k, C), b=np.repeat(b, C), q=np.repeat(q, C)))
 
 
@@ -106,7 +106,7 @@ def solid(V, F, N, b, bone, q=-.6, uv=None, T=(0, 0, -1)):
 
 def tint(b, q):
     """Vertex colour (linear) for the grey strands."""
-    ramp = np.array([[84, 33, 25], [138, 63, 45], [184, 108, 76]]) / 255.
+    ramp = np.array([[84, 39, 31], [134, 70, 53], [176, 112, 83]]) / 255.
     x = np.clip((q + 1) / 2, 0, 1) * 2
     i = np.clip(x.astype(int), 0, 1)
     c = ramp[i] * (1 - (x - i))[:, None] + ramp[i + 1] * (x - i)[:, None]

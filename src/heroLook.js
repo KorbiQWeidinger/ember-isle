@@ -34,7 +34,7 @@ const HAIR = /* glsl */ `
     float shine = pow(max(0.0, 1.0 - th * th), 36.0);
     float wide = pow(max(0.0, 1.0 - th * th), 7.0);
     float lit = smoothstep(-0.15, 0.6, dot(normal, toSun));
-    reflectedLight.directSpecular += directionalLights[0].color * lit * (vec3(0.050, 0.030, 0.019) * shine + diffuseColor.rgb * 0.12 * wide);
+    reflectedLight.directSpecular += directionalLights[0].color * lit * (vec3(0.040, 0.021, 0.012) * shine + diffuseColor.rgb * 0.12 * wide);
   }
 `;
 
@@ -43,6 +43,7 @@ export function dressMaterial(material) {
   if (/hair/i.test(material.name)) {
     patch(material, "hero-hair", HAIR);
     material.defines = { ...material.defines, USE_TANGENT: "" }; // the model stores the way each strand runs
+    material.roughness = 0.92; // the band above is its shine
     material.alphaToCoverage = true; // soft strand edges without sorting
     material.side = THREE.DoubleSide;
   }

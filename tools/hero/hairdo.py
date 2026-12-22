@@ -39,7 +39,7 @@ def cap():
     G = []
     az = np.linspace(-180, 180, 61)
     for v in np.linspace(0, 1, 13):
-        lo = np.where(np.abs(az) > 58, np.interp(np.abs(az), [58, 70, 82, 100, 112, 126, 180], [-2, -4, -16, -22, -26, -46, -52]), hairline(az) - 1)
+        lo = np.where(np.abs(az) > 58, np.interp(np.abs(az), [58, 70, 82, 100, 112, 126, 180], [6, 4, -10, -22, -26, -46, -52]), hairline(az) + 2.5)
         d = dirv(az, lo + (89 - lo) * v)
         G.append(C + d * (surf(d) * np.interp(v, [0, .06, .2, 1], [.80, .90, .955, .965]))[:, None])
     G = np.array(G)
@@ -82,10 +82,10 @@ def swept():
                  light=(.50 + .10 * lay, .74 + .10 * lay), R=R, tone=[-.25, .05, .30][lay] + R.uniform(-.10, .12), arch=.20)
     # baby hairs along the forehead
     for i in range(64):
-        az = R.uniform(-62, 62)
+        az = R.uniform(-60, 60)
         el = hairline(az) - .5
         P = slerp_path(dirv(az, el), dirv(az * 1.05 + R.uniform(-8, 8), el + R.uniform(18, 30)), .03, n=6, r0=.90, r1=1.045)
-        lock(P, R.uniform(.008, .014), tile=4 + R.randint(3), n=8, wave=.0015, root=.9, tip=.3, light=(.62, .9), R=R, tone=.1, cols=2)
+        lock(P, R.uniform(.008, .014), tile=[6, 6, 5][i % 3], n=8, wave=.002, root=.9, tip=.3, light=(.82, .95), R=R, tone=.35, cols=2)
 
 
 def pony():
@@ -93,17 +93,17 @@ def pony():
     e1 = np.array([1., 0, 0]); e2 = np.cross(ax, e1)
     cen = TIE + [0, -.01, -.10]
     # a dozen big waves, each made of several locks that move together
-    G_ = 20
+    G_ = 24
     for c in range(G_):
         a = (c + .5) / G_ * 2 * pi * 1.0 + R.uniform(-.15, .15)
         out_ = R.uniform(.55, 1) if c % 3 else R.uniform(.1, .5)
-        ph, cy, amp = R.uniform(0, 6.28), R.uniform(1.25, 1.7), R.uniform(.012, .018)
-        back, drop = R.uniform(.060, .140), R.uniform(.06, .19)
+        ph, cy, amp = R.uniform(0, 6.28), R.uniform(1.3, 1.8), R.uniform(.014, .022)
+        back, drop = R.uniform(.060, .140), R.uniform(.05, .23)
         side = np.cos(a) * out_
         fl = R.uniform(-.018, .018), -R.uniform(.004, .026)   # which way the end flicks
-        for lay in (0, 0, 1, 1, 1, 2):
+        for lay in (0, 1, 1, 1, 2, 2):
             o = (e1 * np.cos(a) + e2 * np.sin(a)) * out_
-            j = R.normal(size=3) * [.0055, .0045, .004] * (1 if lay else .5)
+            j = R.normal(size=3) * [.0040, .0040, .004] * (1 if lay else .5)
             d = drop * R.uniform(.82, 1.12)
             P = [TIE - ax * .008 + o * .010, TIE + ax * (.028 + .010 * np.sin(a) * out_) + o * [.032, .018, .014] + j * .4,
                  TIE + np.array([side * .064, -back * .62, .034 + .016 * np.sin(a) * out_]) + j,
@@ -111,8 +111,8 @@ def pony():
                  TIE + np.array([side * .104, -back * .95, -.03 - d * .52]) + j * 1.4,
                  TIE + np.array([side * .100, -back * 1.0 + fl[1] * .3, -.03 - d * .80]) + j * 1.2,
                  TIE + np.array([side * .112 + fl[0], -back * 1.04 + fl[1], -.03 - d * 1.0]) + j * 1.0]
-            lock(P, [R.uniform(.026, .034), R.uniform(.018, .026), R.uniform(.009, .013)][lay], 'pony', tile=[R.randint(4), R.randint(4), 4 + R.randint(2)][lay],
-                 n=26, wave=amp, cycles=cy, phase=ph + R.normal() * .18, cen=cen, root=.35, tip=.16, light=(.50, 1.0), R=R, tone=[-.30, .0, .22][lay] + R.uniform(-.10, .12), arch=.20, k0=.22, cols=3)
+            lock(P, [R.uniform(.020, .026), R.uniform(.013, .019), R.uniform(.006, .010)][lay], 'pony', tile=[R.randint(4), R.randint(4), 4 + R.randint(2)][lay],
+                 n=22, wave=amp, cycles=cy, phase=ph + R.normal() * .18, cen=cen, root=.45, tip=.12, light=(.50, 1.0), R=R, tone=[-.30, .0, .22][lay] + R.uniform(-.10, .12), arch=.20, k0=.22, cols=3)
     for i in range(12):   # ends that flick out
         s = R.choice([-1, 1]); z = R.uniform(-.13, .01); y = -R.uniform(.075, .105)
         P = [TIE + [0, -.02, .02], TIE + [.03 * s, y * .7, .02 + z * .3], TIE + [R.uniform(.03, .07) * s, y, z], TIE + [R.uniform(.05, .095) * s, y - .022, z - .014 + R.uniform(-.008, .02)]]
@@ -130,12 +130,12 @@ def back_limit(x, z):
 
 
 def long_hair():
-    G_ = 17
+    G_ = 21
     for c in range(G_):
         a0 = -1 + 2 * c / (G_ - 1)
-        ph, cy, amp = R.uniform(0, 6.28), R.uniform(1.4, 1.9), R.uniform(.011, .017)
-        zend = np.interp(abs(a0), [0, .5, .85, 1], [1.185, 1.20, 1.245, 1.275]) + R.uniform(-.030, .030)
-        for lay in (0, 0, 1, 1, 1, 2):
+        ph, cy, amp = R.uniform(0, 6.28), R.uniform(1.5, 2.1), R.uniform(.012, .019)
+        zend = np.interp(abs(a0), [0, .5, .85, 1], [1.185, 1.20, 1.245, 1.275]) + R.uniform(-.045, .030)
+        for lay in (0, 0, 1, 1, 1, 1, 2, 2):
             a = np.clip(a0 + R.normal() * (.045 if lay else .03), -1, 1)
             low = max(0, abs(a) - .80) / .20
             r = dirv(180 - a * 62, R.uniform(8, 18) if lay else R.uniform(0, 12)); p0 = C + r * surf(r) * .95
@@ -146,8 +146,8 @@ def long_hair():
                 x = np.sin(a * 1.5) * .098 * (1 + .22 * q)
                 f = np.interp(q, [0, .28, .6, 1], [-.095, -.120, -.143, -.150]) * np.sqrt(max(0, 1 - (abs(x) / .170) ** 2.2)) - .006 * lay
                 pts.append((x, min(f, float(back_limit(np.array(x), np.array(z))) - .006 * lay), z))
-            lock(pts, [R.uniform(.036, .044), R.uniform(.022, .032), R.uniform(.010, .015)][lay], 'back', tile=[R.randint(4), R.randint(4), 4 + R.randint(2)][lay], n=26,
-                 wave=amp * (.8 + .15 * lay), cycles=cy, phase=ph + R.normal() * .2, cen=(0, -.02, 1.36), root=.7, tip=.16, light=(.46, 1.0), R=R,
+            lock(pts, [R.uniform(.030, .038), R.uniform(.014, .022), R.uniform(.007, .011)][lay], 'back', tile=[R.randint(4), R.randint(4), 4 + R.randint(2)][lay], n=22,
+                 wave=amp * (.8 + .15 * lay), cycles=cy, phase=ph + R.normal() * .2, cen=(0, -.02, 1.36), root=.7, tip=.12, light=(.50, 1.0), R=R,
                  tone=[-.32, -.02, .20][lay] + R.uniform(-.10, .12), arch=.20, k0=.15, cols=3)
 
 
@@ -225,13 +225,14 @@ def braids():
         tuft(path[-1] + [0, -.002, -.014], (0, -.16, -1), .080, .0105, 9, 'back', cen)
         braid(M([(.0800, .056, 1.536), (.0985, .024, 1.532), (.1010, -.018, 1.527), (.090, -.058, 1.535), (.056, -.090, 1.556)], s), .0072, .0092, 4.2)
         # hair in front of the ear, falling from the temple to the scarf
-        for i in range(9):
-            j = i * .0052
+        for i in range(7):
+            j = i * .0045 - .005
             P = M([(.0700, .064 - j, 1.553), (.0880, .061 - j, 1.530), (.0940, .049 - j, 1.497), (.0915, .037 - j * 1.05, 1.450), (.0870, .024 - j, 1.400), (.0890, .010 - j, 1.345), (.0930, .004 - j, 1.300 + .02 * R.uniform(-1, 1))], s)
             P = P + R.uniform(-.0015, .0015, P.shape)
-            if j > .030:      # behind this the ear begins: end above it
+            if j > .020:      # behind this the ear begins: end above it
                 continue
-            lock(P, R.uniform(.016, .022), tile=R.randint(4), n=22, wave=R.uniform(.005, .008), cycles=R.uniform(1.4, 2), root=.7, tip=.12, light=(.55, 1.0), R=R, tone=R.uniform(-.1, .7), arch=.2, k0=.2)
+            P = P[:4 + i % 4] if i % 4 else P
+            lock(P, R.uniform(.009, .015), tile=R.randint(6), n=22, wave=R.uniform(.005, .008), cycles=R.uniform(1.4, 2), root=.7, tip=.12, light=(.55, 1.0), R=R, tone=R.uniform(-.1, .7), arch=.2, k0=.2)
         # fringe: soft tapering strands that part above the forehead and curve out past the brow
         for P, w, t, tn in (([(-.003, .100, 1.578), (.018, .1140, 1.566), (.0370, .1155, 1.548), (.0480, .1115, 1.526), (.0530, .1080, 1.504)], .013, 1, .05),
                             ([(.002, .100, 1.578), (.028, .1130, 1.566), (.0470, .1115, 1.546), (.0585, .1045, 1.520), (.0625, .1000, 1.494)], .015, 2, .12),

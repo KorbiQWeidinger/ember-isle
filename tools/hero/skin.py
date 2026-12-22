@@ -145,7 +145,7 @@ def paint():
     R = np.random.RandomState(4)
     brow, freck, lip, line = canvas(), canvas(), canvas(), canvas()
     top = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4905, 1.4930, 1.4957, 1.4988, 1.4955, 1.4862])
-    bot = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4842, 1.4842, 1.4870, 1.4920, 1.4918, 1.4858])
+    bot = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4832, 1.4832, 1.4858, 1.4906, 1.4908, 1.4856])
     for s in (1, -1):
         for i in range(620):
             x = .0142 + (R.uniform() ** .95) * .0555
@@ -172,10 +172,10 @@ def paint():
         cv2.ellipse(freck, (int(cx(x) * 16), int(cz(z) * 16)), (int(r * PX * 16), int(r * PX * 16 * R.uniform(.7, 1))), R.uniform(0, 180), 0, 360, float(R.uniform(.35, 1)), -1, cv2.LINE_AA, 4)
         n += 1
     # lips
-    x = np.linspace(-.0250, .0250, 60); q = np.abs(x)
-    par = 1.3956 - .0008 * np.exp(-(q / .004) ** 2) + 3.0 * np.maximum(q - .012, 0) ** 1.6
-    up = par + (.0062 + .0008 * np.exp(-((q - .0058) / .004) ** 2) - .0010 * np.exp(-(q / .0028) ** 2)) * np.clip(1 - (q / .0250) ** 2.2, 0, 1) ** .8
-    dn = par - .0117 * np.clip(1 - (q / .0248) ** 2.3, 0, 1) ** .72
+    x = np.linspace(-.0260, .0260, 60); q = np.abs(x)
+    par = 1.3956 - .0008 * np.exp(-(q / .004) ** 2) + 2.0 * np.maximum(q - .014, 0) ** 1.6
+    up = par + (.0062 + .0008 * np.exp(-((q - .0058) / .004) ** 2) - .0010 * np.exp(-(q / .0028) ** 2)) * np.clip(1 - (q / .0260) ** 2.2, 0, 1) ** .8
+    dn = par - .0117 * np.clip(1 - (q / .0258) ** 2.3, 0, 1) ** .72
     pts = np.concatenate([np.stack([cx(x), cz(up)], 1), np.stack([cx(x[::-1]), cz(dn[::-1])], 1)])
     cv2.fillPoly(lip, [(pts * 16).astype(np.int32)], 1.0, cv2.LINE_AA, 4)
     part = canvas()
@@ -197,7 +197,7 @@ def paint():
         x = np.linspace(.0150, .0690, 40)
         P = np.concatenate([np.stack([cx(s * x), cz(top(x) - .0007)], 1), np.stack([cx(s * x[::-1]), cz(bot(x[::-1]) + .0007)], 1)])
         cv2.fillPoly(body, [(P * 16).astype(np.int32)], 1.0, cv2.LINE_AA, 4)
-    return dict(brow=np.clip(B(brow, 1.2) + .42 * B(body, 14), 0, 1) * np.clip((np.abs(np.arange(CW) / PX + X0) - .0125) / .024, .0, 1)[None] ** .7, freck=B(freck, 2.0), lip=B(lip, 17), part=B(part, 4), line=B(line, 2.2))
+    return dict(brow=np.clip(B(brow, 1.2) + .42 * B(body, 14), 0, 1) * np.clip((np.abs(np.arange(CW) / PX + X0) - .0125) / .015, .0, 1)[None] ** .6, freck=B(freck, 2.0), lip=B(lip, 17), part=B(part, 4), line=B(line, 2.2))
 
 
 def srgb(c):
@@ -224,22 +224,22 @@ def colour(P, N, ao, M):
     see = np.clip((N[:, 1] - .05) / .2, 0, 1) * (y > .045)
     m = {k: map_coordinates(v, ij, order=1, mode='constant') * see for k, v in M.items()}
     lp = m['lip'][:, None]
-    lipc = srgb([212, 112, 104]) + (srgb([222, 134, 126]) - srgb([212, 112, 104])) * np.clip((1.3945 - z) / .004, 0, 1)[:, None]
+    lipc = srgb([204, 104, 97]) + (srgb([222, 134, 126]) - srgb([204, 104, 97])) * np.clip((1.3945 - z) / .004, 0, 1)[:, None]
     c = c * (1 - .88 * lp) + lipc * .88 * lp
     c = c * (1 - .30 * m['part'][:, None] * [.75, 1, 1])
     c = c * (1 - .40 * (m['freck'] * (1 - m['lip']))[:, None] * [.42, .80, .95])
-    c = c * (1 - .93 * m['brow'][:, None]) + srgb([80, 42, 29]) * .93 * m['brow'][:, None]
+    c = c * (1 - .93 * m['brow'][:, None]) + srgb([66, 36, 26]) * .93 * m['brow'][:, None]
     c = c * (1 - .92 * m['line'][:, None]) + srgb([44, 22, 18]) * .92 * m['line'][:, None]
     nos = np.exp(-(((ax - .0070) / .0032) ** 2 + ((z - 1.4195) / .0034) ** 2 + ((y - .1130) / .007) ** 2) ** 2) * np.clip((.75 - ao) / .3, 0, 1)
     c = c * (1 - nos[:, None] * [.62, .72, .74])
     # the game's sun stands high: lift the parts that face down, so she does not look gaunt
-    c = c * (1 + .30 * np.clip(-N[:, 2] + .15, 0, 1) * front * (1 - .6 * m['lip']))[:, None]
+    c = c * (1 + .14 * np.clip(-N[:, 2] + .15, 0, 1) * front * (1 - .6 * m['lip']))[:, None]
     # scalp and hair roots shade into the skin at the hairline
     from hairdo import hairline, C as HC
     q = P - HC
     az, el = np.degrees(np.arctan2(q[:, 0], q[:, 1])), np.degrees(np.arctan2(q[:, 2], np.hypot(q[:, 0], q[:, 1])))
     edge = np.where(np.abs(az) > 58, np.interp(np.abs(az), [58, 70, 82, 100, 112, 126], [6, 9, 9, 6, -10, -45]), hairline(az))
-    w = np.clip((el - edge + 5) / 9, 0, 1) * (ax < .083)
+    w = np.clip((el - edge + 7) / 12, 0, 1) * (ax < .083)
     c = mix(c, [150, 84, 62], .80 * w * w * (3 - 2 * w))
     # closeness darkens skin towards red, not grey
     k = np.clip(1 - ao, 0, 1)[:, None]
@@ -261,8 +261,8 @@ def eye_texture(n=420):
     f = f / f.std()
     ri = 10.2
     t = np.clip(r / ri, 0, 1)
-    iris = srgb([98, 90, 76])[None, None] * np.ones((n, n, 1))
-    iris = iris + (srgb([128, 104, 78]) - iris) * np.clip(1 - np.abs(t - .52) / .22, 0, 1)[..., None] * .75
+    iris = srgb([86, 82, 72])[None, None] * np.ones((n, n, 1))
+    iris = iris + (srgb([118, 98, 74]) - iris) * np.clip(1 - np.abs(t - .52) / .22, 0, 1)[..., None] * .75
     iris = iris * (1 + .17 * f * np.clip((t - .35) * 4, 0, 1) * np.clip((1 - t) * 5, 0, 1))[..., None]
     iris = iris * (1 + .45 * np.clip(-Y / ri, 0, 1) - .38 * np.clip(Y / ri, 0, 1))[..., None]   # light gathers low in the iris
     iris = iris * (1 - .80 * np.clip((t - .80) / .20, 0, 1) ** 1.4)[..., None]
@@ -371,7 +371,7 @@ def lashes(k, E0):
             q = np.array([x, 0, z]) - [sh.EYE[0], 0, sh.EYE[2]]
             y = sh.EYE[1] + np.sqrt(max((sh.R + .0012) ** 2 - q[0] ** 2 - q[2] ** 2, 1e-8))
             f = (x - .042) / .024
-            L = (np.interp(x, [.026, .036, .056, .066], [.0026, .0042, .0066, .0060]) if up else .0026) * R.uniform(.8, 1.1)
+            L = (np.interp(x, [.026, .036, .056, .066], [.0024, .0038, .0056, .0040]) if up else .0026) * R.uniform(.8, 1.1)
             d0 = np.array([.55 * f, .85, -.10 if up else -.35]); d1 = np.array([1.0 * f, .45, .95 if up else -.9])
             t = np.linspace(0, 1, 5)[:, None]
             C = np.array([x, y, z]) + L * (d0 * (t - .5 * t ** 2) + d1 * .62 * t ** 2)
