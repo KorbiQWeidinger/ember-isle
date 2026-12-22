@@ -9,8 +9,11 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
 - **Controller (Xbox and similar):** left stick to walk, push further to run; right stick turns and tilts the camera.
   Pair it with the computer or phone, open the game and press any button so the browser notices it.
+- **Change form:** tap the round fox button, press Space or F, or Y on a controller. You start as the fox;
+  the other form is the temporary dragonkin until the elf hero is ready.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
-  `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
+  `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage,
+  `?form=hero` to start in the other form, `?clip=sit` to repeat one of the fox's clips or `?burn=0.45` to freeze the change.
 
 ## Develop
 
@@ -24,6 +27,8 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 
 - `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
   walk, run and idle by turning her bones.
+- `src/fox.js`: loads `public/fox.glb` and blends its clips by speed; prepared by `tools/fox/`.
+- `src/transform.js`: holds both forms and plays the burning leap between them.
 - `src/controls.js`: floating thumb joystick, camera drag and keyboard, combined with the controller.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.

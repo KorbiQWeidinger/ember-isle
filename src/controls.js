@@ -1,7 +1,8 @@
 // Touch: the first finger is a floating joystick wherever it lands;
 // a second finger drags to swing the camera.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
-// (left-drag also works as the joystick).
+// (left-drag also works as the joystick), Space or F to change form.
+// On screen the round button changes form, on a controller Y.
 // Controller: see gamepad.js. All of them work side by side.
 import { createGamepad } from "./gamepad.js";
 
@@ -18,6 +19,11 @@ export function createControls(el) {
   let tiltDelta = 0;
   const keys = new Set();
   const gamepad = createGamepad();
+  let transform = false;
+  document.getElementById("shift").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    transform = true;
+  });
 
   function showStick(x, y) {
     ui.style.left = x + "px";
@@ -73,6 +79,7 @@ export function createControls(el) {
   el.addEventListener("pointercancel", end);
 
   addEventListener("keydown", (e) => {
+    if (!e.repeat && (e.code === "Space" || e.code === "KeyF")) transform = true;
     keys.add(e.code);
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
@@ -109,7 +116,9 @@ export function createControls(el) {
       lookDelta = 0;
       const tilt = tiltDelta + pad.tilt;
       tiltDelta = 0;
-      return { x, y, run, look, tilt, looking: lookId !== null || pad.looking };
+      const change = transform || pad.pressed.has("Y");
+      transform = false;
+      return { x, y, run, look, tilt, transform: change, looking: lookId !== null || pad.looking };
     },
   };
 }
