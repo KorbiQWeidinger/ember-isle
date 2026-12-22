@@ -1,15 +1,17 @@
-"""python build.py meshy-elf.glb out.glb : prepares the animated elf from Meshy for the game.
+"""python build.py emberleaf-wanderer.glb extras/ out.glb : prepares the animated elf from Meshy for the game.
 
 Her download has walk and run but no standing idle and no leap. This script makes both out of poses in
 the clips she does have (mostly the start, take-off and landing of the backflip), puts every clip on the
-ground, gives them plain names and sets her size. Only numpy is needed.
+ground, gives them plain names and sets her size. The extras are single animations made for her later
+through Meshy's API, on a simpler skeleton of its own; they are moved onto this one. Only numpy is needed.
 """
 import json
 import struct
 import sys
+from pathlib import Path
 import numpy as np
 
-SRC, OUT = sys.argv[1:3]
+SRC, EXTRAS, OUT = sys.argv[1:4]
 FPS = 30
 HEIGHT = 1.65  # metres, to the top of her hair
 # our name: Meshy's name, how it is set on the ground
@@ -23,15 +25,19 @@ CLIPS = {
     'ladder': ('Fast_Ladder_Climb', None), 'climbleft': ('Climb_Left_with_Both_Limbs', None),
     'climbright': ('Climb_Right_with_Both_Limbs_inplace', None)}
 
-raw = open(SRC, 'rb').read()
-n = struct.unpack('<I', raw[12:16])[0]
-g = json.loads(raw[20:20 + n])
-blob = bytearray(raw[28 + n:])
+
+def load(path):
+    raw = open(path, 'rb').read()
+    n = struct.unpack('<I', raw[12:16])[0]
+    return json.loads(raw[20:20 + n]), bytearray(raw[28 + n:])
+
+
+g, blob = load(SRC)
 KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 
-def read(i):
+def read(i, g=g, blob=blob):
     a = g['accessors'][i]
     v = g['bufferViews'][a['bufferView']]
     assert 'byteStride' not in v
@@ -216,6 +222,77 @@ def pace(T, R):
     return np.median(v), v.std(), z[:-1, 0].argmax() / (len(z) - 1)
 
 
+# Bones of the extras' skeleton: its name -> ours. It counts the spine from the top and has no fingers.
+THEIRS = {'Hips': 'Hips', 'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Neck', 'Head': 'Head',
+          **{s + x: s + x for s in ('Left', 'Right') for x in
+             ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase')}}
+
+
+def quat(m):
+    """Rotation of a 3x3 matrix, whatever its scale."""
+    u, _, v = np.linalg.svd(m)
+    m = u @ v
+    w = np.linalg.eigh(np.array([
+        [m[0, 0] - m[1, 1] - m[2, 2], m[1, 0] + m[0, 1], m[2, 0] + m[0, 2], m[2, 1] - m[1, 2]],
+        [m[1, 0] + m[0, 1], m[1, 1] - m[0, 0] - m[2, 2], m[2, 1] + m[1, 2], m[0, 2] - m[2, 0]],
+        [m[2, 0] + m[0, 2], m[2, 1] + m[1, 2], m[2, 2] - m[0, 0] - m[1, 1], m[1, 0] - m[0, 1]],
+        [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m[0, 0] + m[1, 1] + m[2, 2]]]))[1][:, -1]
+    return w
+
+
+def binding(s, ibm):
+    """Position and turn of every joint in the pose the body was modelled in."""
+    m = np.linalg.inv(ibm)
+    return {j: (m[k, :3, 3], quat(m[k, :3, :3])) for k, j in enumerate(s['joints'])}
+
+
+BIND = binding(skin, IBM)
+
+
+def borrow(path, fingers):
+    """An extra's movement on our skeleton. Both skeletons were fitted to the same body in the same pose, so
+    every bone turns away from that pose by the same amount. `fingers` is a pose (R) to take the fingers from."""
+    g2, blob2 = load(path)
+    names = [x['name'] for x in g2['nodes']]
+    up = {c: i for i, x in enumerate(g2['nodes']) for c in x.get('children', [])}
+    s2 = g2['skins'][0]
+    bind = binding(s2, read(s2['inverseBindMatrices'], g2, blob2).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float))
+    a = max(g2['animations'], key=lambda a: len(a['channels']))
+    end = max(read(s['input'], g2, blob2)[-1, 0] for s in a['samplers'])
+    t = np.linspace(0, end, round(end * FPS) + 1)
+    T2 = {i: np.tile(np.array(x.get('translation', [0, 0, 0]), float), (len(t), 1)) for i, x in enumerate(g2['nodes'])}
+    R2 = {i: np.tile(np.array(x.get('rotation', [0, 0, 0, 1]), float), (len(t), 1)) for i, x in enumerate(g2['nodes'])}
+    for c in a['channels']:
+        s, path_ = a['samplers'][c['sampler']], c['target']['path']
+        if path_ == 'scale':
+            continue
+        k, v = read(s['input'], g2, blob2)[:, 0].astype(float), read(s['output'], g2, blob2).astype(float)
+        if path_ == 'rotation':
+            for j in range(1, len(v)):
+                if v[j] @ v[j - 1] < 0:
+                    v[j] *= -1
+        q = np.stack([np.interp(t, k, x) for x in v.T], 1)
+        (R2 if path_ == 'rotation' else T2)[c['target']['node']] = unit(q) if path_ == 'rotation' else q
+
+    def turned(i):
+        return R2[i] if names[up[i]] == 'Armature' else qmul(turned(up[i]), R2[i])
+
+    T, R = np.repeat(restT[None], len(t), 0), np.repeat(fingers[None], len(t), 0)
+    want = {ID[ours]: qmul(qmul(turned(i), inv(bind[i][1])), BIND[ID[ours]][1])
+            for i, ours in ((names.index(k), v) for k, v in THEIRS.items())}
+    for i in order:
+        if i in want:
+            R[:, i] = want[i] if i == hips else unit(qmul(inv(want[parent[i]]), want[i]))
+    i = names.index('Hips')
+    size = body_height(g2, blob2) / P[:, 1].max()
+    T[:, hips] = BIND[hips][0] + (T2[i] * g2['nodes'][up[i]]['scale'][0] - bind[i][0]) / size
+    return T, R
+
+
+def body_height(g2, blob2):
+    return read(g2['meshes'][0]['primitives'][0]['attributes']['POSITION'], g2, blob2)[:, 1].max()
+
+
 smooth = lambda x, a, b: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
 clips = {}
 for ours, (theirs, how) in CLIPS.items():
@@ -327,10 +404,31 @@ def jump(air=.7, seconds=1.3):
     return T, R
 
 
-clips['idle'], clips['leap'], clips['jump'] = idle(), leap(), jump()
+clips['idle'], clips['leap'], clips['runjump'] = idle(), leap(), jump()
+
+AIR = .7
+relaxed, fist = clips['idle'][1][0], clips['guard'][1][0]
+for ours, file, fingers in (('look', 'idle', relaxed), ('jump', 'regular-jump', relaxed),
+                            ('combo', 'triple-combo-attack', fist), ('slash', 'right-hand-sword-slash', fist)):
+    T, R = borrow(Path(EXTRAS) / (file + '.glb'), fingers)
+    if ours == 'jump':
+        # In the air for .7 s, then the landing; without height, because src/main.js moves her up and down.
+        f = np.interp(np.arange(round(1.35 * FPS) + 1) / FPS, [0, AIR, 1.35], [.53, 1.13, 1.88]) * FPS
+        i, k = np.minimum(f.astype(int), len(T) - 2), (f % 1)[:, None, None]
+        T, R = T[i] * (1 - k) + T[i + 1] * k, slerp(R[i], R[i + 1], k)
+        T[:, hips, 1] -= skinned(world(T, R), BODY)[:, :, 1].min(1)
+        n = round(AIR * FPS)
+        T[:n, hips, 1] = np.linspace(T[0, hips, 1], T[n, hips, 1], n, endpoint=False)
+    # The game moves her: say how far the clip would, and take it out.
+    path = (T[:, hips][:, [0, 2]] - T[0, hips, [0, 2]]) * UNIT
+    print(f'{ours} travels (seconds: left, forward in m)', {round(j / FPS, 2): tuple(path[j].round(2).tolist()) for j in range(0, len(T), 8)})
+    T[:, hips, [0, 2]] = 0
+    ground(T, R, None if ours == 'jump' else 'steps')
+    clips[ours] = T, R
+
 
 g['animations'] = []
-for name in ['idle', 'walk', 'run', 'leap', 'jump', *[k for k in CLIPS if k not in ('walk', 'run')]]:
+for name in ['idle', 'look', 'walk', 'run', 'leap', 'jump', 'runjump', 'combo', 'slash', *[k for k in CLIPS if k not in ('walk', 'run')]]:
     T, R = clips[name]
     low = skinned(world(T, R), BODY)[:, :, 1].min(1) * UNIT
     line = f'{name:10} {(len(T) - 1) / FPS:5.2f} s  lowest point {low.min():+.3f} to {low.max():+.3f} m'
