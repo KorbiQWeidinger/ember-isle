@@ -8,7 +8,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createSlam, REACH } from "./slam.js";
 
-const HOME = { x: -6.5, z: -15, heading: 0.35 }; // left of the cottage, facing the start
 export const GOLEM_RADIUS = 0.85;
 const HEIGHT = 3.2;
 
@@ -19,7 +18,6 @@ const FOOTFALLS = [0.2, 0.7];
 
 const SIGHT = 9; // m he sees in front of him
 const HEARING = 4.5; // m he notices all around
-const TERRITORY = 14; // m from home: further out he gives up
 const STROLL = 1.6; // m/s, on the way home
 const CHASE = 3.4; // slower than she runs (4.2), faster than she walks (1.5)
 const STRIKE_FROM = 3.0; // m to the player at which he starts a slam
@@ -105,8 +103,14 @@ function softShadow() {
 /**
  * props: from loadProps(), for walls. onHit(dx, dz): the wave has caught the player, thrown in that direction.
  * onShake(power): 0 to 1, already weakened by distance.
+ * home: where he stands guard; the default is left of the cottage, facing the start.
+ * territory: m from home; further out he gives up. asleep: he stands dark and still, and nothing can hurt him, until wake().
+ * returns: whether he comes back some time after his defeat. onDefeat(): his last health is gone and he begins to fall.
  */
-export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.glb" }) {
+export async function loadGolem(scene, {
+  props, onHit, onShake, onDefeat, url = "./golem.glb",
+  home = { x: -6.5, z: -15, heading: 0.35 }, territory = 14, asleep = false, returns = true,
+}) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const root = new THREE.Group();
   root.add(gltf.scene);
@@ -140,10 +144,10 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
   for (const a of [idle, walk, run]) a.play();
   const length = (a) => a.getClip().duration;
 
-  const pos = new THREE.Vector3(HOME.x, 0, HOME.z);
+  const pos = new THREE.Vector3(home.x, 0, home.z);
   const p = new THREE.Vector3();
-  let heading = HOME.heading;
-  let state = "guard"; // guard, turn, roar, chase, slam, rest, stagger, home, dead, gone, rise
+  let heading = home.heading;
+  let state = asleep ? "asleep" : "guard"; // asleep, guard, turn, roar, chase, slam, rest, stagger, home, dead, gone, rise
   let since = 0; // s in this state
   let speed = 0;
   let calm = 0;
@@ -157,7 +161,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
   let blocked = 0;
   let noWay = 0;
   let mist = 0;
-  let glow = 0.5;
+  let glow = asleep ? 0 : 0.5;
   let health = GOLEM_HEALTH;
   let taken = 0; // damage in this opening
 
@@ -184,6 +188,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     gltf.scene.rotation.set(lean.z, 0, -lean.x);
   }
   let weak = 0; // 0 unhurt, 1 defeated
+  const sleeping = () => state === "asleep";
   const fallen = () => state === "dead" || state === "gone" || state === "rise";
   const open = () => (state === "slam" && since > IMPACT + 0.12) || state === "rest" || state === "stagger";
 
@@ -223,7 +228,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     const dz = player.z - pos.z;
     const dist = Math.hypot(dx, dz);
     const towards = Math.atan2(dx, dz);
-    const inTerritory = Math.hypot(player.x - HOME.x, player.z - HOME.z) < TERRITORY;
+    const inTerritory = Math.hypot(player.x - home.x, player.z - home.z) < territory;
     const noticed = ready && inTerritory && (dist < HEARING || (dist < SIGHT && Math.abs(wrap(towards - heading)) < 1.25));
     since += dt;
     calm -= dt;
@@ -285,9 +290,9 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
         enter("gone");
       }
     } else if (state === "gone") {
-      if (since > RETURN_AFTER && !inTerritory) {
-        pos.set(HOME.x, 0, HOME.z);
-        heading = HOME.heading;
+      if (returns && since > RETURN_AFTER && !inTerritory) {
+        pos.set(home.x, 0, home.z);
+        heading = home.heading;
         health = GOLEM_HEALTH;
         root.visible = true;
         play("rise");
@@ -296,12 +301,12 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     } else if (state === "rise") {
       if (since > length(actions.rise) - 0.3) enter("guard");
     } else if (state === "home") {
-      const far = Math.hypot(HOME.x - pos.x, HOME.z - pos.z);
+      const far = Math.hypot(home.x - pos.x, home.z - pos.z);
       if (noticed && since > 1.5) enter("turn");
-      else if (far > 0.35) walkTo(HOME.x, HOME.z, Math.min(STROLL, 0.4 + far), dt);
+      else if (far > 0.35) walkTo(home.x, home.z, Math.min(STROLL, 0.4 + far), dt);
       else {
         speed *= Math.exp(-dt * 6);
-        if (turnTo(HOME.heading, 1.4, dt) < 0.03) {
+        if (turnTo(home.heading, 1.4, dt) < 0.03) {
           health = GOLEM_HEALTH;
           enter("guard");
         }
@@ -330,7 +335,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     const r = 0.3 * smoothstep(v, STROLL, CHASE); // only a touch of the run, he is too heavy for it
     const before = phase;
     phase = (phase + (dt * v) / lerp(WALK_PACE, RUN_PACE, r) / lerp(length(walk), length(run), r)) % 1;
-    idleTime = (idleTime + dt) % length(idle);
+    if (!sleeping()) idleTime = (idleTime + dt) % length(idle);
     if (move > 0.5 && speed > 1) {
       FOOTFALLS.forEach((f, i) => {
         if (!(before < f && phase >= f)) return;
@@ -365,14 +370,14 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
   }
 
   function light(dt, player) {
-    const angry = state !== "guard" && state !== "home";
+    const angry = state !== "guard" && state !== "home" && !sleeping();
     let want = angry ? 1.1 : 0.55 + 0.15 * Math.sin(idleTime * 1.6);
     if (state === "roar") want = 1.1 + 1.2 * smoothstep(since, 0.6, ROAR_PEAK / ROAR_RATE);
     weak = 1 - health / GOLEM_HEALTH;
     uniforms.wounds.value += (weak - uniforms.wounds.value) * Math.min(1, dt * (weak > uniforms.wounds.value ? 8 : 0.7));
     uniforms.ember.value = fallen() ? Math.max(0, 1 - since / 3) : 0.85 + 0.15 * Math.sin(idleTime * 5);
     if (open()) want = 0.06;
-    if (fallen()) want = 0;
+    if (fallen() || sleeping()) want = 0;
     uniforms.hurt.value *= Math.exp(-dt * 9);
     glow += (want - glow) * Math.min(1, dt * 5);
     uniforms.glow.value = glow;
@@ -381,7 +386,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     // His real shadow is only drawn near the player.
     const d = Math.hypot(player.x - pos.x, player.z - pos.z);
     blob.material.opacity = 0.25 + 0.3 * smoothstep(d, 4, 7);
-    mist += dt * (fallen() ? 0 : angry ? 9 : 3.5);
+    mist += dt * (fallen() || sleeping() ? 0 : angry ? 9 : 3.5);
     while (mist > 1) {
       mist -= 1;
       slam.mist(smoking[Math.floor(idleTime * 97) % smoking.length].getWorldPosition(p));
@@ -396,7 +401,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     },
     /** True while he is after the player. */
     get engaged() {
-      return state !== "guard" && state !== "home" && !fallen();
+      return state !== "guard" && state !== "home" && !fallen() && !sleeping();
     },
     /** He is falling or lies on the ground. */
     get falling() {
@@ -409,20 +414,20 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
     get health() {
       return health;
     },
-    /** False once he has fallen, until he is back on his feet. */
+    /** False while he sleeps, and once he has fallen until he is back on his feet. */
     get alive() {
-      return !fallen();
+      return !fallen() && !sleeping();
     },
     /** Is he close enough, and in front of someone standing at `from`? */
     inReach(from, facing, reach) {
-      if (fallen()) return false;
+      if (fallen() || sleeping()) return false;
       const dx = pos.x - from.x;
       const dz = pos.z - from.z;
       return Math.hypot(dx, dz) < reach + GOLEM_RADIUS && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < 1.2;
     },
     /** Takes a hit at a point in the world. Returns what he lost, 0 if he cannot be hurt. */
     hurt(damage, at) {
-      if (fallen()) return 0;
+      if (fallen() || sleeping()) return 0;
       const full = open();
       const loss = Math.min(health, full ? damage : damage * ARMOUR);
       health -= loss;
@@ -438,6 +443,7 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
         slam.warn(0);
         play("fallback", { from: 0.45, hold: true });
         enter("dead");
+        onDefeat?.();
         return loss;
       }
       if (full) {
@@ -450,9 +456,13 @@ export async function loadGolem(scene, { props, onHit, onShake, url = "./golem.g
       } else if (state === "guard" || state === "home") enter("turn");
       return loss;
     },
+    /** Wakes him if he was loaded asleep: he turns to the player and roars, wherever she is. */
+    wake() {
+      if (sleeping()) enter("turn");
+    },
     /** The player is defeated: he loses interest, and his wounds close. */
     leave() {
-      if (fallen()) return;
+      if (fallen() || sleeping()) return;
       health = GOLEM_HEALTH;
       if (state !== "guard") enter("home");
     },
