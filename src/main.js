@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createControls } from "./controls.js";
 import { loadElf } from "./elf.js";
 import { loadFox } from "./fox.js";
+import { createHud } from "./hud.js";
 import { loadProps } from "./props.js";
 import { createShapeshifter } from "./transform.js";
 
@@ -79,7 +80,8 @@ await renderer.compileAsync(scene, camera); // no hitch at the first switch
 
 const props = loadProps(scene);
 
-const controls = createControls(renderer.domElement);
+const hud = createHud();
+const controls = createControls(renderer.domElement, hud.touch);
 
 // Third-person camera that trails behind and can be swung around.
 const cam = {
@@ -112,6 +114,7 @@ const burn = params.has("burn") ? Number(params.get("burn")) : null;
 // Debug views for checking the model: ?pose=front|side|back|three
 const pose = params.get("pose");
 if (pose) {
+  document.getElementById("hud").hidden = true;
   cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
   cam.pitch = 0.08;
   cam.dist = 2.6;
@@ -152,6 +155,12 @@ const move = new THREE.Vector3();
 function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
+  // The world waits while the controls screen is open.
+  if (hud.update(input, shifter.form, Boolean(shifter.current.jump))) {
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (input.transform && !pose && !airborne) shifter.toggle();
   const isFox = shifter.form === "fox";
   const { walkSpeed, runSpeed } = shifter.current;

@@ -29,7 +29,7 @@ export function createGamepad() {
   return {
     // pressed: names of the buttons that went down since the last read
     read(dt) {
-      const out = { x: 0, y: 0, look: 0, tilt: 0, looking: false, pressed: new Set() };
+      const out = { x: 0, y: 0, look: 0, tilt: 0, looking: false, used: false, pressed: new Set() };
       rest = Math.max(0, rest - dt);
       const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected);
       const states = pads.map((pad) => {
@@ -46,6 +46,7 @@ export function createGamepad() {
       const state = states.find((s) => s.index === active && s.used) ?? states.find((s) => s.used);
       if (state) {
         active = state.index;
+        out.used = true;
         out.x = state.move.x;
         out.y = state.move.y;
         for (const b of state.down) if (!state.before.has(b)) out.pressed.add(b);
