@@ -53,6 +53,14 @@ def main():
     draw('look', [gem, turned(wide, 1), turned(wide, 3)])
     ring = lambda r, w: spiral(0, 0, r, r, 0, 2*math.pi, w, w)
     draw('hold', [disc(0, 0, 24), ring(52, 12), ring(86, 8)])
+    # Strike: a blade cutting across, and the arc it leaves
+    turn = lambda s, a: [(x*math.cos(a)-y*math.sin(a), x*math.sin(a)+y*math.cos(a)) for x, y in s]
+    blade = [(0, -104), (13, -80), (13, 34), (-13, 34), (-13, -80)]
+    guard = [(-36, 40), (36, 40), (30, 54), (-30, 54)]
+    grip = [(-8, 60), (8, 60), (8, 92), (0, 102), (-8, 92)]
+    arc = bez([('M', -92, -34), ('C', -62, -84, -22, -98, 8, -96), ('C', -24, -78, -52, -56, -70, -14)])
+    arc2 = [(-x, -y) for x, y in arc]
+    draw('strike', [turn(q, math.radians(45)) for q in (blade, guard, grip)]+[arc, arc2])
     draw('three', [disc(-58, 22, 24), disc(0, -26, 24), disc(58, 22, 24)])
 
 

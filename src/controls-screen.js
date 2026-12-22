@@ -35,11 +35,13 @@ const keyboardPage = `<div class="full">
   ${group("left:850px;top:52px;width:230px", img("mouse", 'style="width:98px"'), "Look around", "drag with the right button")}
   ${group("left:30px;top:342px;width:300px", key("Esc"), "Controls", "open or close this screen")}
   ${group("left:330px;top:342px;width:480px", key("Space", true, "width:420px"), "Jump")}
+  ${group("left:850px;top:342px;width:230px", key("J"), "Strike", "or a left click")}
 </div>
 ${list(
   [keys("W", "A", "S", "D"), "Move", "or the arrow keys"],
   [key("Shift"), "Run", "hold it while you move"],
   [key("Space"), "Jump"],
+  [key("J"), "Strike", "or a left click"],
   [key("F"), "Change form"],
   [img("mouse"), "Look around", "drag with the right button"],
   [key("Esc"), "Controls"],
@@ -49,14 +51,16 @@ const padPage = `<div class="full">
   ${img("controller", 'class="device" style="left:190px;top:36px;width:744px"')}
   <svg class="lines">
     ${line([347, 180], [270, 140], [222, 140])}
-    ${line([605, 184], [605, 64])}
+    ${line([605, 184], [605, 122], [570, 90], [570, 64])}
+    ${line([690, 175], [690, 64])}
     ${line([751, 150], [790, 96], [902, 96])}
     ${line([790, 197], [902, 197])}
     ${line([752, 239], [806, 298], [902, 298])}
     ${line([706, 315], [756, 399], [902, 399])}
   </svg>
   ${label("left", "right:912px;top:125px;width:210px", "Move", "push further to run")}
-  ${label("mid", "left:455px;top:24px;width:300px", "Controls")}
+  ${label("mid", "left:420px;top:24px;width:300px", "Controls")}
+  ${label("mid", "left:600px;top:24px;width:180px", "Strike")}
   ${label("", "left:918px;top:81px", "Change form")}
   ${label("", "left:918px;top:182px", "Back", "on this screen")}
   ${label("", "left:918px;top:283px", "Jump")}
@@ -66,6 +70,7 @@ ${list(
   [key("Left stick"), "Move", "push further to run"],
   [key("Right stick"), "Look around"],
   [key("A"), "Jump"],
+  [key("X"), "Strike"],
   [key("Y"), "Change form"],
   [key("Menu"), "Controls"],
   [key("B"), "Back"],
@@ -73,16 +78,18 @@ ${list(
 
 const medal = (name) => img(`medal-${name}`, 'class="medal"');
 const touchPage = `<div class="full">
-  ${group("left:20px;top:44px;width:270px", medal("move"), "Move", "drag on the left, further to run")}
-  ${group("left:297px;top:44px;width:260px", medal("look"), "Look around", "drag on the right")}
-  ${group("left:567px;top:44px;width:260px", medal("jump"), "Jump", "flick up on the right")}
-  ${group("left:837px;top:44px;width:260px", medal("hold"), "Change form", "hold still on the right")}
-  ${group("left:412px;top:290px;width:300px", medal("three"), "Controls", "tap with three fingers")}
+  ${group("left:52px;top:44px;width:300px", medal("move"), "Move", "drag on the left, further to run")}
+  ${group("left:412px;top:44px;width:300px", medal("look"), "Look around", "drag on the right")}
+  ${group("left:772px;top:44px;width:300px", medal("jump"), "Jump", "flick up on the right")}
+  ${group("left:52px;top:290px;width:300px", medal("strike"), "Strike", "tap on the right")}
+  ${group("left:412px;top:290px;width:300px", medal("hold"), "Change form", "hold still on the right")}
+  ${group("left:772px;top:290px;width:300px", medal("three"), "Controls", "tap with three fingers")}
 </div>
 ${list(
   [medal("move"), "Move", "drag on the left"],
   [medal("look"), "Look around", "drag on the right"],
   [medal("jump"), "Jump", "flick up on the right"],
+  [medal("strike"), "Strike", "tap on the right"],
   [medal("hold"), "Change form", "hold still on the right"],
   [medal("three"), "Controls", "tap with three fingers"],
 )}`;

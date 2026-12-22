@@ -38,6 +38,6 @@ def medal(name, out, n=1024, scale=.60, oy=0, inner=.755, band=True, clasps=True
         c, me, ro = stone(p, 8, (.075, .078, .085)); p.put(nd.gaussian_filter(cl.astype('f4'), .7), c, .75, .45)
     if name: ember(p, g, sd, glow)
     render(p, out, size)
-J = {n: (lambda n=n: medal(n, f'medal-{n}.png')) for n in ('move', 'look', 'jump', 'hold', 'three')}
+J = {n: (lambda n=n: medal(n, f'medal-{n}.png')) for n in ('move', 'look', 'jump', 'strike', 'hold', 'three')}
 if __name__ == '__main__':
     for k in sys.argv[1:] or J: J[k]()
