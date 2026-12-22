@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { SHRINE } from "./layout.js";
 
-const uniforms = {
+export const winterUniforms = {
   uFrostCentre: { value: new THREE.Vector2(SHRINE.x, SHRINE.z) },
   uFrost: { value: -20 }, // m from the centre the frost has reached
   uThaw: { value: -20 }, // m from the centre the warmth has driven it back
@@ -15,7 +15,7 @@ export const winter = {
   thaw: -20,
 };
 
-const FIELD = /* glsl */ `
+export const WINTER_FIELD = /* glsl */ `
   uniform vec2 uFrostCentre;
   uniform float uFrost;
   uniform float uThaw;
@@ -61,7 +61,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
   const key = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, winterUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWinterPos;")
       .replace(
@@ -75,7 +75,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
       );
     const rough = shader.fragmentShader.includes("roughnessFactor") || shader.fragmentShader.includes("<roughnessmap_fragment>");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${FIELD}`)
+      .replace("#include <common>", `#include <common>\n${WINTER_FIELD}`)
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
@@ -92,10 +92,14 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         ${
           ground
             ? /* glsl */ `
-        // Deep, but here and there the ground looks through.
+        // Deep; only a few tips of the ground look through. area: the map of the ground in terrain.js.
         float depth = wNoise(vWinterPos.xz * 0.42 + 11.0) * 0.6 + wNoise(vWinterPos.xz * 1.7) * 0.4;
-        snow = winterHere.x * smoothstep(0.16, 0.34, depth + (facingUp - 0.9) * 0.8 + (grain - 0.5) * 0.12);
+        snow = winterHere.x * smoothstep(-0.04, 0.08, depth + (facingUp - 0.9) * 0.8 + (grain - 0.5) * 0.10);
         vec3 lie = snowSlope(vWinterPos.xz);
+        // Where the path runs it is trodden down and lumpy.
+        float tread = smoothstep(0.35, 0.8, area.r);
+        vec2 lumps = vec2(wNoise(vWinterPos.xz * 6.0), wNoise(vWinterPos.xz * 6.0 + 40.0)) - 0.5;
+        lie.xy = mix(lie.xy * 1.35, lie.xy * 0.5 + lumps * 0.75, tread);
         vec3 snowNormal = normalize((viewMatrix * vec4(-lie.x, 1.0, -lie.y, 0.0)).xyz);
         normal = normalize(mix(normal, snowNormal, snow));`
             : ""
@@ -103,11 +107,12 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         // Below the snow everything is rimed: paler, bluer, greyer.
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(grey), diffuseColor.rgb, 0.45) * vec3(0.86, 1.0, 1.16) + vec3(0.02, 0.035, 0.05), winterHere.x * 0.8);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.57, 0.71) * (0.86 + 0.12 * grain + 0.14 * wNoise(vWinterPos.xz * 0.6)), snow);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${ground ? "mix(vec3(0.34, 0.45, 0.66), vec3(0.62, 0.69, 0.79), smoothstep(-0.55, 0.55, lie.z + (grain - 0.5) * 0.2))" : "vec3(0.47, 0.57, 0.71) * (0.86 + 0.12 * grain + 0.14 * wNoise(vWinterPos.xz * 0.6))"}, snow);
         ${
           ground
             ? /* glsl */ `
-        diffuseColor.rgb *= 1.0 + snow * (0.16 * lie.z - 0.04);
+        // Blue shade around everything that stands in it, and in the trodden path.
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.42, 0.52, 0.72), vec3(1.0), smoothstep(0.45, 1.0, area.b)) * (1.0 - 0.14 * tread), snow);
         // Single crystals catch the light.
         vec2 crystal = floor(vWinterPos.xz * 90.0);
         float spark = step(0.9975, wHash(crystal + floor(dot(normalize(vViewPosition), vec3(5.0, 3.0, 4.0)) * 6.0)));
@@ -181,8 +186,8 @@ export function createAir(scene) {
   scene.add(flakes);
 
   return (dt, now, camera, chill) => {
-    uniforms.uFrost.value = winter.frost;
-    uniforms.uThaw.value = winter.thaw;
+    winterUniforms.uFrost.value = winter.frost;
+    winterUniforms.uThaw.value = winter.thaw;
     time.value = now % 3600;
     cold.value = chill;
     eye.value.copy(camera.position);

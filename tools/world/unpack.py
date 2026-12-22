@@ -17,6 +17,8 @@ SAMPLES = 1_500_000  # extra points on the surface, for coarse models with sharp
 
 
 def read(path):
+    if path.endswith(".usdz"):
+        return read_usdz(path)
     b = open(path, "rb").read()
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20 : 20 + n])
@@ -38,8 +40,26 @@ def read(path):
     m = j["materials"][0]["pbrMetallicRoughness"]
     a = p["attributes"]
     faces = accessor(p["indices"]).reshape(-1, 3).astype(np.int64)
-    relief = image(j["materials"][0]["normalTexture"]["index"])
+    bumps = j["materials"][0].get("normalTexture")
+    relief = image(bumps["index"]) if bumps else np.full((1, 1, 3), (128, 128, 255), np.uint8)
     return accessor(a["POSITION"]), accessor(a["NORMAL"]), accessor(a["TEXCOORD_0"]), faces, image(m["baseColorTexture"]["index"]), relief
+
+
+def read_usdz(path):
+    """Models made of four-sided faces come in this format (needs usd-core)."""
+    import zipfile
+
+    from pxr import Usd, UsdGeom
+
+    stage = Usd.Stage.Open(path)
+    mesh = next(UsdGeom.Mesh(p) for p in stage.Traverse() if p.GetTypeName() == "Mesh")
+    uv = np.array(UsdGeom.PrimvarsAPI(mesh).GetPrimvar("st").Get(), np.float32)
+    uv[:, 1] = 1 - uv[:, 1]
+    with zipfile.ZipFile(path) as z:
+        image = lambda name: np.asarray(Image.open(io.BytesIO(z.read(name))).convert("RGB"))
+        color, relief = image("extracted_image_0.jpg"), image("extracted_image_2.png")
+    get = lambda a: np.array(a.Get())
+    return get(mesh.GetPointsAttr()).astype(np.float32), get(mesh.GetNormalsAttr()).astype(np.float32), uv, get(mesh.GetFaceVertexIndicesAttr()).reshape(-1, 3).astype(np.int64), color, relief
 
 
 def sample(img, uv):
@@ -86,8 +106,9 @@ if __name__ == "__main__":
     corners, uvs = P[F[t]], U[F[t]]
     uv = (uvs * w).sum(1)
     keep = np.all(W[:, [0, 1, 2]] != W[:, [1, 2, 0]], axis=1)
+    own = dict(OP=P, ON=unit(N).astype(np.float32), OU=U, OF=F, image=img) if len(F) < 20_000 else {}
     np.savez(
-        sys.argv[2], P=P[first], N=VN, C=C[first], F=W[keep].astype(np.int32),
+        sys.argv[2], **own, P=P[first], N=VN, C=C[first], F=W[keep].astype(np.int32),
         SP=(corners * w).sum(1), SN=with_relief((N[F[t]] * w).sum(1), uv, corners, uvs, relief), SC=sample(img, uv),
     )
     print(sys.argv[2], len(F), "triangles")

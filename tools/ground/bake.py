@@ -348,6 +348,24 @@ def litter():
     t.finish("litter", gaps=0.8, relief=0.9)
 
 
+def painted(c, reach):
+    """Like brush strokes: every pixel takes the mean of the calmest of the four squares around it (Kuwahara's filter)."""
+    from scipy.ndimage import uniform_filter
+
+    size = reach + 1
+    light = c @ np.array([0.3, 0.6, 0.1], np.float32)
+    best, out = np.full(light.shape, np.inf), np.zeros_like(c)
+    mean = np.dstack([uniform_filter(c[..., k], size, mode="wrap") for k in range(c.shape[2])])
+    spread = uniform_filter(light**2, size, mode="wrap") - uniform_filter(light, size, mode="wrap") ** 2
+    for dy in (-reach // 2, reach // 2):
+        for dx in (-reach // 2, reach // 2):
+            s = np.roll(spread, (dy, dx), (0, 1))
+            calmer = s < best
+            best = np.where(calmer, s, best)
+            out[calmer] = np.roll(mean, (dy, dx), (0, 1))[calmer]
+    return out
+
+
 def pack(out):
     """Colours with the height in the alpha channel; the slopes of two tiles share one picture; four leaves on a sheet."""
     out = Path(out)
@@ -356,7 +374,8 @@ def pack(out):
     slopes = {}
     for name, (contrast, light) in calm.items():
         d = np.load(f"{FOLDER}/tile_{name}.npz")
-        c = d["colour"].astype(np.float32)
+        # The strokes follow the leaves and stones, the grain of the photograph goes.
+        c = painted(d["colour"].astype(np.float32), {"litter": 9, "path": 8}.get(name, 7))
         # Broad patches even out, or one would see the tile repeat.
         broad = gaussian_filter(c, (70, 70, 0), mode="wrap")
         c = (c.mean((0, 1)) + 0.25 * (broad - c.mean((0, 1))) + contrast * (c - broad)) * light

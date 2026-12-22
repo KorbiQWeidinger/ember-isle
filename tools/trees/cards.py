@@ -1,31 +1,30 @@
-"""Turns one unpacked tree (up to 8 million triangles) into three light versions that keep every leaf.
+"""Turns one unpacked tree (up to 8 million triangles) into three light versions of it.
 
   python cards.py work/ name...        writes work/name.npz
 
-The thick wood stays a real mesh. Everything else, leaves, needles and twigs, is photographed onto cards: the crown is
-divided into clumps, and each clump is drawn onto two crossed cards that bend with it. The outline of the leaves then comes
-from the pictures and not from triangles. From far away a tree is three pictures of the whole of it that cross.
+The thick wood stays a real mesh. Leaves and needles become sprays on flat cards (crowns.py), placed where the download has
+its foliage, so each tree keeps its shape. From far away a tree is three pictures of the whole of it that cross.
 """
 import sys
 from pathlib import Path
 
 import fast_simplification
 import numpy as np
-from scipy.cluster.vq import kmeans2
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from crowns import oak_crown, picture_of, pine_crown, points_of
 from sources import TREES
 
 sys.path.append(str(Path(__file__).parent.parent / "world"))
 import xatlas  # noqa: E402
 from reduce import mend, raster, unit, vertex_normals  # noqa: E402
 
-POINTS = 9_000_000
-#         clumps, grid of each card, picture, wood triangles, wood picture
-LEVELS = [(78, 3, 2048, 1700, 704), (30, 2, 1024, 1000, 256)]
+POINTS = 3_000_000
+#         sprays, metres across, picture, wood triangles, wood picture
+LEVELS = {"oak": [(380, 1.55, 2048, 1600, 704), (140, 2.35, 1024, 900, 256)], "pine": [(330, 1.7, 2048, 1500, 704), (150, 2.5, 1024, 900, 256)]}
 FAR = (256, 512)  # one of the three pictures
 
 
@@ -89,109 +88,31 @@ def photograph(p, c, right, up, out, lo, size, density):
     return half(img * s[..., None]) / np.maximum(n, 1), np.clip(n[..., 0] / 2.6, 0, 1), half(dd * s)[..., 0] / np.maximum(n[..., 0], 1), n[..., 0]
 
 
-def shelves(sizes, width, height, corner):
-    """Places rectangles on an atlas with a free square of `corner` pixels at the lower right. None if they do not fit."""
-    place = [None] * len(sizes)
-    x = y = row = 2
-    row = 0
-    for i in sorted(range(len(sizes)), key=lambda i: -sizes[i][1]):
-        w, h = sizes[i]
-        limit = width - (corner if y + max(row, h) > height - corner else 0)
-        if x + w + 2 > limit:
-            x, y, row = 2, y + row + 4, 0
-        limit = width - (corner if y + h > height - corner else 0)
-        if x + w + 2 > limit or y + h + 2 > height:
-            return None
-        place[i] = (x, y)
-        x += w + 4
-        row = max(row, h)
-    return place
-
-
 def crown_normal(p, base, top):
     """Outwards from a point low inside the crown, so that light runs softly over it."""
     middle = np.array([0, base + 0.35 * (top - base), 0])
     return unit((p - middle) * [1, 0.75, 1] + [0, 0.25 * (top - base) * 0.4, 0])
 
 
-def build(name, clumps, grid, size, wood_triangles, wood_size, d):
+def build(name, sprays, big, size, wood_triangles, wood_size, d):
+    """One level of detail: `sprays` of `big` metres, and the wood under them."""
     spec = TREES[name]
-    rng = np.random.default_rng(7)
-    p, c = d["p"], d["c"]
-    base, top = np.percentile(p[:, 1], (1, 100))
-    flat = np.array([1, spec.get("flat", 1.0), 1])
-    some = p[rng.choice(len(p), 40_000, replace=False)] * flat
-    centre = kmeans2(some, clumps, iter=25, minit="++", seed=3)[0]
-    tree = cKDTree(centre)
-    near, which = tree.query(p * flat, k=2, workers=2)
-    cards = []
-    for k in range(len(centre)):
-        # A little of the neighbours too, so that no gap shows between two clumps.
-        mine = (which[:, 0] == k) | ((which[:, 1] == k) & (near[:, 1] < near[:, 0] * 1.22))
-        q = p[mine]
-        if len(q) < 2000:
-            continue
-        m = q.mean(0)
-        axes = np.linalg.svd((q[:: max(1, len(q) // 5000)] - m), full_matrices=False)[2]
-        a, b, n = axes
-        for out, across in ((n, b), (b, n)):
-            up = across if out is n else a
-            right = np.cross(up, out)
-            u, v = (q - m) @ right, (q - m) @ up
-            lo = np.array([np.percentile(u, 0.3), np.percentile(v, 0.3)])
-            hi = np.array([np.percentile(u, 99.7), np.percentile(v, 99.7)])
-            cards.append((mine, m, right, up, out, lo, hi - lo))
-    area = sum(s[0] * s[1] for *_, s in cards)
-    density = np.sqrt((size * size - wood_size**2) * 0.93 / area)
-    while True:
-        sizes = [tuple(np.maximum(np.ceil(s * density).astype(int), 4)) for *_, s in cards]
-        place = shelves(sizes, size, size, wood_size)
-        if place:
-            break
-        density *= 0.985
-    color = np.zeros((size, size, 3), np.float32)
-    cover = np.zeros((size, size), np.float32)
-    V, NN, UV, FF = [], [], [], []
-    count = 0
-    for (mine, m, right, up, out, lo, s), (w, h), (x, y) in zip(cards, sizes, place):
-        img, cov, depth, n = photograph(p[mine] - m, c[mine], right, up, out, lo, s, density)
-        img, cov, depth, n = img[:h, :w], cov[:h, :w], depth[:h, :w], n[:h, :w]
-        # Fades towards the rim, or the card would show a straight edge.
-        yy, xx = np.mgrid[0 : cov.shape[0], 0 : cov.shape[1]]
-        color[y : y + img.shape[0], x : x + img.shape[1]] = img
-        rim = np.minimum(np.minimum(xx, cov.shape[1] - 1 - xx), np.minimum(yy, cov.shape[0] - 1 - yy))
-        cover[y : y + img.shape[0], x : x + img.shape[1]] = cov * np.clip(rim / 2, 0, 1)
-        soft = max(2.0, 0.18 * max(w, h))
-        bend = gaussian_filter(depth * n, soft) / np.maximum(gaussian_filter(n, soft), 1e-3)
-        for j in range(grid + 1):
-            for i in range(grid + 1):
-                fx, fy = i / grid, j / grid
-                z = bend[min(int((1 - fy) * h), h - 1), min(int(fx * w), w - 1)]
-                V.append(m + right * (lo[0] + fx * s[0]) + up * (lo[1] + fy * s[1]) + out * z * 0.85)
-                UV.append(((x + fx * s[0] * density) / size, (y + h - fy * s[1] * density) / size))
-        for j in range(grid):
-            for i in range(grid):
-                o = count + j * (grid + 1) + i
-                FF += [(o, o + 1, o + grid + 2), (o, o + grid + 2, o + grid + 1)]
-        count += (grid + 1) ** 2
-    V, UV = np.array(V, np.float32), np.array(UV, np.float32)
-    out = [(V, crown_normal(V, base, top).astype(np.float32), UV, np.array(FF))]
-
+    kind = "oak" if name.startswith("oak") else "pine"
+    mesh = oak_crown(d["p"], sprays, big) if kind == "oak" else pine_crown(d["p"], sprays, big, curved=size == 2048)
+    picture = picture_of(kind, spec["leaves"], size)
+    out = [mesh]
     if len(d["wf"]):
         wp, wn, wuv, wf, wood = wood_mesh(name, d, wood_triangles, wood_size)
-        out.append((wp, wn, (wuv * wood_size + size - wood_size) / size, wf))
-        color[-wood_size:, -wood_size:] = wood
-        cover[-wood_size:, -wood_size:] = 1
-    # Under the clear parts lies the colour of the nearest leaf: no dark or pale line round the leaves.
-    hole = distance_transform_edt(cover < 0.35, return_indices=True, return_distances=False)
-    color = color[hole[0], hole[1]]
-    print(f"  {len(cards)} cards, {sum(len(o[3]) for o in out)} triangles, {density:.0f} px/m, {(cover > 0.5).mean():.0%} covered", flush=True)
-    return join(out), np.dstack([np.clip(color, 0, 255), cover * 255]).round().astype(np.uint8)
+        out.append(dict(p=wp, n=wn, uv=(wuv * wood_size + size - wood_size) / size, f=wf, c=np.ones_like(wp)))
+        picture[-wood_size:, -wood_size:] = np.dstack([wood, np.full(wood.shape[:2], 255)])
+    both = join(out)
+    print(f"  {len(mesh['f'])} triangles of leaves, {len(both['f'])} in all", flush=True)
+    return both, mesh, picture
 
 
 def join(parts):
-    start = np.cumsum([0] + [len(p[0]) for p in parts[:-1]])
-    return dict(p=np.concatenate([q[0] for q in parts]), n=np.concatenate([q[1] for q in parts]), uv=np.concatenate([q[2] for q in parts]), f=np.concatenate([q[3] + s for q, s in zip(parts, start)]))
+    start = np.cumsum([0] + [len(p["p"]) for p in parts[:-1]])
+    return {k: np.concatenate([q[k] + (s if k == "f" else 0) for q, s in zip(parts, start)]) for k in parts[0]}
 
 
 def wood_mesh(name, d, triangles, size):
@@ -260,7 +181,7 @@ def far(d):
         v = np.array([right * (e * 2 - 1) * reach + [0, r * top, 0] for r in rows for e in (0, 0.5, 1)], np.float32)
         uv = np.array([((i + e) / 4, 1 - r) for r in rows for e in (0, 0.5, 1)], np.float32)
         f = np.array([t for j in (0, 1) for k in (0, 1) for t in ((j * 3 + k, j * 3 + k + 1, j * 3 + k + 4), (j * 3 + k, j * 3 + k + 4, j * 3 + k + 3))])
-        parts.append((v, crown_normal(v + out * reach * 0.3, base * 0.5, top).astype(np.float32), uv, f))
+        parts.append(dict(p=v, n=crown_normal(v + out * reach * 0.3, base * 0.5, top).astype(np.float32), uv=uv, f=f))
     atlas = atlas[:, : w * 4]
     hole = distance_transform_edt(atlas[..., 3] < 0.35, return_indices=True, return_distances=False)
     atlas[..., :3] = atlas[hole[0], hole[1], :3]
@@ -304,10 +225,11 @@ if __name__ == "__main__":
     for name in names:
         d = prepare(work, name)
         save = {}
-        for i, level in enumerate(LEVELS):
-            mesh, picture = build(name, *level, d)
-            save |= {f"{i}_{k}": v for k, v in mesh.items()} | {f"{i}_picture": picture}
-        d["wp"], simplified = d["wcloud"], d["wp"]
-        mesh, picture = far(d)
+        for i, level in enumerate(LEVELS["oak" if name.startswith("oak") else "pine"]):
+            mesh, crown, picture = build(name, *level, d)
+            save |= {f"{i}_{k}": v for k, v in mesh.items()} | {f"{i}_picture": np.clip(picture, 0, 255).round().astype(np.uint8)}
+            if i == 0:
+                leaves, colors = points_of(crown, picture, 5_000_000)
+        mesh, picture = far(d | dict(p=leaves, c=colors, wp=d["wcloud"]))
         save |= {f"2_{k}": v for k, v in mesh.items()} | {"2_picture": picture}
         np.savez(f"{work}/{name}.npz", **save)

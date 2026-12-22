@@ -3,6 +3,7 @@
 levels: (triangles, texture size, with relief), from close to far.
 """
 import numpy as np
+from PIL import Image
 
 STONE = [(2400, 1024, True), (700, 512, True), (160, 256, False)]
 GREY = np.array([0.3, 0.6, 0.1], np.float32)
@@ -22,9 +23,24 @@ def dark_moss(c):
 
 def grey_stone(c):
     """The pale rocks a little darker, so that they belong to the others."""
-    c = late_moss(c)
+    moss = np.clip((np.minimum(c[:, 0], c[:, 1]) - c[:, 2] - 35) / 40, 0, 1)[:, None]
+    c = c * (1 - 0.75 * moss) + (c @ GREY)[:, None] * np.array([0.92, 0.84, 0.36], np.float32) * 0.75 * moss
     light = c @ GREY / 255
     return c * (0.92 - 0.25 * np.clip(light - 0.35, 0, 1))[:, None]
+
+
+def rune_stone(c):
+    """The frost rune as an ember rune, and lichen instead of snow: these stones are older than the witch's winter."""
+    c = c * 1.25
+    light = c @ GREY
+    high, low = c.max(1), c.min(1)
+    cold = np.clip((c[:, 2] - c[:, 0] - 14) / 40, 0, 1) * np.clip((light - 45) / 50, 0, 1)
+    glow = np.clip(light / 215, 0, 1)[:, None]
+    ember = np.array([255, 116, 26], np.float32) * (0.35 + 0.65 * glow) + np.array([0, 90, 90], np.float32) * np.clip(glow * 2 - 1.25, 0, 1)
+    pale = np.clip((light - 105) / 55, 0, 1) * (1 - np.clip((high - low - 40) / 40, 0, 1)) * (1 - cold)
+    lichen = (62 + 0.30 * light)[:, None] * np.array([1.04, 1.0, 0.72], np.float32)
+    c = c * (1 - pale[:, None]) + lichen * pale[:, None]
+    return late_moss(c) * (1 - cold[:, None]) + ember * cold[:, None]
 
 
 def crown_blue(c):
@@ -89,13 +105,14 @@ def wall_blue(c):
 
 # height in metres. up: the axis of the download that points up in the game (the default is y). slim: how wide it stays.
 # shape: bends the finished piece. cut: which part of the download is used, shaped by its own function to its final size.
+# own: up close it keeps the triangles and the picture it was downloaded with, because they are light already.
 # foot: share of the height that is cut off below (a base of snow or earth). grade: changes to the colours.
 PIECES = {
     "stump": dict(file="stump", height=0.95, levels=STONE, grade=late_moss),
     "log": dict(file="log", height=1.0, levels=STONE, grade=late_moss),
-    "rock_heap": dict(file="heap", height=1.0, levels=STONE, grade=grey_stone),
-    "rock_mossy": dict(file="monolith", height=1.35, levels=[(5200, 1024, True), *STONE[1:]], grade=dark_moss),
-    "rock_standing": dict(file="monolith", height=2.5, up="-z", slim=0.55, carve=True, levels=STONE, grade=dark_moss),
+    "rock_heap": dict(file="crag", height=1.75, own=True, levels=[(5120, 1024, False), (800, 512, True), (200, 256, False)], grade=grey_stone),
+    "rock_mossy": dict(file="boulder", height=1.35, own=True, levels=[(5120, 1024, False), (800, 512, True), (200, 256, False)], grade=grey_stone),
+    "rock_standing": dict(file="rune", height=2.6, foot=0.10, levels=[(3600, 1024, True), (800, 512, True), (200, 256, False)], grade=rune_stone),
     "gate": dict(file="gate", height=5.6, levels=[(6500, 2048, True), (1300, 512, False)]),
     "stone_wall": dict(file="wall", height=0.9, levels=[(2000, 1024, True), (450, 512, True), (120, 256, False)], grade=dark_moss),
     "ice_wall": dict(file="ice", height=13.0, levels=[(5000, 1024, True), (700, 512, False)]),
@@ -110,25 +127,8 @@ PIECES = {
     # In files of their own: the shards of the golem's slam and the ember blade.
     "slam_spike": dict(file="spike", height=1.0, foot=0.16, levels=[(520, 512, True)], grade=crown_blue),
     "slam_needles": dict(file="needles", height=1.0, foot=0.10, levels=[(520, 512, True)], grade=crown_blue),
-    "blade": dict(file="sword", height=1.0, levels=[(3200, 1024, True)]),
+    "blade": dict(file="emberfang", height=1.0, levels=[(4500, 1024, True)]),
 }
-
-
-def carve(P, N, C):
-    """A spiral like the ones on the golem and over the cottage door, cut into both faces of the stone by its makers."""
-    x, y = P[:, 0], P[:, 1] - 1.55
-    r, a = np.hypot(x, y), np.arctan2(y, x)
-    turn = 0.115  # m from one turn of the spiral to the next
-    off = np.abs((r - a / (2 * np.pi) * turn + turn / 2) % turn - turn / 2)
-    off = np.where(r < 0.30, off, 9.0)
-    for up in (-0.42, -0.50):  # two lines below it
-        off = np.minimum(off, np.where(np.abs(x) < 0.26, np.abs(y - up), 9.0))
-    wear = 0.75 + 0.25 * np.sin(x * 23 + y * 31)
-    deep = np.clip(1 - off / 0.019, 0, 1) * (np.abs(N[:, 2]) > 0.45) * wear
-    C = C * (1 - 0.62 * np.sqrt(deep))[:, None]
-    # The upper edge of each groove is dark, the lower one catches the light.
-    N = N + np.array([0, 0.9, 0], np.float32) * (np.sin(deep * np.pi) * np.sign(y))[:, None]
-    return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), C
 
 
 def bend(shape, P, N):
@@ -182,9 +182,6 @@ def load_piece(folder, name):
     middle = (foot.min(0) + foot.max(0)) / 2
     origin = np.array([middle[0], low, middle[2]])
     scale = spec["height"] / size
-    if "carve" in spec:
-        normals, colors = carve((cloud - origin) * scale, normals, colors.astype(np.float32))
-        colors = np.clip(colors, 0, 255).astype(np.uint8)
     if "shape" in spec:
         wide = np.array([spec["wide"] / scale, 1, spec["wide"] / scale])
         place = lambda v: (v - origin) * scale * wide
@@ -192,3 +189,18 @@ def load_piece(folder, name):
         shape = spec["shape"]
         return shape(place(P)).astype(np.float32), F, shape(place(cloud)).astype(np.float32), bend(shape, place(cloud), flat).astype(np.float32), colors
     return ((P - origin) * scale).astype(np.float32), F, ((cloud - origin) * scale).astype(np.float32), normals.astype(np.float32), colors
+
+
+def own_level(folder, name, size):
+    """The download as it is, at its size in the game and in its colours."""
+    spec = PIECES[name]
+    d = np.load(f"{folder}/{spec['file']}.npz")
+    P, picture = d["OP"], Image.fromarray(d["image"]).resize((size, size), Image.LANCZOS)
+    low, tall = P[:, 1].min(), np.ptp(P[:, 1])
+    foot = P[P[:, 1] < low + 0.04 * tall]
+    middle = (foot.min(0) + foot.max(0)) / 2
+    colors = spec["grade"](np.asarray(picture, np.float32).reshape(-1, 3))
+    return dict(
+        p=((P - [middle[0], low, middle[2]]) * spec["height"] / tall).astype(np.float32), n=d["ON"], uv=d["OU"], f=d["OF"],
+        color=np.clip(colors, 0, 255).astype(np.uint8).reshape(size, size, 3),
+    )

@@ -11,7 +11,7 @@ import xatlas
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
-from pieces import PIECES, load_piece
+from pieces import PIECES, load_piece, own_level
 
 
 def unit(v):
@@ -134,6 +134,7 @@ if __name__ == "__main__":
         tree = cKDTree(piece[2])
         save = {}
         for i, (triangles, size, relief) in enumerate(PIECES[name]["levels"]):
-            for k, v in level(piece, tree, triangles, size, relief).items():
+            own = PIECES[name].get("own") and i == 0
+            for k, v in (own_level(source, name, size) if own else level(piece, tree, triangles, size, relief)).items():
                 save[f"{i}_{k}"] = v
         np.savez(f"{out}/{name}.npz", **save)

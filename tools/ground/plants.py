@@ -1,6 +1,6 @@
 """The small plants of public/plants.glb: grass and fern on crossed cards, mushrooms as a light mesh.
 
-  python plants.py <folder with the points and world/unpack.py's mushrooms.npz> out.glb
+  python plants.py <folder with the points and world/unpack.py's redcaps.npz> out.glb
 """
 import io
 import json
@@ -51,20 +51,37 @@ def crossed(name, height):
     return dict(p=np.array(P), n=np.array(N), uv=np.array(UV), f=np.array(F), color=np.clip(atlas, 0, 255).astype(np.uint8))
 
 
-def solid(name, height, triangles, size, tint=(1, 1, 1)):
+def toadstool(c):
+    """Cream stems and a deeper red, so that they belong to the autumn forest."""
+    r, g, b = np.maximum(c, 1).T
+    light = (c @ [0.3, 0.6, 0.1])[:, None]
+    stem = (np.clip((g / r - 0.42) / 0.12, 0, 1) * np.clip((r - b - 40) / 40, 0, 1) * (g < r * 1.02))[:, None]
+    green = (g > r * 1.02)[:, None]
+    cream = light * np.array([1.20, 1.04, 0.80])
+    olive = light * np.array([0.72, 0.66, 0.34])
+    cap = light * 0.16 + c * np.array([0.80, 0.86, 0.72])
+    return np.clip(np.where(green, olive, cap * (1 - stem) + cream * stem), 0, 255)
+
+
+def solid(name, height, triangles, size, foot_cut, grade):
     d = np.load(f"{folder}/{name}.npz")
     P, F = d["P"], d["F"].astype(np.int64)
     cloud, N, C = (np.concatenate([d[k], d["S" + k]]) for k in "PNC")
+    # Without the clod of earth they grew on.
+    low = P[:, 1].min() + foot_cut * np.ptp(P[:, 1])
+    F = F[(P[F][:, :, 1] > low).any(1)]
+    used, F = np.unique(F, return_inverse=True)
+    P, F = P[used], F.reshape(-1, 3)
     scale = height / np.ptp(P[:, 1])
     foot = np.array([np.median(P[:, 0]), P[:, 1].min(), np.median(P[:, 2])])
-    piece = ((P - foot) * scale, F, ((cloud - foot) * scale).astype(np.float32), N, np.clip(C * np.array(tint, np.float32), 0, 255).astype(np.uint8))
+    piece = ((P - foot) * scale, F, ((cloud - foot) * scale).astype(np.float32), N, grade(C.astype(np.float32)).astype(np.uint8))
     return level(piece, cKDTree(piece[2]), triangles, size, False)
 
 
 PLANTS = {
     "grass": crossed("grass", 0.55),
     "fern": crossed("fern", 0.62),
-    "mushrooms": solid("mushrooms", 0.24, 1600, 1024),
+    "mushrooms": solid("redcaps", 0.24, 1500, 1024, 0.13, toadstool),
 }
 blob = bytearray()
 g = dict(asset={"version": "2.0"}, scene=0, scenes=[{"nodes": [0, 1, 2]}], nodes=[], meshes=[], materials=[], textures=[], images=[], accessors=[], bufferViews=[],

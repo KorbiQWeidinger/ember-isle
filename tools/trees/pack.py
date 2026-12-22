@@ -44,6 +44,8 @@ for name in names:
         g["textures"].append(dict(extensions=dict(EXT_texture_webp=dict(source=len(g["images"]) - 1))))
         g["materials"].append(dict(name=f"{name}_{i}", doubleSided=True, alphaMode="MASK", alphaCutoff=0.5, pbrMetallicRoughness=dict(baseColorTexture=dict(index=len(g["textures"]) - 1), metallicFactor=0, roughnessFactor=0.95)))
         attributes = dict(POSITION=accessor(d[f"{i}_p"].astype("<f4"), "VEC3", 5126), NORMAL=accessor(d[f"{i}_n"].astype("<f4"), "VEC3", 5126), TEXCOORD_0=accessor(d[f"{i}_uv"].astype("<f4"), "VEC2", 5126))
+        if f"{i}_c" in d:
+            attributes["COLOR_0"] = accessor(d[f"{i}_c"].astype("<f4"), "VEC3", 5126)
         g["meshes"].append(dict(name=f"{name}_{i}", primitives=[dict(attributes=attributes, indices=accessor(d[f"{i}_f"].reshape(-1, 1).astype("<u2"), "SCALAR", 5123), material=len(g["materials"]) - 1)]))
         g["scenes"][0]["nodes"].append(len(g["nodes"]))
         g["nodes"].append(dict(name=f"{name}_{i}", mesh=len(g["meshes"]) - 1))

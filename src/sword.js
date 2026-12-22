@@ -132,14 +132,12 @@ export async function createBlade(uniforms) {
         float n = sNoise(vec2(vP.x * 40.0, vP.y * 9.0 - time * 1.6)) * 0.6 + sNoise(vec2(vP.x * 90.0 + 7.0, vP.y * 26.0 - time * 3.0)) * 0.4;
         float grown = lit * 1.35 - 0.2 - along + (n - 0.5) * 0.3;
         if (along > 0.0 && grown < 0.0) discard;
-        // The painted fire glows, and warms the steel around it.
-        float fire = smoothstep(0.08, 0.35, diffuseColor.r - diffuseColor.b) * step(0.0, along + 0.2);
-        float blade = smoothstep(0.05, 0.13, along);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.27, 0.22), blade * (1.0 - fire));
-        totalEmissiveRadiance += diffuseColor.rgb * fire * (1.5 + 1.1 * n) * (0.35 + 0.65 * lit);
-        totalEmissiveRadiance += vec3(0.95, 0.20, 0.02) * blade * (0.08 + 0.55 * smoothstep(0.42, 0.8, n)) * (1.0 - fire);
-        // Its cutting edges glow like iron from the forge.
-        totalEmissiveRadiance += vec3(1.0, 0.32, 0.03) * blade * smoothstep(0.016, 0.036, abs(vP.x)) * (0.55 + 0.6 * n);
+        // The molten core glows and flickers, and its light licks over the dark steel beside it.
+        float fire = smoothstep(0.10, 0.45, diffuseColor.r - diffuseColor.b);
+        float blade = smoothstep(0.02, 0.12, along);
+        totalEmissiveRadiance += diffuseColor.rgb * fire * (1.3 + 1.0 * n) * (0.35 + 0.65 * lit);
+        totalEmissiveRadiance += vec3(0.95, 0.20, 0.02) * blade * smoothstep(0.075, 0.0, abs(vP.x)) * 0.10 * (0.5 + n) * (1.0 - fire);
+        totalEmissiveRadiance += vec3(1.0, 0.30, 0.03) * blade * smoothstep(0.62, 0.86, n) * 0.35 * (1.0 - fire);
         // While it appears and burns away, its end is white hot.
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * 1.6 * step(0.0, along) * (1.0 - smoothstep(0.0, 0.14, grown));`,
       );

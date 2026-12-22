@@ -52,7 +52,7 @@ function plan() {
   for (let i = 0; i < 9; i++) {
     const a = Math.PI * 0.5 + ((i + 1.15) / 10.3) * Math.PI * 2;
     const [x, z] = [SHRINE.x + Math.cos(a) * (CLEARING - 0.6), SHRINE.z + Math.sin(a) * (CLEARING - 0.6)];
-    if (edgeDistance(x, z) > 0.4) put("rock_standing", x, z, { s: 1.15 + rnd() * 0.5, turn: -a + Math.PI / 2 + (rnd() - 0.5) * 0.6, r: 0.75, sink: 0.42 });
+    if (edgeDistance(x, z) > 0.4) put("rock_standing", x, z, { s: 1.15 + rnd() * 0.5, turn: -a - Math.PI / 2 + (rnd() - 0.5) * 0.6, r: 0.75, sink: 0.42 });
   }
 
   // The village wall, to both sides of the gate and out into the trees.
@@ -135,7 +135,7 @@ function shadesPath({ kind, x, z, s }) {
 }
 
 // Heights in metres that keep the camera from looking through things.
-const TALL = { rock_standing: 2, rock_heap: 0.9, rock_mossy: 1.2, stump: 0.9, log: 0.9 };
+const TALL = { rock_standing: 2, rock_heap: 1.6, rock_mossy: 1.2, stump: 0.9, log: 0.9 };
 
 const GATE_POSTS = [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }));
 /** What stands in her way, for loadProps(). */

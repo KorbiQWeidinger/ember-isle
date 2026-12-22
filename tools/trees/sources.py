@@ -27,5 +27,5 @@ TREES = {
     "pine_fir": dict(file="Meshy_AI_pine_tree_3d_20260822_image-to-3d-texture.glb", height=9.0, bark=not_green, leaves=(76, 92, 48), wood=(0.85, 0.80, 0.76), flat=1.5),
     "oak_great": dict(file="Meshy_AI_Autumn_Sentinel_20261122_texture.glb", height=9.5, bark=grey_brown(0.5), leaves=(176, 104, 50), wood=(0.80, 0.76, 0.72)),
     "oak_golden": dict(file="Meshy_AI_Golden_Canopy_20261129_texture.glb", height=8.5, bark=grey_brown(0.62), leaves=(198, 146, 58), wood=(0.9, 0.86, 0.82)),
-    "oak_red": dict(file="Meshy_AI_courtyard_tree_oak_100k_20261206_texture_remesh_tri.glb", height=7.5, bark=grey_brown(0.6), leaves=(182, 84, 38)),
+    "oak_red": dict(file="Meshy_AI_courtyard_tree_oak_100k_20261206_texture_remesh_tri.glb", height=7.5, bark=grey_brown(0.6), leaves=(170, 96, 50)),
 }

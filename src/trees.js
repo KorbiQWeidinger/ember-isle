@@ -24,7 +24,9 @@ export function cutOut(shader) {
       diffuseColor.a = clamp(diffuseColor.a * (1.0 + level * 0.22), 0.0, 1.0);`,
     )
     // Both sides are lit alike, by normals that follow the shape of the whole crown.
-    .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
+    .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
+    // Such a normal often points away from the eye, where a surface would shine like glass: leaves do not.
+    .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.0);\nmaterial.specularF90 = 0.0;");
 }
 
 /** Prepares the material of one level of a tree. */
