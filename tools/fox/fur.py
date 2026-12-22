@@ -34,7 +34,8 @@ def scale(p):
     """Size of a stroke in millimetres: fine on the muzzle, broad on the neck."""
     x, f, z = p.T
     h = np.interp(f, [-150, -90, -40, 20, 70, 120, 160], [15, 14, 11.5, 8.5, 6, 4.2, 3.2])
-    h = np.where((z > 92) & (x > 36), 8, h)
+    on = ss(70, 110, z) * ss(26, 50, x)
+    h = h * (1 - on) + 8 * on
     eye = np.linalg.norm(p - head.BALL, axis=1)
     return np.minimum(h, np.interp(eye, [30, 60, 90], [3.6, 7, 20]))
 
@@ -77,12 +78,12 @@ def groom(v, n, seed=3):
                      np.maximum(t, 0) ** .6 * (.42 + .5 * uu) + lift[j], -1)
         better = g > H
         H, top = np.where(better, g, H), np.where(better, j, top)
-    H = np.where(H < 0, .45, np.clip(H, .2, 1))                      # no pits where strokes leave a gap
+    H = np.where(H < 0, .45, np.clip(H, .36, 1))                      # no pits where strokes leave a gap
     # How deep it is carved. Not on the lids, lips, nose or inside the ears
     x, f, z = p.T
     eye = head.lid_opening(p)
     ball = np.linalg.norm(p - head.BALL, axis=1)
-    amp = .17 * h * ss(3, 15, np.where(ball < 50, eye, 99))
+    amp = np.interp(f, [-70, 0, 40], [.06, .10, .15]) * h * ss(3, 15, np.where(ball < 50, eye, 99))
     amp *= ss(3, 9, np.where(f > 48, np.abs(z - head.mouth_line(f)), 99)) * ss(158, 135, f)
     amp *= 1 - .9 * ss(94, 106, z) * (x > 36) * (n[:, 1] > .1)
     return H, amp * (H - .55), rp[top], tint[top]
