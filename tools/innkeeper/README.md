@@ -9,11 +9,12 @@ His head is a Meshy model of its own, because a face on a full figure comes out 
 1. `align.py`, `place.py`: the head onto the body. `soft.py`, `relax.py`, `fit2.py`: its shape onto the approved picture.
 2. `tone.py`, `raster2.py`, `bodycol.py`: colours. `join.py`: head and body into one, cut under the collar. `n/red2.mjs`: 80,000 triangles.
 3. `skin.py`: the weights from the body that Meshy had rigged. `n/assemble.mjs`: skeleton and clips.
-4. `n/props.mjs`: hammer and spoon with the foot of the handle at the origin, the handle along +Y.
-
+4. `n/props.mjs`: hammer and spoon with the foot of the handle at the origin, the handle along +Y. `polish.py`: dents, lighter wraps.
+   `n/props3.mjs`: ladle, mug and belt holder cut out of one Meshy model (`props2/`) and put into the same file, the ladle bent into
+   shape. `dress.py`: carved grain and the pine on the spoon, hammer marks on the ladle, planks under the mug.
 5. `mouth.mjs` (here): opens his mouth under the teeth, adds a jaw.
 
-Then for both, with 2048 pixels for him and 1024 for the tools:
+Then for both, with 2048 pixels:
 
 ```sh
 npx -y @gltf-transform/cli@4 resize ferenc-with-mouth.glb a.glb --width 2048 --height 2048
@@ -21,4 +22,4 @@ npx -y @gltf-transform/cli@4 webp a.glb b.glb --quality 88
 npx -y @gltf-transform/cli@4 meshopt b.glb public/innkeeper.glb --level medium
 ```
 
-The ladle, the loops on his belt and the mug are built in `src/innkeeper.js`.
+Getting up is the clip "Arise" from the heroine's file. The brass rings and the arm that brings the mug to his lips are in `src/innkeeper.js`.

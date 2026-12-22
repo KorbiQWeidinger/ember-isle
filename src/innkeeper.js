@@ -1,5 +1,5 @@
-// Ferenc the innkeeper: public/innkeeper.glb, made on Meshy and prepared by tools/innkeeper/. His hammer and his fighting
-// spoon (public/props/innkeeper-tools.glb) and an iron ladle hang in loops on his belt; he takes one into his right hand.
+// Ferenc the innkeeper: public/innkeeper.glb and public/props/innkeeper-tools.glb, made on Meshy and prepared by
+// tools/innkeeper/. Hammer, fighting spoon and ladle hang in rings on his belt; he takes one into his right hand.
 // His mouth follows `voice`, the loudness of what he says (src/voice.js); while he has none, his gestures move it.
 // { root, update(dt, speed, { voice }), play(name), show(name), take(tool), nextTool(), attack(step), knockDown(forGood), standUp(), tool, busy }
 import * as THREE from "three";
@@ -12,21 +12,34 @@ const GESTURES = ["talkhands", "talkright", "talklong"];
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
-const WALK = 1.35; // m/s his clips were made for
-const RUN = 3.4;
+const WALK = 1.42; // m/s at which his feet don't slide in the clips
+const RUN = 4.7;
+const RUN_SPEED = 3.9; // m/s he really runs, with calmer steps
 const CALM = [2.95, 3.9]; // s of `talkhands` in which he only stands and breathes, played to and fro
 const FADE = 0.22; // s from one clip to the next
+const LIES = 0.25; // s on the ground before he gets up
+const GET_UP = 1.2; // how fast
 const REACH_FOR = 0.42; // s from his belt into his hand
 
+const UP = new THREE.Vector3(0, 1, 0);
 export const TOOLS = ["hammer", "spoon", "ladle"];
 // How far up the handle he grips, in metres.
 const GRIP = { hammer: 0.17, spoon: 0.17, ladle: 0.13 };
-// On his belt: degrees around him (0 in front, 90 on his left), height of the loop, the place on the tool that hangs in it.
+// On his belt: degrees around him (0 in front, 90 on his left), m from his middle to the belt there, and the place on the
+// tool that hangs in the ring. lean: rad its upper end leans outwards.
 const BELT = {
-  hammer: { angle: 128, out: 0.2, y: 1.0, at: 0.52, lean: 0.16, turn: Math.PI / 2 },
-  spoon: { angle: -138, out: 0.18, y: 1.0, at: 0.5, lean: 0.12, turn: 0 },
-  ladle: { angle: -66, out: 0.2, y: 1.0, at: 0.02, lean: -0.2, turn: 0, upsideDown: true },
+  hammer: { angle: 128, belt: 0.158, at: 0.575, lean: 0.06, turn: Math.PI / 2 },
+  spoon: { angle: -138, belt: 0.15, at: 0.5, lean: 0.1, turn: 0 },
+  ladle: { angle: 44, belt: 0.163, at: 0.027, lean: -0.16, turn: 3.87, hook: 0.011 }, // upside down, hooked over the ring
 };
+const FOOT = 0.912; // m, height of the holders' feet
+
+// His sip, in s of the clip `drink`: he lifts the mug, and puts it down again.
+const SIP = [2.35, 3.2, 4.75, 5.6];
+const RIM = new THREE.Vector3(0, 0.086, 0.073); // on the mug, seen from its handle: the middle of the rim, and its radius
+const RIM_RADIUS = 0.05;
+const MOUTH_AT = new THREE.Vector3(0.002, 1.584, 0.133); // on him as he was modelled
+const ELBOW = new THREE.Vector3(0.75, -0.6, 0.15); // the way his left elbow points while he drinks
 
 // from, to: s of the clip that are used. pace: how fast. The rest is what fight.js asks for, in seconds as played.
 const BLOWS = {
@@ -41,70 +54,22 @@ const COMBOS = { hammer: ["smash", "sweep", "spin"], spoon: ["slash", "whirl", "
 
 const CURL = [1.15, 1.25, 0.75]; // rad at the three joints of a finger around a handle
 
-const leather = () => new THREE.MeshStandardMaterial({ color: 0x4a2a17, roughness: 0.85 });
+const RING = 0.029; // m, radius of the rings his tools hang in
+const RING_AT = 0.034; // m above the foot of a holder
+const THICK = 0.026; // m from his belt to the middle of a holder's front
 
-/** The ladle: a deep bowl of dark iron on a long handle that ends in a hook. Its hook is at the origin, the bowl up. */
-function createLadle() {
-  const iron = new THREE.MeshStandardMaterial({ color: 0x5b5a5c, roughness: 0.42, metalness: 0.55, side: THREE.DoubleSide });
-  const ladle = new THREE.Group();
-  const at = (points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const handle = new THREE.Mesh(new THREE.TubeGeometry(at([[0, 0.025, -0.032], [0, 0.002, -0.036], [0, -0.012, -0.018], [0, 0, 0], [0, 0.05, 0.002], [0, 0.2, 0], [0, 0.36, -0.004], [0, 0.42, 0.004]]), 48, 0.0075, 8), iron);
-  const flat = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.2, 0.009), iron);
-  flat.position.set(0, 0.15, 0.001);
-  const profile = [];
-  for (let i = 0; i <= 14; i++) {
-    const a = (i / 14) * Math.PI * 0.5;
-    profile.push(new THREE.Vector2(Math.sin(a) * 0.058, -Math.cos(a) * 0.048));
-  }
-  profile.push(new THREE.Vector2(0.063, 0.001), new THREE.Vector2(0.063, 0.005), new THREE.Vector2(0.055, 0.005));
-  for (let i = 12; i >= 0; i--) {
-    const a = (i / 12) * Math.PI * 0.5;
-    profile.push(new THREE.Vector2(Math.sin(a) * 0.053, -Math.cos(a) * 0.043));
-  }
-  const bowl = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), iron);
-  // The bowl opens forwards and a little towards the hook, as it does on a real one.
-  bowl.position.set(0, 0.425, 0.06);
-  bowl.rotation.x = -1.15;
-  const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.1, 10), leather());
-  wrap.position.set(0, 0.12, 0.001);
-  ladle.add(handle, flat, bowl, wrap);
-  return ladle;
-}
-
-/** A wooden mug with iron hoops, only there while he drinks. The handle is at the origin, the mug beside it (+Z). */
-function createMug() {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.8, side: THREE.DoubleSide });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: 0.45, metalness: 0.5 });
-  const mug = new THREE.Group();
-  const [R, H] = [0.052, 0.14];
-  const cup = new THREE.Group();
-  const profile = [[0, 0], [R, 0], [R * 0.93, H], [R * 0.8, H], [R * 0.84, H * 0.8]].map((p) => new THREE.Vector2(...p));
-  const beer = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.86, R * 0.86, 0.004, 24), new THREE.MeshStandardMaterial({ color: 0xf1e3c0, roughness: 0.9 }));
-  beer.position.y = H * 0.86;
-  cup.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 28), wood), beer);
-  for (const y of [0.18, 0.8]) {
-    const hoop = new THREE.Mesh(new THREE.CylinderGeometry(R * (1.05 - 0.07 * y), R * (1.06 - 0.07 * y), 0.014, 28, 1, true), iron);
-    hoop.position.y = H * y;
-    cup.add(hoop);
-  }
-  cup.position.set(0, -H / 2, 0.085);
-  const curve = new THREE.CatmullRomCurve3([[0, 0.045, 0.04], [0, 0.043, 0.008], [0, 0, 0], [0, -0.043, 0.008], [0, -0.045, 0.04]].map((p) => new THREE.Vector3(...p)));
-  mug.add(cup, new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.009, 8), wood));
-  return mug;
-}
-
-/** A loop of leather around a handle, with the strap that holds it on the belt. */
-function createLoop(radius) {
-  const loop = new THREE.Group();
-  const skin = leather();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.007, 8, 20).scale(1, 1, 2.6), skin);
-  ring.rotation.x = Math.PI / 2;
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.085, 0.012), skin);
-  strap.position.set(0, 0.012, -radius - 0.006);
-  const stud = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.4, metalness: 0.6 }));
-  stud.position.set(0, 0.038, -radius + 0.002);
-  loop.add(ring, strap, stud);
-  return loop;
+/**
+ * A leather holder that sits on his belt, with a brass ring for a handle. Its foot is at the origin, its back at z = 0.
+ * tilt: rad the ring stands out from the leather. Returns also where the wire is that is furthest out.
+ */
+function createHolder(leather, tilt) {
+  const holder = new THREE.Group().add(leather);
+  const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, roughness: 0.38, metalness: 0.65 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(RING, 0.0055, 10, 32), brass);
+  ring.rotation.x = -tilt;
+  ring.position.set(0, RING_AT - RING * Math.cos(tilt), THICK + RING * Math.sin(tilt));
+  holder.add(ring);
+  return { holder, middle: ring.position, wire: new THREE.Vector3(0, RING_AT - 2 * RING * Math.cos(tilt), THICK + 2 * RING * Math.sin(tilt)) };
 }
 
 /** Keeps him on his spot: takes out where a clip starts and how far it carries him. */
@@ -128,8 +93,9 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   const root = new THREE.Group();
   const model = gltf.scene;
   root.add(model);
-  // The files keep a scale on each mesh, so the tools get a node of their own to be moved by.
-  const tools = { hammer: new THREE.Group().add(props.scene.getObjectByName("hammer")), spoon: new THREE.Group().add(props.scene.getObjectByName("spoon")), ladle: createLadle() };
+  // The file keeps a scale on each mesh, so everything gets a node of its own to be moved by.
+  const part = (name) => new THREE.Group().add(props.scene.getObjectByName(name).clone());
+  const tools = { hammer: part("hammer"), spoon: part("spoon"), ladle: part("ladle") };
   let skin;
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -185,9 +151,12 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     parent.add(socket);
     return socket;
   };
-  const mug = createMug();
+  const mug = part("mug");
   mug.traverse((o) => (o.castShadow = o.receiveShadow = true));
-  place(left.hand, left.fist, basisOf(left.across, left.palm)).add(mug);
+  const mugSocket = place(left.hand, left.fist, basisOf(left.across, left.palm));
+  mugSocket.add(mug);
+  const head = bone("mixamorigHead");
+  const mouthPoint = head.worldToLocal(MOUTH_AT.clone());
   const inFist = {};
   const onBelt = {};
   for (const name of TOOLS) {
@@ -200,15 +169,16 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     const b = BELT[name];
     const a = THREE.MathUtils.degToRad(b.angle);
     const outward = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-    const loopAt = outward.clone().multiplyScalar(b.out).setY(b.y);
     const upright = new THREE.Matrix4().makeBasis(new THREE.Vector3(outward.z, 0, -outward.x), new THREE.Vector3(0, 1, 0), outward);
-    const loop = createLoop(name === "ladle" ? 0.016 : 0.026);
-    loop.traverse((o) => (o.castShadow = o.receiveShadow = true));
-    place(hips, loopAt, upright).add(loop);
+    const { holder, middle, wire } = createHolder(part("holder"), b.hook ? 0.6 : 1.45);
+    holder.traverse((o) => (o.castShadow = o.receiveShadow = true));
+    const foot = outward.clone().multiplyScalar(b.belt).setY(FOOT);
+    place(hips, foot, upright).add(holder);
+    const ringAt = (b.hook ? wire : middle).clone().applyMatrix4(upright).add(foot).addScaledVector(outward, b.hook ?? 0);
     const hang = upright.clone().multiply(new THREE.Matrix4().makeRotationX(b.lean)).multiply(new THREE.Matrix4().makeRotationY(b.turn));
-    if (b.upsideDown) hang.multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
+    if (b.hook) hang.multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
     const down = new THREE.Vector3(0, -b.at, 0).applyMatrix4(new THREE.Matrix4().extractRotation(hang));
-    onBelt[name] = place(hips, loopAt.clone().add(down), hang);
+    onBelt[name] = place(hips, ringAt.add(down), hang);
     root.add(tool);
   }
 
@@ -264,12 +234,52 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   }
   /** Thrown to the ground. Returns the s until he stands again; forGood: he stays there until standUp(). */
   function knockDown(forGood) {
-    start("fall", { from: 0.1, to: length("fall") - 0.02, pace: 1.3, stay: true });
+    start("fall", { from: 0.1, to: length("fall") - 0.02, pace: 1.5, stay: true });
     shot.rise = !forGood;
-    return 3;
+    return (shot.to - shot.from) / shot.pace + LIES + length("rise") / GET_UP;
   }
   function standUp() {
-    shot = null;
+    if (shot?.name === "fall") start("rise", { pace: GET_UP });
+    else shot = null;
+  }
+
+  /** Turns a bone by q, given in the world. */
+  function rotate(o, q) {
+    const parent = turn(o.parent);
+    o.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
+    o.updateMatrixWorld(true);
+  }
+  /** Bends his left arm so that the rim of the mug meets his lips. The clip alone holds it beside them. w: 0 to 1 */
+  function drink(w) {
+    const body = turn(root);
+    const [shoulder, forearm] = [bone("mixamorigLeftArm"), bone("mixamorigLeftForeArm")];
+    const free = [shoulder, forearm, left.hand].map((o) => [o, o.quaternion.clone()]);
+    // The mug tips towards him, its handle on his left.
+    const up = new THREE.Vector3(-0.1, 0.42, -0.9).normalize();
+    const away = new THREE.Vector3(-1, -0.12, 0.15);
+    away.addScaledVector(up, -away.dot(up)).normalize();
+    const wanted = body.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(basisOf(up, away)));
+    const lip = UP.clone().applyQuaternion(wanted.clone().invert()).setY(0).normalize().multiplyScalar(-RIM_RADIUS).add(RIM);
+    const mugAt = head.localToWorld(mouthPoint.clone()).sub(lip.applyQuaternion(wanted));
+    const handTurn = wanted.clone().multiply(mugSocket.quaternion.clone().invert());
+    const socketAt = mugSocket.position.clone().multiply(left.hand.getWorldScale(new THREE.Vector3()));
+    const goal = mugAt.sub(socketAt.applyQuaternion(handTurn));
+
+    const s = at(shoulder);
+    const [upper, lower] = [s.distanceTo(at(forearm)), at(forearm).distanceTo(at(left.hand))];
+    const line = goal.clone().sub(s);
+    const d = Math.min(line.length(), (upper + lower) * 0.999);
+    line.normalize();
+    const cos = clamp((upper * upper + d * d - lower * lower) / (2 * upper * d), -1, 1);
+    const pole = ELBOW.clone().applyQuaternion(body);
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    const elbow = line.multiplyScalar(cos).addScaledVector(pole, Math.sqrt(1 - cos * cos));
+    const aim = (o, end, direction) => rotate(o, new THREE.Quaternion().setFromUnitVectors(at(end).sub(at(o)).normalize(), direction));
+    aim(shoulder, forearm, elbow);
+    aim(forearm, left.hand, goal.sub(at(forearm)).normalize());
+    left.hand.quaternion.copy(turn(forearm).invert().multiply(handTurn));
+    for (const [o, was] of free) o.quaternion.copy(was.slerp(o.quaternion, w));
+    shoulder.updateMatrixWorld(true);
   }
 
   const a = new THREE.Vector3();
@@ -278,9 +288,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   const qa = new THREE.Quaternion();
   const qb = new THREE.Quaternion();
   const mine = new THREE.Matrix4();
-  const up = new THREE.Vector3();
   const plumb = new THREE.Quaternion();
-  const UP = new THREE.Vector3(0, 1, 0);
   const hipsUp = UP.clone().applyQuaternion(turn(hips).invert());
 
   function update(dt, speed = 0, { voice = null } = {}) {
@@ -292,13 +300,13 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
         else {
           shot.time = shot.to;
           shot.lies = (shot.lies ?? 0) + dt;
-          if (shot.rise && shot.lies > 0.55) shot = null;
+          if (shot.rise && shot.lies > LIES) standUp();
         }
       }
     }
     idleTime += dt;
     move = damp(move, clamp(speed / 0.5, 0, 1), 8, dt);
-    gait = damp(gait, smoothstep(speed, WALK * 1.1, RUN * 0.8), 8, dt);
+    gait = damp(gait, smoothstep(speed, WALK * 1.1, RUN_SPEED * 0.8), 8, dt);
     const stride = lerp(WALK * length("walk"), RUN * length("run"), gait); // m in one round of both clips
     phase = (phase + (dt * speed) / stride) % 1;
 
@@ -306,8 +314,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     for (const name in actions) {
       if (name === "stand" || name === "walk" || name === "run") continue;
       const on = shot?.name === name;
-      const fade = weights.fall > 0 && !on ? 0.6 : FADE; // getting up takes him longer
-      weights[name] = clamp(weights[name] + (on ? dt : -dt) / fade, 0, 1);
+      weights[name] = clamp(weights[name] + (on ? dt : -dt) / FADE, 0, 1);
       if (on) actions[name].time = Math.min(shot.time, length(name) - 1e-3);
     }
     // The movement he is in lies over those that fade out.
@@ -336,14 +343,19 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     mug.visible = weights.drink > 0.5;
     if (weights.drink > 0) for (const [o, shape] of left.closed) o.quaternion.slerp(shape, weights.drink);
     root.updateMatrixWorld(true);
+    if (weights.drink > 0) {
+      const t = actions.drink.time;
+      const sip = smoothstep(t, SIP[0], SIP[1]) * (1 - smoothstep(t, SIP[2], SIP[3])) * weights.drink;
+      if (sip > 0) drink(sip);
+    }
     for (const name of TOOLS) {
       drawn[name] = clamp(drawn[name] + (name === held ? dt : -dt) / REACH_FOR, 0, 1);
       const w = smoothstep(drawn[name], 0, 1);
       onBelt[name].matrixWorld.decompose(a, qa, s);
       if (name === "ladle") {
         // It only hangs by its hook, so it stays nearly upright when he leans.
-        up.copy(hipsUp).transformDirection(hips.matrixWorld);
-        plumb.setFromUnitVectors(up, UP);
+        b.copy(hipsUp).transformDirection(hips.matrixWorld);
+        plumb.setFromUnitVectors(b, UP);
         qa.premultiply(plumb.slerp(qb.identity(), 0.35));
       }
       inFist[name].matrixWorld.decompose(b, qb, s);
@@ -357,7 +369,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
 
   update(0);
   return {
-    root, update, play, show, take, attack, knockDown, standUp, walkSpeed: WALK, runSpeed: RUN,
+    root, update, play, show, take, attack, knockDown, standUp, walkSpeed: WALK, runSpeed: RUN_SPEED,
     clips: Object.keys(actions),
     /** The next one from his belt, after the last one his bare hands. */
     nextTool() {

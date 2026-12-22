@@ -15,7 +15,7 @@ export const SIZES = {
   "./elder.glb": 3.6,
   "./props/staff.glb": 0.2,
   "./innkeeper.glb": 5.2,
-  "./props/innkeeper-tools.glb": 0.6,
+  "./props/innkeeper-tools.glb": 2.8,
 };
 // Only shown in the gallery so far, so the game does not wait for them.
 const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb", "./innkeeper.glb", "./props/innkeeper-tools.glb"];
