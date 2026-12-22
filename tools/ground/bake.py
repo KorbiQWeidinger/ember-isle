@@ -334,16 +334,16 @@ def litter():
     pebbles(t, rng, 300, 0.008, 0.03, stones(), sunk=0.3)
     leaves = leaf_clouds()
     slices = straw()
-    for n, dark, y in [(420, 0.42, 0.0), (420, 0.62, 0.003), (330, 0.86, 0.006)]:
+    for n, dark, y in [(560, 0.52, 0.0), (400, 0.74, 0.004), (210, 1.0, 0.008)]:
         for x, z in rng.random((n, 2)) * m:
             k = rng.choice(4, p=[0.24, 0.32, 0.26, 0.18]) * 2 + rng.integers(2)
             v = rng.uniform(0.75, 1.2) * dark
             wither = rng.uniform(0.0, 0.6)  # towards brown
             tint = np.array([1 - 0.1 * wither, 1 - 0.05 * wither, 1 + 0.2 * wither]) * v
-            t.drop(leaves[k], x, z, rng.random() * 6.3, rng.uniform(0.065, 0.115), y=y - 0.3 * max(0, t.h[int(z / m * S), int(x / m * S)]), flat=0.8, tint=tint, tilt=rng.normal(0, 0.22))
-        for x, z in rng.random((26, 2)) * m:
+            t.drop(leaves[k], x, z, rng.random() * 6.3, rng.uniform(0.12, 0.185), y=y - 0.3 * max(0, t.h[int(z / m * S), int(x / m * S)]), flat=0.8, tint=tint, tilt=rng.normal(0, 0.22))
+        for x, z in rng.random((5, 2)) * m:
             t.drop(twig(rng, rng.uniform(0.10, 0.30), rng.uniform(0.0022, 0.0045)), x, z, rng.random() * 6.3, 1.0, y=0.004, tint=np.full(3, 0.6 + 0.5 * dark))
-        for x, z in rng.random((110, 2)) * m:
+        for x, z in rng.random((12, 2)) * m:
             t.drop(slices[rng.integers(WISPS)], x, z, rng.random() * 6.3, rng.uniform(0.12, 0.2), y=0.002, flat=0.14, tint=BLADES[rng.integers(4)] * (0.4 + 0.5 * dark))
     t.finish("litter", gaps=0.8, relief=0.9)
 
@@ -370,12 +370,12 @@ def pack(out):
     """Colours with the height in the alpha channel; the slopes of two tiles share one picture; four leaves on a sheet."""
     out = Path(out)
     # How much of the light and dark of the photograph stays, so that the ground is calm from eye height.
-    calm = {"grass": (0.62, 0.95), "moss": (0.72, 1.0), "path": (0.85, 1.05), "litter": (0.8, 1.05)}
+    calm = {"grass": (0.36, 0.95), "moss": (0.6, 1.0), "path": (0.85, 1.05), "litter": (0.74, 1.12)}
     slopes = {}
     for name, (contrast, light) in calm.items():
         d = np.load(f"{FOLDER}/tile_{name}.npz")
         # The strokes follow the leaves and stones, the grain of the photograph goes.
-        c = painted(d["colour"].astype(np.float32), {"litter": 9, "path": 8}.get(name, 7))
+        c = painted(d["colour"].astype(np.float32), {"litter": 5, "path": 9}.get(name, 7))
         # Broad patches even out, or one would see the tile repeat.
         broad = gaussian_filter(c, (70, 70, 0), mode="wrap")
         c = (c.mean((0, 1)) + 0.25 * (broad - c.mean((0, 1))) + contrast * (c - broad)) * light

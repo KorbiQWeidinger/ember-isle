@@ -85,8 +85,8 @@ function createGround() {
             float old = 1.0 - smoothstep(1.2, ${LINGER.toFixed(1)}, age + d * 0.15);
             // Wide cracks that split up into fine ones, jagged like broken earth.
             vec2 jag = vec2(vnoise(vP * 5.0 + 3.0), vnoise(vP * 5.0 + 41.0)) - 0.5;
-            float k = cracks(vP * 0.85 + jag * 0.34);
-            float fine = cracks(vP * 2.3 + jag * 0.5 + 17.0);
+            float k = cracks(vP * 0.85 + jag * 0.09);
+            float fine = cracks(vP * 2.3 + jag * 0.12 + 17.0);
             float width = (0.012 + 0.034 * away) * (0.45 + 1.1 * vnoise(vP * 3.1 + 9.0)) * reached * away;
             float dark = 1.0 - smoothstep(width * 0.8, width * 1.6 + 0.008, k);
             dark = max(dark, 0.6 * (1.0 - smoothstep(0.012, 0.045, fine)) * smoothstep(0.42, 0.62, n) * reached * away);

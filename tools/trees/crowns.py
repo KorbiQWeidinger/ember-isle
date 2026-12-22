@@ -27,7 +27,7 @@ def oak_leaf():
 
 def tones(color, rng):
     """A leaf's own shade of the tree's colour, some more yellow, some more red."""
-    k = np.clip(rng.normal(), -1.8, 1.8) * 0.15
+    k = np.clip(rng.normal(), -1.8, 1.8) * 0.10
     return np.array(color, float) * [1 + 0.10 * k, 1 + k, 1 + 0.4 * k] * (1 + rng.normal() * 0.07)
 
 
@@ -41,30 +41,30 @@ def leaf_spray(size, color, rng):
     img = Image.new("RGBA", (s, s))
     draw = ImageDraw.Draw(img)
     half = oak_leaf()
-    count = 125
+    count = 150
     far = np.sqrt((np.arange(count) + 0.5) / count)[::-1]  # the outer leaves lie at the back
-    lobes = 1 + 0.16 * np.sin(rng.integers(2, 5) * np.linspace(0, 2 * np.pi, 361) + rng.uniform(0, 6))
+    lobes = 1 + 0.24 * np.sin(rng.integers(2, 5) * np.linspace(0, 2 * np.pi, 361) + rng.uniform(0, 6))
     for i, r in enumerate(far):
         a = i * 2.399963 + rng.normal() * 0.25
         reach = r * 0.345 * lobes[int(np.degrees(a) % 360)]
         at = np.array([0.5 + np.cos(a) * reach, 0.5 + np.sin(a) * reach * 0.92])
-        # They point outwards and hang a little.
-        d = np.array([np.cos(a), np.sin(a)]) * (0.25 + r) + rng.normal(size=2) * 0.42 + [0, 0.18]
+        # They hang, and those at the rim point outwards.
+        d = np.array([np.cos(a), np.sin(a)]) * (0.10 + 0.75 * r**2) + rng.normal(size=2) * 0.36 + [0, 0.62]
         d /= np.linalg.norm(d)
         across = np.array([-d[1], d[0]])
-        long = 0.146 * rng.uniform(0.8, 1.15) * (0.9 + 0.1 * r)
+        long = 0.132 * rng.uniform(0.8, 1.15) * (0.9 + 0.1 * r)
         squash = rng.uniform(0.6, 1.0)
         shape = lambda side: (at + ((half[:, 1:] - 0.45) * d + half[:, :1] * across * side * squash) * long) * s
-        depth = 0.52 + 0.50 * (i / count) ** 0.8
+        depth = 0.60 + 0.42 * (i / count) ** 0.8
         light = depth * (1.16 - 0.42 * (at[1] - 0.15) / 0.7)
         c = tones(color, rng)
         sunny = 1 if across[1] < 0 else -1
         shadow = [p + np.array([0.006, 0.013]) * s for p in np.concatenate([shape(1), shape(-1)[::-1]])]
-        paint(draw, shadow, c, light * 0.50) if i > count * 0.25 else None
-        paint(draw, np.concatenate([shape(sunny), [shape(sunny)[0]]]), c, light * 1.10)
-        paint(draw, np.concatenate([shape(-sunny), [shape(-sunny)[0]]]), c, light * 0.84)
+        paint(draw, shadow, c, light * 0.62) if i > count * 0.25 else None
+        paint(draw, np.concatenate([shape(sunny), [shape(sunny)[0]]]), c, light * 1.05)
+        paint(draw, np.concatenate([shape(-sunny), [shape(-sunny)[0]]]), c, light * 0.91)
         rib = [tuple((at + (t - 0.45) * d * long) * s) for t in (-0.12, 0.92)]
-        draw.line(rib, fill=tuple(np.clip(c * light * 1.32 + 10, 0, 255).astype(int)) + (255,), width=max(1, int(s * 0.0030)))
+        draw.line(rib, fill=tuple(np.clip(c * light * 1.16 + 6, 0, 255).astype(int)) + (255,), width=max(1, int(s * 0.0030)))
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -95,7 +95,7 @@ def needle_spray(size, color, rng):
                 e = d * np.cos(a) + across * side * np.sin(a)
                 reach = 0.060 * big * (1 - 0.35 * t) * rng.uniform(0.8, 1.15)
                 base = root + d * long * t
-                strokes.append((base, base + e * reach, 0.60 + 0.42 * t + rng.normal() * 0.09 + 0.07 * side))
+                strokes.append((base, base + e * reach, 0.52 + 0.66 * t**1.5 + rng.normal() * 0.08 + 0.07 * side))
         strokes.append((root, tip, None))
     for a, b, light in strokes:
         if light is None:
@@ -156,7 +156,9 @@ def oak_crown(p, count, big, seed=11):
         face = unit(out + rng.normal(size=3) * 0.38)
         side = unit(np.cross([0, 1, 0.01], face))
         tint = 1 + rng.normal(size=3) * [0.03, 0.05, 0.03]
-        light = (1.10 - 0.58 * inside) * (0.80 + 0.26 * np.clip((m[1] - low) / (high - low), 0, 1)) * (1 + rng.normal() * 0.05)
+        # Broad masses of light and shade.
+        mass = 1 + 0.16 * np.sin(m[0] * 1.3 + 1) * np.sin(m[1] * 1.7) + 0.12 * np.sin(m[2] * 1.5 + m[1] * 0.8)
+        light = mass * (1.10 - 0.58 * inside) * (0.80 + 0.26 * np.clip((m[1] - low) / (high - low), 0, 1)) * (1 + rng.normal() * 0.05)
         for look in (face, side):
             right = unit(np.cross([0, 1, 0.01], look))
             up = np.cross(look, right)
@@ -185,7 +187,7 @@ def pine_crown(p, count, big, curved, seed=11):
     xs, zs = (np.array([np.median(some[band == min(max(k, 1), 13), i]) if (band == min(max(k, 1), 13)).any() else 0 for k in range(14)]) for i in (0, 2))
     reach = np.array([np.percentile(np.hypot(some[band == min(max(k, 1), 13), 0] - xs[k], some[band == min(max(k, 1), 13), 2] - zs[k]), 93) if (band == min(max(k, 1), 13)).any() else 0.3 for k in range(14)])
     P, N, UV, F, C = [], [], [], [], []
-    for m in at:
+    for m in at[at[:, 1] < high - 0.5]:
         high_up = np.clip((m[1] - low) / (high - low), 0, 1)
         centre = np.array([axis[0](m[1]), m[1], axis[1](m[1])])
         away = (m - centre) * [1, 0, 1]
@@ -214,15 +216,15 @@ def pine_crown(p, count, big, curved, seed=11):
             P += q
             UV += uv
     # The young shoot at the very top, and what stands around it.
-    for down, wide in ((0, 0.30), (0.5, 0.42), (1.0, 0.55)):
+    for down, wide in ((0, 0.36), (0.4, 0.40), (0.8, 0.60), (1.25, 0.75)):
         for a in range(3):
             turn = a * np.pi / 3 + down
             right = np.array([np.cos(turn), 0, np.sin(turn)])
             tall = big * 0.62
-            q, uv, f = quad(np.array([xs[-1], high + tall * (0.12 - down), zs[-1]]), right * tall * wide, np.array([0, tall / 2, 0]), a)
+            q, uv, f = quad(np.array([xs[-1], high + tall * (-0.12 - down), zs[-1]]), right * tall * wide * 0.8, np.array([0, tall / 2, 0]), a)
             F += [tuple(i + len(P) for i in t) for t in f]
             N += [unit(np.array([0, 0.9, 0]) + right * np.sign((c - q[0]) @ right - 0.01)) for c in q]
-            C += [np.full(3, 1.05 - 0.25 * down)] * 4
+            C += [np.full(3, 0.80 - 0.2 * down)] * 4
             P += q
             UV += uv
     return pack(P, N, UV, F, C)

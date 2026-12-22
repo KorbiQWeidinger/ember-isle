@@ -239,15 +239,15 @@ function groundMaterial(t, mask) {
         vec4 moss = texture2D(uMoss, level * ${(1 / METRES.moss).toFixed(4)});
         vec4 path = texture2D(uPath, level * ${(1 / METRES.path).toFixed(4)});
         vec4 litter = texture2D(uLitter, TURN * level * ${(1 / METRES.litter).toFixed(4)});
-        vec4 want = vec4(0.42, smoothstep(0.2, 1.0, area.g) * 0.8, area.r, area.a);
+        vec4 want = vec4(0.36, smoothstep(0.2, 1.0, area.g) * 0.8, area.r, area.a + 0.10);
         want.xyw *= 1.0 - smoothstep(0.55, 0.8, area.r); // the middle of the path is bare
         want += (vec4(grass.a, moss.a, path.a, litter.a) - 0.6) * vec4(0.5, 0.5, 0.35, 0.55);
-        float top = max(max(want.x, want.y), max(want.z, want.w)) - 0.13;
+        float top = max(max(want.x, want.y), max(want.z, want.w)) - 0.20;
         gShare = max(want - top, 0.0);
         gShare /= dot(gShare, vec4(1.0));
         grass.rgb *= mix(vec3(0.80, 0.88, 0.86), vec3(0.98, 0.98, 0.98), smoothstep(0.45, 0.8, broad.a));
         grass.rgb = mix(vec3(dot(grass.rgb, vec3(0.3, 0.6, 0.1))), grass.rgb, 0.82);
-        diffuseColor.rgb = (grass.rgb * gShare.x + moss.rgb * gShare.y + path.rgb * gShare.z + litter.rgb * gShare.w) * 1.12 * area.b;`,
+        diffuseColor.rgb = (grass.rgb * gShare.x + moss.rgb * gShare.y + path.rgb * gShare.z + litter.rgb * gShare.w) * 1.42 * area.b;`,
       )
       .replace(
         "#include <normal_fragment_maps>",
@@ -259,7 +259,7 @@ function groundMaterial(t, mask) {
         vec2 fallen = (texture2D(uPathLitter, TURN * level * ${(1 / METRES.litter).toFixed(4)}).zw * 2.0 - 1.0) * TURN;
         vec2 bump = mix(slopes.xy, turned, gOther) * gShare.x * 0.6 + soft * gShare.y * 0.8 + trodden * gShare.z + fallen * gShare.w * 0.8;
         // The ground is nearly level: texture x is world x, texture y is world -z.
-        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 0.9);`,
+        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 0.6);`,
       );
   };
   wintry(m, { ground: true });
@@ -409,7 +409,7 @@ function spread(items) {
   const near = (list, x, z) => list.reduce((best, it) => Math.min(best, Math.hypot(it.x - x, it.z - z)), Infinity);
   const clear = (x, z) => solid.every((it) => Math.hypot(it.x - x, it.z - z) > (it.wall ? 0.45 : /^(rock|log|stump)/.test(it.kind) ? 0.75 * it.s : 0.55 * it.s));
   const golem = (x, z) => Math.hypot(x - SHRINE.x, z - SHRINE.z) < CLEARING - 2;
-  const put = (x, z, s, more) => ({ x, y: groundHeight(x, z), z, turn: rnd() * 6.3, s, ...more });
+  const put = (x, z, s, more) => ({ x, y: groundHeight(x, z) - 0.02 * s, z, turn: rnd() * 6.3, s, ...more });
 
   const grass = [];
   for (let tries = 0; grass.length < 5200 && tries < 90000; tries++) {
@@ -421,6 +421,11 @@ function spread(items) {
     if (rnd() > thick * (golem(x, z) ? 0.3 : 1)) continue;
     const s = 0.5 + rnd() * 0.6;
     grass.push(put(x, z, s * (golem(x, z) ? 0.75 : 1), { high: 0.75 + rnd() * 0.5, color: tint(0.62, 0.92) }));
+  }
+  // Short tufts fill the gaps around the tall ones.
+  for (const g of grass.slice(0, 2600)) {
+    const [x, z] = [g.x + (rnd() - 0.5) * 1.3, g.z + (rnd() - 0.5) * 1.3];
+    if (isOpenGround(x, z, 0.05) && clear(x, z)) grass.push(put(x, z, 0.24 + rnd() * 0.24, { high: 0.7 + rnd() * 0.4, color: tint(0.55, 0.85) }));
   }
   const fern = [];
   const mushrooms = [];
@@ -440,7 +445,7 @@ function spread(items) {
     if (isOpenGround(x, z, 0.3)) mushrooms.push(put(x, z, 0.8 + rnd() * 0.7));
   }
   const leaves = [];
-  for (let tries = 0; leaves.length < 1500 && tries < 60000; tries++) {
+  for (let tries = 0; leaves.length < 3200 && tries < 130000; tries++) {
     const [x, z] = spot(4);
     if (cottageDistance(x, z) < 0.2) continue;
     const under = near(oaks, x, z);

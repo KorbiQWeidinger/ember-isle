@@ -34,14 +34,17 @@ def crossed(name, height):
     for i in range(3):
         a = i * np.pi / 3
         right, toward = np.array([np.cos(a), 0, -np.sin(a)]), np.array([np.sin(a), 0, np.cos(a)])
-        s = np.stack([(p @ right + reach) / (2 * reach) * w / h, p[:, 1] / (height * 1.02), p @ toward], -1)
+        s = np.stack([(p @ right + reach) / (2 * reach) * w / h, p[:, 1] / (height * 1.14), p @ toward], -1)
         img, cov, _, _ = photograph(s, c, np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0]), np.zeros(2), np.array([w / h, 1.0]), h)
+        # It ends below in single stems, not in a straight line.
+        stems = np.random.default_rng(i).uniform(0, 0.07, w // 5 + 1).repeat(5)[:w] * h
+        cov[:h, :w] *= np.arange(h)[::-1, None] >= stems
         x, y = i % 2, i // 2
         rim = np.minimum(np.arange(w), w - 1 - np.arange(w))
         atlas[y * h : y * h + h, x * w : x * w + w] = np.dstack([img[:h, :w], cov[:h, :w] * np.clip(rim / 3, 0, 1)])
         k = len(P)
         for e, r in ((0, 0), (1, 0), (1, 1), (0, 1)):
-            P.append(right * (e * 2 - 1) * reach + [0, r * height * 1.02, 0] + toward * 0.10 * (r - 0.4))
+            P.append(right * (e * 2 - 1) * reach + [0, r * height * 1.14, 0] + toward * 0.10 * (r - 0.4))
             N.append(unit(np.array([0, 1.0, 0]) + right * (e - 0.5) * 0.5))
             UV.append(((x + 0.004 + e * 0.992) / 2, (y + 1 - 0.004 - r * 0.99) / 2))
         F += [(k, k + 1, k + 2), (k, k + 2, k + 3)]

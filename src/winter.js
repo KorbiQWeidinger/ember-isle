@@ -52,11 +52,12 @@ export const WINTER_FIELD = /* glsl */ `
 /**
  * Lets snow and frost settle on a material. settle: 0 to 1, how readily snow lies on it.
  * foot: shader code for how high a point is, 0 to 1; snow has gathered around the foot.
+ * base: earth, or snow, has gathered around the lowest part of what stands on level ground.
  * leaves: it lies in tufts on the upper leaves and lets the others show.
  * ground: the snow lies deep on it, drifted into ripples by the wind.
  * Call it after any other onBeforeCompile is set; it runs that one first.
  */
-export function wintry(material, { settle = 1, ice = false, ground = false, leaves = false, foot = null } = {}) {
+export function wintry(material, { settle = 1, ice = false, ground = false, leaves = false, foot = null, base = false } = {}) {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -81,6 +82,14 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         /* glsl */ `#include <emissivemap_fragment>
         vec3 winterHere = winterAt(vWinterPos);
         ${
+          base
+            ? /* glsl */ `
+        float gathered = 1.0 - smoothstep(0.0, 0.34, vWinterPos.y + (wNoise(vWinterPos.xz * 4.0) - 0.5) * 0.34);
+        ${ice ? "" : "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.078, 0.036) * (0.7 + 0.6 * wNoise(vWinterPos.xz * 11.0 + vWinterPos.y * 9.0)), gathered * 0.8);"}
+        ${ice ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.61, 0.75), gathered * winterHere.x);" : ""}`
+            : ""
+        }
+        ${
           ice
             ? ""
             : /* glsl */ `
@@ -104,6 +113,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         normal = normalize(mix(normal, snowNormal, snow));`
             : ""
         }
+        ${base && !ice ? "snow = max(snow, winterHere.x * gathered);" : ""}
         // Below the snow everything is rimed: paler, bluer, greyer.
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(grey), diffuseColor.rgb, 0.45) * vec3(0.86, 1.0, 1.16) + vec3(0.02, 0.035, 0.05), winterHere.x * 0.8);
@@ -127,7 +137,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
       );
   };
   // three.js shares programs between materials with the same key.
-  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice} ${ground} ${leaves} ${foot}`;
+  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice} ${ground} ${leaves} ${foot} ${base}`;
   material.needsUpdate = true;
   return material;
 }

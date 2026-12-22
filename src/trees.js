@@ -13,7 +13,7 @@ const time = { value: 0 };
 export const blow = (now) => (time.value = now % 1000); // keeps shader precision on phones
 
 /** Leaves cut out of their picture that stay as dense in the distance as they are close up. Also for grass and ferns. */
-export function cutOut(shader) {
+export function cutOut(shader, whole = "false") {
   shader.fragmentShader = shader.fragmentShader
     .replace(
       "#include <map_fragment>",
@@ -23,6 +23,12 @@ export function cutOut(shader) {
       float level = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
       diffuseColor.a = clamp(diffuseColor.a * (1.0 + level * 0.22), 0.0, 1.0);`,
     )
+    // A card seen from its edge would be a streak.
+    .replace("#include <alphatest_fragment>", `{
+        vec3 flatSide = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        diffuseColor.a *= ${whole} ? 1.0 : smoothstep(0.08, 0.42, abs(dot(flatSide, normalize(vViewPosition))));
+      }
+      #include <alphatest_fragment>`)
     // Both sides are lit alike, by normals that follow the shape of the whole crown.
     .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
     // Such a normal often points away from the eye, where a surface would shine like glass: leaves do not.
@@ -54,7 +60,7 @@ export function leafy(material, kind) {
     );
     // Nobody looks into the cut ends of the branches.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `if (!gl_FrontFacing && min(vMapUv.x, vMapUv.y) > ${wood.toFixed(3)}) discard;\n#include <map_fragment>`);
-    cutOut(shader);
+    cutOut(shader, `min(vMapUv.x, vMapUv.y) > ${wood.toFixed(3)}`);
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       /* glsl */ `#include <emissivemap_fragment>
@@ -62,5 +68,5 @@ export function leafy(material, kind) {
       totalEmissiveRadiance += diffuseColor.rgb * ${kind.startsWith("oak") ? "vec3(0.20, 0.15, 0.10)" : "vec3(0.10, 0.11, 0.08)"};`,
     );
   };
-  return wintry(material, { settle: kind.startsWith("oak") ? 0.55 : 0.85, leaves: true });
+  return wintry(material, { settle: kind.startsWith("oak") ? 0.55 : 0.85, leaves: true, base: true });
 }

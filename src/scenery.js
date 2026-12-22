@@ -183,7 +183,7 @@ export async function loadPieces(urls = ["./world.glb", "./trees.glb"]) {
     else {
       if (ice) iceLight(material);
       else material.color.setScalar(1.2);
-      wintry(material, { ice, settle: 0.95 });
+      wintry(material, { ice, settle: 0.95, base: true });
     }
     return { geometry: mesh.geometry, material, base: mesh.matrixWorld.clone() };
   };

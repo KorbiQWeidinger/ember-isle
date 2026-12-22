@@ -3,14 +3,14 @@ import * as THREE from "three";
 
 const MOODS = {
   //        horizon   above     top       fog       sun       sunI  sky       ground    fillI rim       rimI
-  warm: ["#f3c58c", "#cfa892", "#6f8fae", "#dcb58d", "#ffdcb0", 4.1, "#ffe6cc", "#a07c5c", 1.25, "#ffd0a0", 0.5],
+  warm: ["#f3c58c", "#cfa892", "#6f8fae", "#dcb58d", "#ffce92", 4.7, "#dcd6e2", "#a07c5c", 1.12, "#ffd0a0", 0.5],
   cold: ["#b9cbd8", "#7d98b0", "#36506e", "#a3b7c7", "#bcd4ee", 1.7, "#c3d8ee", "#66707e", 1.45, "#a8d0ff", 0.9],
 };
 const parse = (m) => m.map((v) => (typeof v === "string" ? new THREE.Color(v) : v));
 const WARM = parse(MOODS.warm);
 const COLD = parse(MOODS.cold);
 
-export const SUN = new THREE.Vector3(-0.62, 0.62, 0.5).normalize(); // low in the south-west, behind her as she walks north
+export const SUN = new THREE.Vector3(-0.62, 0.47, 0.5).normalize(); // low in the south-west, behind her as she walks north
 const REACH = 13; // m around the player in which things throw a real shadow
 
 export function createSky(scene) {
@@ -115,8 +115,8 @@ export function createSky(scene) {
     mix(uniforms.uTop.value, 2, chill);
     uniforms.uCold.value = chill;
     mix(scene.fog.color, 3, chill);
-    scene.fog.far = lerp(118, 84, chill);
-    scene.fog.near = lerp(16, 8, chill);
+    scene.fog.far = lerp(100, 84, chill);
+    scene.fog.near = lerp(12, 8, chill);
     mix(sun.color, 4, chill);
     sun.intensity = lerp(WARM[5], COLD[5], chill);
     mix(fill.color, 6, chill);

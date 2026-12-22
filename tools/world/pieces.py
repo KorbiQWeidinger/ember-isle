@@ -34,11 +34,11 @@ def rune_stone(c):
     c = c * 1.25
     light = c @ GREY
     high, low = c.max(1), c.min(1)
-    cold = np.clip((c[:, 2] - c[:, 0] - 14) / 40, 0, 1) * np.clip((light - 45) / 50, 0, 1)
+    cold = np.clip(((c[:, 2] - c[:, 0]) / np.maximum(high, 1) - 0.20) / 0.14, 0, 1) * np.clip((light - 45) / 50, 0, 1)
     glow = np.clip(light / 215, 0, 1)[:, None]
-    ember = np.array([255, 116, 26], np.float32) * (0.35 + 0.65 * glow) + np.array([0, 90, 90], np.float32) * np.clip(glow * 2 - 1.25, 0, 1)
+    ember = np.array([255, 116, 26], np.float32) * (0.35 + 0.65 * glow) + np.array([0, 62, 34], np.float32) * np.clip(glow * 2 - 1.25, 0, 1)
     pale = np.clip((light - 105) / 55, 0, 1) * (1 - np.clip((high - low - 40) / 40, 0, 1)) * (1 - cold)
-    lichen = (62 + 0.30 * light)[:, None] * np.array([1.04, 1.0, 0.72], np.float32)
+    lichen = (52 + 0.20 * light)[:, None] * np.array([1.0, 0.98, 0.80], np.float32)
     c = c * (1 - pale[:, None]) + lichen * pale[:, None]
     return late_moss(c) * (1 - cold[:, None]) + ember * cold[:, None]
 
@@ -115,7 +115,7 @@ PIECES = {
     "rock_standing": dict(file="rune", height=2.6, foot=0.10, levels=[(3600, 1024, True), (800, 512, True), (200, 256, False)], grade=rune_stone),
     "gate": dict(file="gate", height=5.6, levels=[(6500, 2048, True), (1300, 512, False)]),
     "stone_wall": dict(file="wall", height=0.9, levels=[(2000, 1024, True), (450, 512, True), (120, 256, False)], grade=dark_moss),
-    "ice_wall": dict(file="ice", height=13.0, levels=[(5000, 1024, True), (700, 512, False)]),
+    "ice_wall": dict(file="ice", height=13.0, levels=[(5000, 1024, True), (1600, 1024, True)]),
     "ice_block": dict(file="citadel", height=4.0, levels=[(3000, 1024, True), (600, 512, False)], grade=wall_blue),
     "ice_crown": dict(file="crown", height=4.4, levels=[(9000, 2048, True)]),
     "ice_fall": dict(file="waterfall", height=11.0, levels=[(7000, 1024, True), (1400, 512, True)], grade=crown_blue),

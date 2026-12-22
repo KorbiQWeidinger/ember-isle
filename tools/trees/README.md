@@ -17,8 +17,8 @@ All are published in Meshy's community under CC0 (shown on each page, looked up 
 
 1. `sources.py` lists the trees: size, how to tell bark from leaves, and the colour of the leaves in the game.
 2. `unpack.py` reads a download.
-3. `cards.py` makes the three levels. The thick wood stays a mesh; leaves and twigs are photographed onto small bent cards.
-   From far away a tree is three crossed pictures of the whole of it.
+3. `cards.py` makes the three levels. The thick wood stays a mesh. Leaves and needles are small flat cards with sprays painted
+   by `crowns.py`, placed where the download has its foliage. From far away a tree is three crossed pictures of the whole of it.
 4. `pack.py` puts them into one file. The pictures keep the colour under their clear parts, so do not run them through
    another optimizer.
 
