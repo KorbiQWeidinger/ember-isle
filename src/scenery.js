@@ -77,7 +77,7 @@ function plan() {
     const a = rnd() * Math.PI * 2;
     const [x, z] = [HUB.x + Math.cos(a) * rnd() * 38, HUB.z + Math.sin(a) * rnd() * 38];
     const e = edgeDistance(x, z);
-    if (e > 0.6 || e < -1 || !isOpenGround(x, z, 1.2) || !free(x, z, 2.6)) continue;
+    if (e > 0.6 || e < -1 || z < -52 || !isOpenGround(x, z, 1.2) || !free(x, z, 2.6)) continue;
     const kind = pick(ROCKS);
     put(kind, x, z, { s: 0.75 + rnd() * 0.7, r: 0.8, sink: kind === "rock_mossy" ? 0.28 : 0.1 });
     n++;
@@ -141,9 +141,10 @@ function iceLight(material) {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       /* glsl */ `#include <emissivemap_fragment>
+      diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.02, 0.12, 0.22)); // no black in its cracks
       // Light travels through ice: it never turns quite dark, and its edges shine.
       float through = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
-      totalEmissiveRadiance += diffuseColor.rgb * 0.07 + vec3(0.10, 0.28, 0.42) * through * 0.4;`,
+      totalEmissiveRadiance += diffuseColor.rgb * 0.16 + vec3(0.10, 0.28, 0.42) * through * 0.4;`,
     );
   };
 }

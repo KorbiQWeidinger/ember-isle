@@ -17,7 +17,7 @@ def grey_brown(limit):
 
 def trunk(c, p):
     """Its bark is as green as its needles, so the place decides."""
-    return (p[:, 1] < 0.9) | ((np.hypot(p[:, 0], p[:, 2]) < 0.62 - 0.05 * p[:, 1]) & (p[:, 1] < 8))
+    return (p[:, 1] < 1.7) | ((np.hypot(p[:, 0] - 0.16, p[:, 2]) < 0.70 - 0.05 * p[:, 1]) & (p[:, 1] < 8))
 
 
 TREES = {

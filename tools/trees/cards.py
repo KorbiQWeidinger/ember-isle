@@ -25,7 +25,7 @@ from reduce import raster, unit, vertex_normals  # noqa: E402
 
 POINTS = 9_000_000
 #         clumps, grid of each card, picture, wood triangles, wood picture
-LEVELS = [(78, 3, 2048, 1700, 704), (30, 2, 1024, 420, 256)]
+LEVELS = [(78, 3, 2048, 1700, 704), (30, 2, 1024, 1000, 256)]
 FAR = (256, 512)  # one of the three pictures
 
 
@@ -178,7 +178,7 @@ def build(name, clumps, grid, size, wood_triangles, wood_size, d):
     out = [(V, crown_normal(V, base, top).astype(np.float32), UV, np.array(FF))]
 
     if len(d["wf"]):
-        wp, wn, wuv, wf, wood = wood_mesh(d, wood_triangles, wood_size)
+        wp, wn, wuv, wf, wood = wood_mesh(name, d, wood_triangles, wood_size)
         out.append((wp, wn, (wuv * wood_size + size - wood_size) / size, wf))
         color[-wood_size:, -wood_size:] = wood
         cover[-wood_size:, -wood_size:] = 1
@@ -194,16 +194,17 @@ def join(parts):
     return dict(p=np.concatenate([q[0] for q in parts]), n=np.concatenate([q[1] for q in parts]), uv=np.concatenate([q[2] for q in parts]), f=np.concatenate([q[3] + s for q, s in zip(parts, start)]))
 
 
-def wood_mesh(d, triangles, size):
+def wood_mesh(name, d, triangles, size):
     # As gently as the number of triangles allows: a rough cut leaves splinters at the ends of the branches.
     for rough in (5, 6, 7, 8, 9):
         p, f = fast_simplification.simplify(d["wp"], d["wf"], target_count=triangles, agg=rough)
         if len(f) < triangles * 1.25:
             break
-    # Triangles up in the crown that span through the air between two branches go.
+    # Triangles up in the crown of a leaf tree that span through the air between two branches go.
     middle = np.concatenate([p[f].mean(1)] + [(p[f[:, k]] + p[f[:, (k + 1) % 3]]) / 2 for k in range(3)])
     off = d["wtree"].query(middle, workers=2)[0].reshape(4, -1).max(0)
-    f = f[(off < (0.15 if triangles > 500 else 0.35)) | (p[f][:, :, 1].min(1) < 3)]
+    if name.startswith("oak"):
+        f = f[(off < 0.16) | (p[f][:, :, 1].min(1) < 3)]
     n = vertex_normals(p, f)
     chart = xatlas.ChartOptions()
     chart.max_iterations = 2

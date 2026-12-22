@@ -134,9 +134,12 @@ export async function createBlade(uniforms) {
         if (along > 0.0 && grown < 0.0) discard;
         // The painted fire glows, and warms the steel around it.
         float fire = smoothstep(0.08, 0.35, diffuseColor.r - diffuseColor.b) * step(0.0, along + 0.2);
-        float blade = smoothstep(0.02, 0.1, along);
+        float blade = smoothstep(0.05, 0.13, along);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.27, 0.22), blade * (1.0 - fire));
         totalEmissiveRadiance += diffuseColor.rgb * fire * (1.5 + 1.1 * n) * (0.35 + 0.65 * lit);
-        totalEmissiveRadiance += vec3(0.85, 0.24, 0.04) * blade * (0.03 + 0.20 * smoothstep(0.5, 0.85, n)) * (1.0 - fire);
+        totalEmissiveRadiance += vec3(0.95, 0.20, 0.02) * blade * (0.08 + 0.55 * smoothstep(0.42, 0.8, n)) * (1.0 - fire);
+        // Its cutting edges glow like iron from the forge.
+        totalEmissiveRadiance += vec3(1.0, 0.32, 0.03) * blade * smoothstep(0.016, 0.036, abs(vP.x)) * (0.55 + 0.6 * n);
         // While it appears and burns away, its end is white hot.
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * 1.6 * step(0.0, along) * (1.0 - smoothstep(0.0, 0.14, grown));`,
       );

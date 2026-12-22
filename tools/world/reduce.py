@@ -49,7 +49,13 @@ def raster(uv, f, size):
 
 def level(piece, tree, triangles, size, relief):
     P, F, _, N, C = piece
-    p, f = fast_simplification.simplify(P.astype(np.float32), F, target_count=triangles, agg=9) if len(F) > triangles else (P, F)
+    p, f = P, F
+    # As gently as the number of triangles allows: a rough cut leaves splinters.
+    for rough in (5, 6, 7, 8, 9):
+        if len(F) > triangles:
+            p, f = fast_simplification.simplify(P.astype(np.float32), F, target_count=triangles, agg=rough)
+        if len(f) < triangles * 1.15:
+            break
     n = vertex_normals(p, f)
     chart = xatlas.ChartOptions()
     chart.max_iterations = 2

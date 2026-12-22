@@ -226,7 +226,9 @@ function groundMaterial(t, mask) {
       .replace(
         "#include <map_fragment>",
         /* glsl */ `
-        vec4 area = texture2D(uMask, (vGround - vec2(${MASK.x.toFixed(1)}, ${MASK.z.toFixed(1)})) / ${MASK.size.toFixed(1)});
+        // The borders wander, so that no straight line shows.
+        vec2 wander = (vec2(texture2D(uMoss, vGround * 0.21).a, texture2D(uMoss, vGround.yx * 0.17 + 0.4).a) - 0.62) * 3.2;
+        vec4 area = texture2D(uMask, (vGround + wander - vec2(${MASK.x.toFixed(1)}, ${MASK.z.toFixed(1)})) / ${MASK.size.toFixed(1)});
         vec2 level = vec2(vGround.x, -vGround.y);
         gTurned = TURN * level * ${(1 / (METRES.grass * 1.23)).toFixed(4)};
         vec4 grass = texture2D(map, level * ${(1 / METRES.grass).toFixed(4)});
