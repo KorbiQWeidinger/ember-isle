@@ -11,8 +11,8 @@ const PINES = ["pine_dense", "pine_wide", "pine_open", "pine_blue", "pine_old"];
 const OAKS = ["oak_great", "oak_split", "oak_twisted", "oak_round"];
 const ROCKS = ["rock_heap", "rock_slabs", "rock_standing", "stump"];
 // Leaves take these colours; the bark keeps its own.
-const GOLD = ["#dba03e", "#e2b557", "#d49240", "#c87c3c", "#d9bb62", "#bb6a3a", "#dcab4a"];
-const NEEDLES = ["#4d6b38", "#56733a", "#47663f", "#5f7440"];
+export const GOLD = ["#dba03e", "#e2b557", "#d49240", "#c87c3c", "#d9bb62", "#bb6a3a", "#dcab4a"];
+export const NEEDLES = ["#4d6b38", "#56733a", "#47663f", "#5f7440"];
 
 const NEAR = 12; // m within which a copy is drawn in full detail
 const FAR = 30; // m from which trees are drawn with the fewest triangles
@@ -119,12 +119,13 @@ export const ITEMS = plan();
 const TALL = { rock_standing: 1.6, rock_heap: 0.9, rock_slabs: 1, stump: 1.2 };
 
 /** What stands in her way, for loadProps(). */
+export const GATE_POSTS = [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }));
 export const SOLIDS = ITEMS.filter((p) => p.r > 0 || p.wall || p.kind === "gate").map((p) => ({
   position: [p.x, 0, p.z],
   rotationY: p.turn,
   colliders:
     p.kind === "gate"
-      ? [-1.68, 1.68].map((x) => ({ type: "circle", x, z: 0, r: 0.72, h: 4 }))
+      ? GATE_POSTS
       : p.wall
         ? [{ type: "box", x: 0, z: 0, hx: p.wall, hz: 0.26, h: 0.9 }]
         : [{ type: "circle", x: 0, z: 0, r: p.r * p.s, h: (TALL[p.kind] ?? 4) * p.s }],
@@ -161,11 +162,11 @@ function iceLight(material) {
   };
 }
 
-export async function loadScenery(scene, url = "./world.glb") {
+/** Returns part(name), which gives the { geometry, material, base } of a piece; names end in _0 for the finest detail. */
+export async function loadPieces(url = "./world.glb") {
   const { scene: model } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   model.updateMatrixWorld(true);
-  const kinds = new Map();
-  const part = (name) => {
+  return (name) => {
     const mesh = model.getObjectByName(name);
     if (!mesh) return null;
     // meshopt stores positions in small whole numbers and puts the size into the node.
@@ -179,7 +180,11 @@ export async function loadScenery(scene, url = "./world.glb") {
     wintry(material, { ice, settle: /^pine/.test(kind) ? 0.8 : 0.95 });
     return { geometry: mesh.geometry, material, base: mesh.matrixWorld.clone() };
   };
+}
 
+export async function loadScenery(scene) {
+  const part = await loadPieces();
+  const kinds = new Map();
   const up = new THREE.Vector3(0, 1, 0);
   for (const it of ITEMS) {
     if (!kinds.has(it.kind)) kinds.set(it.kind, { near: part(`${it.kind}_0`), far: part(`${it.kind}_1`), least: part(`${it.kind}_2`), items: [] });

@@ -27,6 +27,18 @@ and the ice in him turns to amber. At the very end something with wings passes o
   `?at=x,z,facing` starts somewhere else, for example `?at=-4.2,-30,172` in front of the crystal,
   `?form=fox` to start in the other form, `?clip=sit` to repeat one of that form's clips or `?burn=0.45` to freeze the change.
 
+## The asset gallery
+
+`/assets` shows every model of the game, six at a time, with a search. `/assets/<nr>` puts one of them on a plain gray floor with
+the hero to run around it; it is the place to try out and refine models and fights.
+
+- **Grid:** scroll, or use the arrow keys and Enter; on a controller the stick, LB and RB, and A.
+- **One model:** Esc or B goes back, Q and E or LB and RB turn to the previous and next one, the mouse wheel sets the distance.
+  Everything else is as in the game, and she can change into the fox at once.
+- **Enemies** stay calm until she strikes them. Five seconds after a defeat they are ready again.
+- **Add a model:** put it at the end of `src/gallery/catalogue.js`. A new kind of character or enemy also needs a loader in
+  `src/gallery/assets.js`, and its file a line in `SIZES` in `src/loading.js`.
+
 ## Develop
 
 ```sh
@@ -34,6 +46,8 @@ npm install
 npm run dev      # open the printed network URL on your phone (same Wi-Fi)
 npm run build    # output in dist/; pushing to main deploys GitHub Pages
 ```
+
+Pages with an address of their own, such as `/assets`, are listed in `vite.config.js`.
 
 ## Code
 
@@ -49,6 +63,10 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/fight.js`: the player's attacks, wounds, recovery and starting again; forms fight if they have an `attack()`, see `src/elf.js`.
 - `src/sword.js`: the hero's ember blade, its grip and the streak behind it.
 - `src/tumble.js`: the player's fall and getting up when the wave hits her.
+- `src/player.js`, `src/followCamera.js`: how she walks, runs and jumps, and the camera behind her. `src/duel.js`: hitting,
+  being knocked down and starting again. The game and the gallery share all three.
+- `src/gallery/`: the gallery: `catalogue.js` (what it shows), `assets.js` (how each kind is loaded), `grid.js`, `viewer.js`.
+  Its page is `assets/index.html`. `src/studio.js` is the gray floor and its light.
 - `src/controls.js`: floating thumb joystick, camera drag, touch gestures and keyboard, combined with the controller.
 - `src/controls-screen.js`, `src/controls-screen.css`: the controls screen; pictures in `src/ui/`, made by `tools/controls-screen/`.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
@@ -59,7 +77,7 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/sky.js`: sky, mountains, fog and sun, from golden evening to deep winter.
 - `src/terrain.js`: the ground, its paths and grass, and the edge of the walkable land. `src/shadowEdge.js` softens shadows at their border.
 - `src/scenery.js`: trees, rocks, ice, gate and walls from `public/world.glb` (prepared by `tools/world/`), drawn in levels of detail.
-- `src/loading.js`: downloads all models; the crystal on the loading screen lights up as they arrive.
+- `src/loading.js`, `src/loading.css`: downloads models; the crystal on the loading screen lights up as they arrive.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.

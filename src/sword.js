@@ -2,8 +2,8 @@
 // when she strikes and burns out again afterwards. The streak behind it follows the real path of the blade.
 import * as THREE from "three";
 
-const LENGTH = 0.78; // of the blade, metres
-const HILT = 0.075; // from the middle of the grip to the guard
+export const LENGTH = 0.78; // of the blade, metres
+export const HILT = 0.075; // from the middle of the grip to the guard
 const FLARE = 0.12; // s to appear
 const FADE = 0.45; // s to burn out
 const PAST = 24; // positions of the blade the streak remembers
@@ -131,11 +131,8 @@ function createTrail(uniforms) {
   };
 }
 
-/** Puts the sword in the right hand of a Mixamo skeleton with fingers. Add `trail` to the scene itself. */
-export function createSword(model) {
-  const bone = (n) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName("mixamorig:RightHand" + n));
-  const hand = bone("");
-  const uniforms = { time: { value: 0 }, lit: { value: 0 } };
+/** The whole weapon, pommel down, in metres. uniforms: time in s, and lit: how much of the blade is there, 0 to 1. */
+export function createBlade(uniforms) {
   const group = hilt();
   const blade = new THREE.Mesh(
     bladeGeometry(),
@@ -163,6 +160,15 @@ export function createSword(model) {
     }),
   );
   group.add(blade);
+  return group;
+}
+
+/** Puts the sword in the right hand of a Mixamo skeleton with fingers. Add `trail` to the scene itself. */
+export function createSword(model) {
+  const bone = (n) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName("mixamorig:RightHand" + n));
+  const hand = bone("");
+  const uniforms = { time: { value: 0 }, lit: { value: 0 } };
+  const group = createBlade(uniforms);
   group.visible = false;
   hand.add(group);
 

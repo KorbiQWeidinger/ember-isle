@@ -56,9 +56,29 @@ export const PROPS = [
   },
 ];
 
-/** solids: more things to keep out of, in the same form as the list but without a model. */
+const loader = new GLTFLoader();
+
+/** Loads one entry of the list. Returns its model, its bounds without smoke and glow, and update(dt, time) if it has one. */
+export async function loadProp({ url, scale = 1, setup }) {
+  const model = (await loader.loadAsync(url)).scene;
+  model.traverse((o) => {
+    if (o.isMesh) o.castShadow = o.receiveShadow = true;
+  });
+  model.scale.setScalar(scale);
+  const box = new THREE.Box3().setFromObject(model);
+  const update = setup?.(model);
+  // After setup, which gives some materials shaders of their own.
+  const seen = new Set();
+  model.traverse((o) => {
+    if (o.material?.isMeshStandardMaterial && !seen.has(o.material)) wintry(o.material, { settle: url.includes("crystal") ? 0.5 : 0.9 });
+    seen.add(o.material);
+  });
+  return { model, box, update };
+}
+
+/** solids: more things to keep out of, in the same form as the list but without a model.
+ *  list: the models to load, all of PROPS unless told otherwise. */
 export function loadProps(scene, solids = [], list = PROPS) {
-  const loader = new GLTFLoader();
   const updates = [];
 
   const colliders = [...list, ...solids].flatMap(({ position, rotationY = 0, scale = 1, colliders = [] }) => {
@@ -77,31 +97,20 @@ export function loadProps(scene, solids = [], list = PROPS) {
     }));
   });
   const walls = colliders.filter((c) => c.h > 0);
-  const floors = list.flatMap(({ position, rotationY = 0, scale = 1, floors = [] }) =>
+  const floors = [...list, ...solids].flatMap(({ position, rotationY = 0, scale = 1, floors = [] }) =>
     floors.map((f) => ({ ...f, y: f.y * scale, ox: position[0], oz: position[2], cos: Math.cos(rotationY) / scale, sin: Math.sin(rotationY) / scale })),
   );
 
   const ready = Promise.all(
-    list.map(async ({ url, position, rotationY = 0, scale = 1, setup }) => {
+    list.map(async (prop) => {
       try {
-        const model = (await loader.loadAsync(url)).scene;
-        model.traverse((o) => {
-          if (o.isMesh) o.castShadow = o.receiveShadow = true;
-        });
-        model.position.fromArray(position);
-        model.rotation.y = rotationY;
-        model.scale.setScalar(scale);
-        const update = setup?.(model);
+        const { model, update } = await loadProp(prop);
+        model.position.fromArray(prop.position);
+        model.rotation.y = prop.rotationY ?? 0;
         if (update) updates.push(update);
-        // After setup, which gives some materials shaders of their own.
-        const seen = new Set();
-        model.traverse((o) => {
-          if (o.material?.isMeshStandardMaterial && !seen.has(o.material)) wintry(o.material, { settle: url.includes("crystal") ? 0.5 : 0.9 });
-          seen.add(o.material);
-        });
         scene.add(model);
       } catch (err) {
-        console.error(`Could not load prop ${url}`, err);
+        console.error(`Could not load prop ${prop.url}`, err);
       }
     }),
   );

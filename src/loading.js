@@ -1,10 +1,10 @@
-// The loading screen: a dead crystal that fills with fire as the world arrives (markup and styles are in index.html,
-// so it is there before any of the game is). Files are fetched here first, which is what the fire follows;
+// The loading screen: a dead crystal that fills with fire as the world arrives (for the game its markup is in
+// index.html, so it is there before any of the game is; styles: loading.css). Files are fetched here first, which is what the fire follows;
 // the loaders of the game then find them in three.js' cache.
 import * as THREE from "three";
 
 // Megabytes of each file, for the share of the fire it lights.
-const FILES = {
+export const SIZES = {
   "./elf.glb": 3.8,
   "./fox.glb": 2.5,
   "./golem.glb": 3.4,
@@ -15,46 +15,67 @@ const FILES = {
 };
 const FETCHED = 0.86; // of the fire; the rest is unpacking and the first picture
 
-export function createLoading() {
-  const root = document.getElementById("loading");
-  const show = (share) => root?.style.setProperty("--fire", `${(share * 100).toFixed(1)}%`);
+// The crystal for pages that do not have it in their html.
+const EMBERS = [[-46, 0.2, 4.2], [31, 1.1, 3.7], [-12, 1.9, 4.9], [58, 2.6, 4.4], [-70, 3.1, 5.2], [12, 3.6, 4], [-30, 2.2, 5.6], [44, 0.7, 5]];
+const CRYSTAL = `<div class="warmth"></div><div class="stone">
+  <img src="./loading/crystal-cold.webp" alt=""><img class="lit" src="./loading/crystal-lit.webp" alt="">
+  <div class="embers">${EMBERS.map(([x, wait, time]) => `<i style="--x:${x}px;animation-delay:-${wait}s;animation-duration:${time}s"></i>`).join("")}</div></div>`;
+
+/** Puts a cold crystal over `parent`. */
+export function placeCrystal(parent) {
+  const root = document.createElement("div");
+  root.className = "loading inside";
+  root.innerHTML = CRYSTAL;
+  parent.append(root);
+  return root;
+}
+
+/** Fetches models into three.js' cache. onShare(0 to 1) follows. Files that fail are left to their own loaders. */
+export async function fetchModels(files, onShare) {
+  THREE.Cache.enabled = true;
+  const loader = new THREE.FileLoader().setResponseType("arraybuffer");
+  const total = files.reduce((a, f) => a + SIZES[f], 0);
+  const got = {};
+  const tell = () => onShare(files.reduce((a, f) => a + SIZES[f] * (got[f] ?? 0), 0) / total);
+  await Promise.all(
+    files.map(async (file) => {
+      try {
+        await loader.loadAsync(file, (e) => {
+          got[file] = Math.min(1, e.loaded / (SIZES[file] * 1e6));
+          tell();
+        });
+      } catch (err) {
+        console.error(`Could not fetch ${file}`, err);
+      }
+      got[file] = 1;
+      tell();
+    }),
+  );
+}
+
+/** root: the element with the crystal; it is removed at the end. */
+export function createLoading(root = document.getElementById("loading")) {
   let shown = 0;
   const raise = (share) => {
     shown = Math.max(shown, share);
-    show(shown);
+    root?.style.setProperty("--fire", `${(shown * 100).toFixed(1)}%`);
   };
 
   return {
-    /** Fetches everything the first chapter needs. Files that fail are left to their own loaders. */
-    async fetch() {
-      THREE.Cache.enabled = true;
-      const loader = new THREE.FileLoader().setResponseType("arraybuffer");
-      const total = Object.values(FILES).reduce((a, b) => a + b);
-      const got = {};
-      const tell = () => raise((FETCHED * Object.entries(FILES).reduce((a, [f, mb]) => a + mb * (got[f] ?? 0), 0)) / total);
-      await Promise.all(
-        Object.entries(FILES).map(async ([file, mb]) => {
-          try {
-            await loader.loadAsync(file, (e) => {
-              got[file] = Math.min(1, e.loaded / (mb * 1e6));
-              tell();
-            });
-          } catch (err) {
-            console.error(`Could not fetch ${file}`, err);
-          }
-          got[file] = 1;
-          tell();
-        }),
-      );
+    /** Fetches these models, by default everything the first chapter needs. */
+    fetch(files = Object.keys(SIZES)) {
+      return fetchModels(files, (share) => raise(FETCHED * share));
     },
     /** 0 to 1 of what is left after fetching. */
     step(share) {
       raise(FETCHED + (1 - FETCHED) * share);
     },
-    /** The crystal blazes up and gives way to the game. */
-    finish() {
-      THREE.Cache.enabled = false;
-      THREE.Cache.clear();
+    /** The crystal blazes up and gives way to what is behind it. keep: leaves the files in the cache for later. */
+    finish({ keep = false } = {}) {
+      if (!keep) {
+        THREE.Cache.enabled = false;
+        THREE.Cache.clear();
+      }
       raise(1);
       if (!root) return;
       root.classList.add("done");

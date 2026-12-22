@@ -43,6 +43,14 @@ export function createFight({ player, shifter, onLand, onRestart }) {
     get defeated() {
       return defeat >= 0;
     },
+    /** Unhurt, and no fight going on. */
+    reset() {
+      health = HEALTH;
+      wants = peace = 0;
+      move = null;
+      defeat = -1;
+      veil.style.opacity = 0;
+    },
     /** Takes a hit. Returns true if it was the last she could take. */
     hurt() {
       move = null;
