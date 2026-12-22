@@ -123,8 +123,9 @@ export function createArena(renderer, controls, { onBack, onOther }) {
     }
     duel.place(START);
     player.pos.y = 0;
-    cam.pitch = 0.16;
-    if (foe) cam.yaw += 0.35; // past the player, or they would hide the opponent
+    // In a fight it looks past the player, over the golem's shoulder, or they would hide the opponent.
+    cam.pitch = foe && kind === "golem" ? 0.36 : 0.16;
+    if (foe) cam.yaw += camera.aspect < 1 ? 0.2 : 0.35;
     cam.dist = camera.aspect < 1 ? 3.6 : 4;
     arrival = 0;
   }

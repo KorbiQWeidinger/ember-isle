@@ -99,14 +99,23 @@ body { color: #f3e4cb; font: 500 20px/1.25 "Alegreya Sans", sans-serif; -webkit-
 #arena ul { position: absolute; z-index: 2; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); box-sizing: border-box;
   display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 0; padding: 8px 18px; list-style: none; border: 1px solid rgba(201, 146, 78, 0.35); border-radius: 12px; background: rgba(16, 13, 11, 0.66); }
 #arena ul:empty { display: none; }
-#arena li { display: flex; align-items: center; gap: 9px; font-size: 19px; color: #fff1da; }
+#arena li { display: flex; align-items: center; gap: 8px; font-size: 18px; color: #fff1da; }
+#arena li .key { font-size: 14px; }
 #arena li .key + .key { margin-left: -5px; }
-#arena li img { display: block; height: 42px; width: auto; }
+#arena li img { display: block; height: 36px; width: auto; }
 
+/* Two names need more room between the buttons. */
+@media (max-width: 1150px) {
+  #arena .bar button span:not(.key) { position: absolute; opacity: 0; pointer-events: none; }
+  #arena h1 { font-size: 25px; }
+  #arena li { font-size: 16px; }
+  #arena li .key { font-size: 12px; }
+  #arena ul { column-gap: 14px; }
+}
 @media (max-width: 900px) {
   .stage .bar button span:not(.key) { position: absolute; opacity: 0; pointer-events: none; }
   .stage .bar { gap: 10px; padding-left: 12px; padding-right: 12px; }
-  .stage h1 { font-size: 21px; }
+  .stage h1, #arena h1 { font-size: 21px; }
   #viewer aside { inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 12px); transform: none; width: auto; gap: 10px; }
   #viewer .ways { justify-content: center; }
   #viewer .ways a { flex: 0 1 150px; }
@@ -115,8 +124,8 @@ body { color: #f3e4cb; font: 500 20px/1.25 "Alegreya Sans", sans-serif; -webkit-
   #viewer .moves button[aria-selected="true"] { box-shadow: inset 0 -3px #ff9a3d; }
   #viewer .moves h2 { flex: none; margin: 0 8px 0 16px; white-space: nowrap; }
   #arena ul { gap: 5px 14px; padding: 7px 12px; }
-  #arena li { font-size: 16px; gap: 6px; }
+  #arena li { gap: 6px; }
   #arena li img { height: 34px; }
 }
 /* Too narrow for the name between the buttons: it goes below them. */
-@media (max-width: 560px) { .stage h1 { top: 100%; margin-top: 10px; } }
+@media (max-width: 560px) { .stage h1 { top: 100%; margin-top: 10px; } #arena h1 { width: calc(100% - 40px); font-size: 19px; line-height: 1.15; white-space: normal; text-align: center; } }
