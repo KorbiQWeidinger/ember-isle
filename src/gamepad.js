@@ -27,6 +27,11 @@ export function createGamepad() {
   });
 
   return {
+    /** Shakes the controller in use, if it can. strength 0 to 1, ms. */
+    rumble(strength, ms) {
+      const pad = active === null ? null : navigator.getGamepads?.()[active];
+      pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.6 })?.catch(() => {});
+    },
     // pressed: names of the buttons that went down since the last read
     read(dt) {
       const out = { x: 0, y: 0, look: 0, tilt: 0, looking: false, used: false, pressed: new Set() };

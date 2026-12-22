@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createTumble } from "./tumble.js";
 
 // Ground speeds the clips were made for (tools/elf/build.py prints them), so her feet do not slide.
 // Her left foot lands at the same point of both loops, so they stay in step while blending.
@@ -61,6 +62,15 @@ export async function loadElf(url = "./elf.glb") {
     if (shot?.air) shot.air = false;
   }
 
+  // Thrown onto her back; returns the seconds until she is on her feet again.
+  const tumble = createTumble({ fall: actions.knockback, rise: actions.rise, flat: 1.15, rate: 1.35, end: 2.35 });
+  function knockDown() {
+    shot?.a.stop();
+    shot = null;
+    tumble.start();
+    return tumble.end;
+  }
+
   // Model check: repeats one clip for as long as this is called every frame.
   function show(name) {
     if (shot?.name !== name) play(name, true);
@@ -95,6 +105,7 @@ export async function loadElf(url = "./elf.glb") {
         share = 1 - w;
       }
     }
+    share *= 1 - tumble.update(dt);
     idle.time = idleTime;
     walk.time = phase * length(walk);
     run.time = phase * length(run);
@@ -104,5 +115,5 @@ export async function loadElf(url = "./elf.glb") {
     mixer.update(0);
   }
 
-  return { root, update, play, show, jump, land, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
+  return { root, update, play, show, jump, land, knockDown, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
 }

@@ -3,6 +3,7 @@ import { createControls } from "./controls.js";
 import { createControlsScreen } from "./controls-screen.js";
 import { loadElf } from "./elf.js";
 import { loadFox } from "./fox.js";
+import { loadGolem } from "./golem.js";
 import { loadProps } from "./props.js";
 import { createShapeshifter } from "./transform.js";
 
@@ -83,6 +84,27 @@ const props = loadProps(scene);
 const controls = createControls(renderer.domElement);
 const controlsScreen = createControlsScreen();
 
+// The golem streams in after the game has started. ?golem=off leaves him out.
+let golem = null;
+if (params.get("golem") !== "off" && !params.has("pose")) {
+  loadGolem(scene, { props, onHit: knockPlayerDown, onShake: (power) => (trauma = Math.min(1, trauma + power)) })
+    .then((g) => (golem = g))
+    .catch((err) => console.error("Could not load the golem", err));
+}
+
+function knockPlayerDown(dx, dz) {
+  if (airborne) shifter.current.land();
+  airborne = false;
+  wantsJump = 0;
+  player.speed = 0;
+  player.heading = Math.atan2(-dx, -dz); // she falls backwards, facing him
+  thrown.set(dx, 0, dz).multiplyScalar(THROW);
+  down = shifter.current.knockDown();
+  safe = down + GRACE;
+  slowMo = 0.09;
+  controls.rumble(1, 350);
+}
+
 // Third-person camera that trails behind and can be swung around.
 const cam = {
   yaw: 0, // start looking at her face
@@ -106,6 +128,15 @@ let airborne = false;
 let rise = 0; // m/s upwards
 let wantsJump = 0;
 let turnRate = 0;
+// Knocked over by the golem
+const THROW = 5.2; // m/s at first
+const GRACE = 1.3; // s on her feet again before anything can hit her
+let down = 0; // s until she is up
+let safe = 0; // s until she can be hit again
+const thrown = new THREE.Vector3();
+let slowMo = 0; // s of near standstill at the moment of a hit
+let trauma = 0; // camera shake, 0 to 1
+const calmView = matchMedia("(prefers-reduced-motion: reduce)");
 
 // ?clip=sit repeats one of the current form's clips (names: tools/fox/README.md, tools/elf/README.md)
 const showClip = params.get("clip");
@@ -152,14 +183,19 @@ const clock = new THREE.Clock();
 const move = new THREE.Vector3();
 
 function frame() {
-  const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
-  const input = controls.read(dt);
+  const realDt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
+  const input = controls.read(realDt);
   // The world waits while the controls screen is open.
   if (controlsScreen.update(input)) {
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
     return;
   }
+  const dt = slowMo > 0 ? realDt * 0.08 : realDt;
+  slowMo -= realDt;
+  down -= dt;
+  safe -= dt;
+  if (down > 0) Object.assign(input, { x: 0, y: 0, jump: false, transform: false });
   if (input.transform && !pose && !airborne) shifter.toggle();
   const isFox = shifter.form === "fox";
   const { walkSpeed, runSpeed } = shifter.current;
@@ -168,7 +204,7 @@ function frame() {
 
   // Joystick is relative to where the camera looks.
   move.set(input.x, 0, input.y);
-  if (demoWalk) move.set(Math.sin(clock.elapsedTime * 0.4), 0, -Math.cos(clock.elapsedTime * 0.4)).multiplyScalar(0.7);
+  if (demoWalk && down <= 0) move.set(Math.sin(clock.elapsedTime * 0.4), 0, -Math.cos(clock.elapsedTime * 0.4)).multiplyScalar(0.7);
   const mag = Math.min(1, move.length());
   let targetSpeed = 0;
   if (mag > 0.08) {
@@ -191,6 +227,13 @@ function frame() {
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
+  if (down > 0) {
+    player.pos.addScaledVector(thrown, dt);
+    thrown.multiplyScalar(Math.exp(-dt * 1.8));
+    if (down < 1.4) thrown.multiplyScalar(Math.exp(-dt * 14)); // she lies still
+  }
+
+  golem?.pushOut(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
   props.resolveCollisions(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
   const ground = props.floorHeight(player.pos.x, player.pos.z);
   // Only a form that has a jump() can jump; the change of form is a leap of its own.
@@ -215,6 +258,8 @@ function frame() {
     player.pos.y += (ground - player.pos.y) * Math.min(1, dt * 12);
   }
   props.update(dt, clock.elapsedTime);
+  // Nothing can touch her in the burning leap between her forms.
+  golem?.update(dt, player.pos, player.pos.y, safe <= 0 && !shifter.busy, down <= 0);
 
   if (showClip) shifter.current.show(showClip);
   if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate, ground);
@@ -227,8 +272,10 @@ function frame() {
   }
   // The fox is lower and closer to the ground.
   if (!pose) {
-    cam.height += ((isFox ? 0.55 : 0.85) - cam.height) * Math.min(1, dt * 3);
-    cam.zoom += ((isFox ? 0.8 : 1) - cam.zoom) * Math.min(1, dt * 3);
+    // With the golem after her it steps back, because he is twice her height.
+    const wide = golem?.engaged ? 1 : 0;
+    cam.height += ((isFox ? 0.55 : 0.85) + wide * (isFox ? 0.45 : 0.3) - cam.height) * Math.min(1, dt * 2);
+    cam.zoom += ((isFox ? 0.8 : 1) + wide * (isFox ? 0.6 : 0.4) - cam.zoom) * Math.min(1, dt * 2);
   }
   const dist = cam.dist * cam.zoom;
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
@@ -242,10 +289,18 @@ function frame() {
     cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist,
   );
   // Come closer at once when a wall gets between, ease back out afterwards.
-  const clear = Math.max(props.clearView(cam.target, camera.position), 0.25);
+  const clear = Math.max(Math.min(props.clearView(cam.target, camera.position), golem?.clearView(cam.target, camera.position) ?? 1), 0.25);
   cam.clear = clear < cam.clear ? clear : cam.clear + (clear - cam.clear) * Math.min(1, dt * 3);
   if (cam.clear < 0.999) camera.position.lerpVectors(cam.target, camera.position, cam.clear);
   camera.lookAt(cam.target);
+  if (trauma > 0) {
+    const s = trauma * trauma * (calmView.matches ? 0 : 1);
+    const t = clock.elapsedTime;
+    camera.position.x += s * 0.16 * Math.sin(t * 61);
+    camera.position.y += s * 0.2 * Math.sin(t * 73 + 1);
+    camera.rotation.z += s * 0.025 * Math.sin(t * 53 + 2);
+    trauma = Math.max(0, trauma - realDt * 1.5);
+  }
 
   // Keep the shadow-casting light centred on her.
   key.position.set(player.pos.x + 5, 10, player.pos.z + 6);

@@ -12,6 +12,9 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Jump:** press A on a controller, Space, or flick up on the right half of a phone. Works for forms that have a `jump()`, see `src/fox.js`.
 - **Change form:** press Y on a controller, F, or hold a thumb still on the right half. You start as the elf;
   the other form is the fox.
+- **Golem:** he guards the ground left of the cottage and chases you if he sees you. Run out of the blue circle, jump over
+  the wave or change form as it passes; otherwise it knocks you over. Leave his territory and he walks home.
+  `?at=-3,-3.5,200` starts near him, `?golem=off` leaves him out.
 - **Controls screen:** Menu on a controller, Esc, or a tap with three fingers. The game waits while it is open.
   Nothing else is ever drawn over the picture: no buttons, bars or hints while playing.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
@@ -33,6 +36,9 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/elf.js`: loads `public/elf.glb`, the hero, and blends her clips by speed; prepared by `tools/elf/`.
 - `src/fox.js`: loads `public/fox.glb` and blends its clips by speed; prepared by `tools/fox/`.
 - `src/transform.js`: holds both forms and plays the burning leap between them.
+- `src/golem.js`: the first enemy: loads `public/golem.glb` (prepared by `tools/golem/`) and decides what he does.
+- `src/slam.js`: his ground slam: warning circle, wave, ice and dust.
+- `src/tumble.js`: the player's fall and getting up when the wave hits her.
 - `src/controls.js`: floating thumb joystick, camera drag, touch gestures and keyboard, combined with the controller.
 - `src/controls-screen.js`, `src/controls-screen.css`: the controls screen; pictures in `src/ui/`, made by `tools/controls-screen/`.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
