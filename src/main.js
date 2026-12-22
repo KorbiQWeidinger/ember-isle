@@ -97,6 +97,14 @@ const WALK = 1.5;
 const RUN = 3.4;
 const PLAYER_RADIUS = 0.28;
 const FOX_RADIUS = 0.4; // longer than wide, so keep the nose out of walls
+// The jump: about 0.95 m high and 0.7 s long; she falls faster than she rises.
+const JUMP_SPEED = 5.3;
+const GRAVITY = 14.8;
+const FALL = 1.25;
+const JUMP_MEMORY = 0.13; // s a press just before landing still counts
+let airborne = false;
+let rise = 0; // m/s upwards
+let wantsJump = 0;
 let turnRate = 0;
 
 // ?clip=sit repeats one of the fox's clips (names: tools/fox/README.md)
@@ -146,7 +154,7 @@ const move = new THREE.Vector3();
 function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
-  if (input.transform && !pose) shifter.toggle();
+  if (input.transform && !pose && !airborne) shifter.toggle();
   const isFox = shifter.form === "fox";
   const walkSpeed = isFox ? fox.walkSpeed : WALK;
   const runSpeed = isFox ? fox.runSpeed : RUN;
@@ -179,12 +187,32 @@ function frame() {
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
   props.resolveCollisions(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
-  const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
-  player.pos.y += step * Math.min(1, dt * 12);
+  const ground = props.floorHeight(player.pos.x, player.pos.z);
+  // Only a form that has a jump() can jump; the change of form is a leap of its own.
+  const jumper = shifter.current;
+  wantsJump = input.jump && !pose ? JUMP_MEMORY : wantsJump - dt;
+  if (wantsJump > 0 && !airborne && !shifter.busy && jumper.jump) {
+    wantsJump = 0;
+    airborne = true;
+    rise = JUMP_SPEED;
+    jumper.jump();
+  }
+  if (airborne) {
+    const g = GRAVITY * (rise < 0 ? FALL : 1);
+    player.pos.y += rise * dt - 0.5 * g * dt * dt;
+    rise -= g * dt;
+    if (rise < 0 && player.pos.y <= ground) {
+      airborne = false;
+      player.pos.y = ground;
+      jumper.land();
+    }
+  } else {
+    player.pos.y += (ground - player.pos.y) * Math.min(1, dt * 12);
+  }
   props.update(dt, clock.elapsedTime);
 
   if (showClip) fox.show(showClip);
-  if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate);
+  if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate, ground);
 
   // Camera follows smoothly; slowly drifts behind her while she walks.
   if (player.speed > 0.3 && !input.looking && !pose) {
@@ -200,7 +228,9 @@ function frame() {
   const dist = cam.dist * cam.zoom;
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
-  cam.target.y += (player.pos.y + cam.height - cam.target.y) * Math.min(1, dt * 6);
+  // It follows a jump only part of the way, so you can see how high she is.
+  const camFloor = airborne ? ground + (player.pos.y - ground) * 0.4 : player.pos.y;
+  cam.target.y += (camFloor + cam.height - cam.target.y) * Math.min(1, dt * 6);
   camera.position.set(
     cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist,
     cam.target.y + Math.sin(cam.pitch) * dist,

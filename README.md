@@ -9,7 +9,8 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
 - **Controller (Xbox and similar):** left stick to walk, push further to run; right stick turns and tilts the camera.
   Pair it with the computer or phone, open the game and press any button so the browser notices it.
-- **Change form:** press Y on a controller, or Space or F. Touch has no button for it yet. You start as the fox;
+- **Jump:** press A on a controller, or Space. Only the fox can jump so far, and touch has no button for it yet.
+- **Change form:** press Y on a controller, or F. Touch has no button for it yet. You start as the fox;
   the other form is the temporary dragonkin until the elf hero is ready.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
   `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage,
