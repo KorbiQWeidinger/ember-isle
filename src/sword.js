@@ -136,7 +136,7 @@ export async function createBlade(uniforms) {
         float fire = smoothstep(0.08, 0.35, diffuseColor.r - diffuseColor.b) * step(0.0, along + 0.2);
         float blade = smoothstep(0.02, 0.1, along);
         totalEmissiveRadiance += diffuseColor.rgb * fire * (1.5 + 1.1 * n) * (0.35 + 0.65 * lit);
-        totalEmissiveRadiance += vec3(0.85, 0.24, 0.04) * blade * (0.10 + 0.32 * smoothstep(0.45, 0.8, n)) * (1.0 - fire);
+        totalEmissiveRadiance += vec3(0.85, 0.24, 0.04) * blade * (0.03 + 0.20 * smoothstep(0.5, 0.85, n)) * (1.0 - fire);
         // While it appears and burns away, its end is white hot.
         totalEmissiveRadiance += vec3(1.0, 0.72, 0.34) * 1.6 * step(0.0, along) * (1.0 - smoothstep(0.0, 0.14, grown));`,
       );

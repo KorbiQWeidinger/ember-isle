@@ -25,7 +25,7 @@ from reduce import raster, unit, vertex_normals  # noqa: E402
 
 POINTS = 9_000_000
 #         clumps, grid of each card, picture, wood triangles, wood picture
-LEVELS = [(78, 3, 2048, 1000, 704), (30, 2, 1024, 240, 256)]
+LEVELS = [(78, 3, 2048, 1700, 704), (30, 2, 1024, 420, 256)]
 FAR = (256, 512)  # one of the three pictures
 
 
@@ -195,13 +195,15 @@ def join(parts):
 
 
 def wood_mesh(d, triangles, size):
-    p, f = fast_simplification.simplify(d["wp"], d["wf"], target_count=triangles, agg=9)
-    # Where a branch was cut off, the simplified mesh spans triangles through the air. Those go.
-    middle = np.stack([p[f].mean(1)] + [(p[f[:, k]] + p[f[:, (k + 1) % 3]]) / 2 for k in range(3)], 1)
-    off = d["wtree"].query(middle.reshape(-1, 3), workers=2)[0].reshape(-1, 4).max(1)
-    good = off < (0.09 if triangles > 500 else 0.2)
-    print(f"  {(~good).sum()} of {len(f)} triangles of the wood hang in the air")
-    f = f[good]
+    # As gently as the number of triangles allows: a rough cut leaves splinters at the ends of the branches.
+    for rough in (5, 6, 7, 8, 9):
+        p, f = fast_simplification.simplify(d["wp"], d["wf"], target_count=triangles, agg=rough)
+        if len(f) < triangles * 1.25:
+            break
+    # Triangles up in the crown that span through the air between two branches go.
+    middle = np.concatenate([p[f].mean(1)] + [(p[f[:, k]] + p[f[:, (k + 1) % 3]]) / 2 for k in range(3)])
+    off = d["wtree"].query(middle, workers=2)[0].reshape(4, -1).max(0)
+    f = f[(off < (0.15 if triangles > 500 else 0.35)) | (p[f][:, :, 1].min(1) < 3)]
     n = vertex_normals(p, f)
     chart = xatlas.ChartOptions()
     chart.max_iterations = 2

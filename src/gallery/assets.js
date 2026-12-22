@@ -21,7 +21,7 @@ import { loadShards } from "../slam.js";
 import { createSpeech } from "../speech.js";
 import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
-import { loadPlants, plantMaterial } from "../terrain.js";
+import { loadPlants, plantMaterial, TINT } from "../terrain.js";
 import { CATALOGUE } from "./catalogue.js";
 
 let audio; // made with the first voice
@@ -353,7 +353,7 @@ async function plant(entry) {
   const find = await plants;
   return single((kind) => {
     const { geometry, material, high } = find(kind);
-    return { geometry, material: plantMaterial(material, { range: 1000, high, time: { value: 0 } }) };
+    return { geometry, material: plantMaterial(material, { range: 1000, high, time: { value: 0 }, tint: TINT[kind] }) };
   }, entry);
 }
 

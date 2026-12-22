@@ -1,6 +1,6 @@
-"""The small plants of public/plants.glb: grass on three crossed cards, ferns and mushrooms as light meshes.
+"""The small plants of public/plants.glb: grass and fern on crossed cards, mushrooms as a light mesh.
 
-  python plants.py <folder with the points and world/unpack.py's fern.npz and mushrooms.npz> out.glb
+  python plants.py <folder with the points and world/unpack.py's mushrooms.npz> out.glb
 """
 import io
 import json
@@ -21,12 +21,12 @@ from scipy.spatial import cKDTree  # noqa: E402
 folder, out = sys.argv[1:]
 
 
-def grass():
-    """The clump from three sides, 0.55 m high. Lit like the ground it grows from."""
-    d = np.load(f"{folder}/grass.npz")
+def crossed(name, height):
+    """The clump photographed from three sides. Lit like the ground it grows from."""
+    d = np.load(f"{folder}/{name}.npz")
     p, c = d["P"].astype(np.float32), d["C"].astype(np.float32)
     p -= [np.median(p[:, 0]), p[:, 1].min(), np.median(p[:, 2])]
-    p *= 0.55 / np.percentile(p[:, 1], 99.9)
+    p *= height / np.percentile(p[:, 1], 99.9)
     reach = np.percentile(np.hypot(p[:, 0], p[:, 2]), 98.5)
     w, h = 512, 384
     atlas = np.zeros((h * 2, w * 2, 4), np.float32)
@@ -34,14 +34,14 @@ def grass():
     for i in range(3):
         a = i * np.pi / 3
         right, toward = np.array([np.cos(a), 0, -np.sin(a)]), np.array([np.sin(a), 0, np.cos(a)])
-        s = np.stack([(p @ right + reach) / (2 * reach) * w / h, p[:, 1] / 0.56, p @ toward], -1)
+        s = np.stack([(p @ right + reach) / (2 * reach) * w / h, p[:, 1] / (height * 1.02), p @ toward], -1)
         img, cov, _, _ = photograph(s, c, np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0]), np.zeros(2), np.array([w / h, 1.0]), h)
         x, y = i % 2, i // 2
         rim = np.minimum(np.arange(w), w - 1 - np.arange(w))
         atlas[y * h : y * h + h, x * w : x * w + w] = np.dstack([img[:h, :w], cov[:h, :w] * np.clip(rim / 3, 0, 1)])
         k = len(P)
         for e, r in ((0, 0), (1, 0), (1, 1), (0, 1)):
-            P.append(right * (e * 2 - 1) * reach + [0, r * 0.56, 0] + toward * 0.10 * (r - 0.4))
+            P.append(right * (e * 2 - 1) * reach + [0, r * height * 1.02, 0] + toward * 0.10 * (r - 0.4))
             N.append(unit(np.array([0, 1.0, 0]) + right * (e - 0.5) * 0.5))
             UV.append(((x + 0.004 + e * 0.992) / 2, (y + 1 - 0.004 - r * 0.99) / 2))
         F += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
@@ -62,8 +62,8 @@ def solid(name, height, triangles, size, tint=(1, 1, 1)):
 
 
 PLANTS = {
-    "grass": grass(),
-    "fern": solid("fern", 0.62, 1000, 1024, (0.95, 0.88, 0.8)),
+    "grass": crossed("grass", 0.55),
+    "fern": crossed("fern", 0.62),
     "mushrooms": solid("mushrooms", 0.24, 800, 512),
 }
 blob = bytearray()
@@ -90,7 +90,7 @@ for i, (name, d) in enumerate(PLANTS.items()):
     Image.fromarray(d["color"]).save(f, "WEBP", quality=84, method=6, exact=True)
     g["images"].append(dict(bufferView=view(f.getvalue()), mimeType="image/webp"))
     g["textures"].append(dict(extensions=dict(EXT_texture_webp=dict(source=i))))
-    g["materials"].append(dict(name=name, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=0, roughnessFactor=0.95)) | (dict(alphaMode="MASK") if name == "grass" else {}))
+    g["materials"].append(dict(name=name, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=0, roughnessFactor=0.95)) | (dict(alphaMode="MASK") if name != "mushrooms" else {}))
     a = dict(POSITION=accessor(d["p"].astype("<f4"), "VEC3", 5126), NORMAL=accessor(d["n"].astype("<f4"), "VEC3", 5126), TEXCOORD_0=accessor(d["uv"].astype("<f4"), "VEC2", 5126))
     g["meshes"].append(dict(name=name, primitives=[dict(attributes=a, indices=accessor(d["f"].reshape(-1, 1).astype("<u2"), "SCALAR", 5123), material=i)]))
     g["nodes"].append(dict(name=f"{name}_0", mesh=i))

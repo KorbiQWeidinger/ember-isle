@@ -92,7 +92,7 @@ function createGround() {
             float core = 1.0 - smoothstep(0.0, width * 0.6 + 0.002, k);
             vec3 col = mix(vec3(0.07, 0.09, 0.12), vec3(0.26, 0.62, 0.82), core * 0.8 * (1.0 - smoothstep(0.3, 1.8, age)));
             float frost = reached * away * (0.25 + 0.55 * smoothstep(0.35, 0.8, n));
-            c = vec4(mix(vec3(0.66, 0.78, 0.86), col, dark * step(0.001, width)), max(frost * 0.75, dark * reached * away) * old);
+            c = vec4(mix(vec3(0.66, 0.78, 0.86), col, dark * step(0.001, width)), max(frost * 0.5, dark * reached * away) * old);
             // the wave itself
             float crest = smoothstep(front - 0.75, front - 0.05, edge) * (1.0 - smoothstep(front, front + 0.10, edge));
             crest *= 1.0 - smoothstep(reach - 0.4, reach + 0.4, front);
@@ -250,7 +250,7 @@ async function createSpikes() {
         const r = 1.05 + step * 0.92 + rnd() * 0.5;
         const a = turn + (ray / RAYS) * 6.283 + (rnd() - 0.5) * 0.34 + Math.sin(step * 1.7 + ray * 2.1) * 0.13;
         const needles = rnd() < 0.45;
-        const h = (needles ? 0.8 : 1.0) * (1 - 0.17 * step) * (0.6 + rnd() * 0.65);
+        const h = (needles ? 0.95 : 1.3) * (1 - 0.17 * step) * (0.6 + rnd() * 0.65);
         list.push({
           kind: needles ? 1 : 0, x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, r, h, w: h * (0.8 + rnd() * 0.35),
           turn: a + (rnd() - 0.5) * (needles ? 6.28 : 0.8), lean: (rnd() - 0.4) * 0.35, stays: rnd() * 0.35,

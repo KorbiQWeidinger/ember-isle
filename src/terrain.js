@@ -305,10 +305,11 @@ function groundGeometry() {
 
 // --- grass, leaves and stones --------------------------------------------------------
 
+export const TINT = { grass: [1.04, 0.9, 0.68], fern: [1.05, 0.92, 0.8] };
 const RANGE = { grass: 22, fern: 20, mushrooms: 11, leaves: 17 }; // m from which they are not drawn
 
 /** Prepares the material of a plant: wind, shrinks away in the distance, lit like the ground it grows from. */
-export function plantMaterial(material, { range, high, time }) {
+export function plantMaterial(material, { range, high, time, tint = [1, 1, 1] }) {
   material.side = THREE.DoubleSide;
   material.roughness = 1;
   const cut = material.alphaTest > 0;
@@ -334,7 +335,7 @@ export function plantMaterial(material, { range, high, time }) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHigh;").replace(
       "#include <color_fragment>",
       `#include <color_fragment>
-      diffuseColor.rgb *= mix(0.4, 1.05, smoothstep(0.0, 0.6, vHigh))${cut ? " * vec3(1.04, 0.90, 0.68)" : ""}; // dark between the stems`,
+      diffuseColor.rgb *= mix(0.4, 1.05, smoothstep(0.0, 0.6, vHigh)) * vec3(${tint.map((c) => c.toFixed(2)).join(", ")}); // dark between the stems`,
     );
   };
   return wintry(material, { settle: 0.4 });
@@ -489,7 +490,7 @@ export async function createTerrain(scene, items) {
   const areas = scatter(scene, leafGeometry(), leafMaterial(t.leaves), spots.leaves, RANGE.leaves);
   for (const kind of ["grass", "fern", "mushrooms"]) {
     const { geometry, material, high } = plants(kind);
-    areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], high, time }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
+    areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], high, time, tint: TINT[kind] }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
   }
   const mesh = new THREE.Mesh(groundGeometry(), groundMaterial(t, groundMask(items)));
   mesh.receiveShadow = true;

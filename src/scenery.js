@@ -41,7 +41,7 @@ function plan() {
   put("oak_red", -8.6, -25.4, { s: 1.05, turn: 2.6, r: 0.6, sink: 0.08 });
   put("pine_cedar", 5.9, -27.6, { s: 0.9, turn: 1.2, r: 0.7, sink: 0.05 });
   put("pine_fir", -13.4, -44, { s: 1.0, turn: 4, r: 0.5, sink: 0.05 });
-  put("rock_standing", 3.7, -26, { s: 1.0, turn: 0.4, r: 0.6, sink: 0.08 });
+  put("rock_standing", 3.7, -26, { s: 1.1, turn: 0.4, r: 0.7, sink: 0.3 });
   put("rock_mossy", -5.3, -11.4, { s: 0.8, turn: 1.4, r: 0.95, sink: 0.24 });
   put("stump", -10.6, -1.5, { s: 0.9, turn: 1, r: 0.7, sink: 0.04 });
   put("rock_heap", 6.7, -34, { s: 1.1, turn: 2.2, r: 1.0, sink: 0.06 });
@@ -51,7 +51,7 @@ function plan() {
   for (let i = 0; i < 9; i++) {
     const a = Math.PI * 0.5 + ((i + 1.15) / 10.3) * Math.PI * 2;
     const [x, z] = [SHRINE.x + Math.cos(a) * (CLEARING - 0.6), SHRINE.z + Math.sin(a) * (CLEARING - 0.6)];
-    if (edgeDistance(x, z) > 0.4) put("rock_standing", x, z, { s: 1.15 + rnd() * 0.5, turn: -a + Math.PI / 2 + (rnd() - 0.5) * 0.6, r: 0.9, sink: 0.12 });
+    if (edgeDistance(x, z) > 0.4) put("rock_standing", x, z, { s: 1.15 + rnd() * 0.5, turn: -a + Math.PI / 2 + (rnd() - 0.5) * 0.6, r: 0.75, sink: 0.42 });
   }
 
   // The village wall, to both sides of the gate and out into the trees.

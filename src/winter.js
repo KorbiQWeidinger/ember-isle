@@ -86,7 +86,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         float facingUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float grain = wNoise(vWinterPos.xz * 5.0 + vWinterPos.y * 3.0);
         float snow = winterHere.x * smoothstep(0.0, 0.5, facingUp - 0.12 + (grain - 0.5) * 0.35) * ${settle.toFixed(2)};
-        ${leaves ? "snow *= smoothstep(0.42, 0.62, 0.35 * grain + 0.3 * wNoise(vWinterPos.xy * 2.3 + vWinterPos.z) + 1.1 * sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) + 0.2 * facingUp);" : ""}
+        ${leaves ? "snow *= smoothstep(0.50, 0.78, 0.4 * wNoise(vWinterPos.xz * 1.9 + vWinterPos.y * 1.3) + 0.4 * wNoise(vWinterPos.xy * 3.7 + vWinterPos.z * 2.0) + 0.9 * sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))));" : ""}
         ${
           ground
             ? /* glsl */ `
