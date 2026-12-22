@@ -4,32 +4,35 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { setupCottage } from "./cottage.js";
 import { setupCrystal } from "./crystal.js";
+import { COTTAGE, SHRINE } from "./layout.js";
 import { setupLantern } from "./lantern.js";
+import { wintry } from "./winter.js";
 
 // colliders are in the prop's own metres and turn and scale with it:
 //   { type: "circle", x, z, r } or { type: "box", x, z, hx, hz } (hx, hz = half sizes)
-// A box with a height `h` also keeps the camera from looking through it.
+// A collider with a height `h` also keeps the camera from looking through it.
 // floors (optional) are places to stand on: { x0, x1, z0, z1, y }, y = height of the top.
 // setup(model) is optional and may return an update(dt, time) function.
-const PROPS = [
-  {
-    url: "./props/lantern.glb",
-    position: [-0.9, 0, -2.6],
-    rotationY: 0.35,
-    colliders: [{ type: "box", x: 0, z: 0, hx: 0.29, hz: 0.29 }],
-    setup: setupLantern,
-  },
+const LANTERN = {
+  url: "./props/lantern.glb",
+  colliders: [{ type: "box", x: 0, z: 0, hx: 0.29, hz: 0.29 }],
+  setup: setupLantern,
+};
+export const PROPS = [
+  { ...LANTERN, position: [-2.1, 0, -4.6], rotationY: 0.35 },
+  { ...LANTERN, position: [-5.4, 0, -28.6], rotationY: 0.6 },
   {
     url: "./props/crystal.glb",
-    position: [2.1, 0, -4.4],
+    position: [SHRINE.x, 0, SHRINE.z],
     rotationY: -0.35,
+    scale: 2.2,
     colliders: [{ type: "box", x: 0, z: 0, hx: 0.24, hz: 0.24 }],
     setup: setupCrystal,
   },
   {
     url: "./props/cottage.glb",
-    position: [4, 0, -17],
-    rotationY: 0.3,
+    position: [COTTAGE.x, 0, COTTAGE.z],
+    rotationY: COTTAGE.turn,
     colliders: [
       { type: "box", x: 0, z: 0, hx: 3.95, hz: 2.4, h: 4.4 }, // house
       { type: "box", x: -0.09, z: 2.9, hx: 1.6, hz: 0.7, h: 4 }, // front bay with the door
@@ -53,11 +56,12 @@ const PROPS = [
   },
 ];
 
-export function loadProps(scene, list = PROPS) {
+/** solids: more things to keep out of, in the same form as the list but without a model. */
+export function loadProps(scene, solids = [], list = PROPS) {
   const loader = new GLTFLoader();
   const updates = [];
 
-  const colliders = list.flatMap(({ position, rotationY = 0, scale = 1, colliders = [] }) => {
+  const colliders = [...list, ...solids].flatMap(({ position, rotationY = 0, scale = 1, colliders = [] }) => {
     const cos = Math.cos(rotationY);
     const sin = Math.sin(rotationY);
     return colliders.map((c) => ({
@@ -77,7 +81,6 @@ export function loadProps(scene, list = PROPS) {
     floors.map((f) => ({ ...f, y: f.y * scale, ox: position[0], oz: position[2], cos: Math.cos(rotationY) / scale, sin: Math.sin(rotationY) / scale })),
   );
 
-  // Models stream in after the game has started; colliders work from the first frame.
   const ready = Promise.all(
     list.map(async ({ url, position, rotationY = 0, scale = 1, setup }) => {
       try {
@@ -90,6 +93,12 @@ export function loadProps(scene, list = PROPS) {
         model.scale.setScalar(scale);
         const update = setup?.(model);
         if (update) updates.push(update);
+        // After setup, which gives some materials shaders of their own.
+        const seen = new Set();
+        model.traverse((o) => {
+          if (o.material?.isMeshStandardMaterial && !seen.has(o.material)) wintry(o.material, { settle: url.includes("crystal") ? 0.5 : 0.9 });
+          seen.add(o.material);
+        });
         scene.add(model);
       } catch (err) {
         console.error(`Could not load prop ${url}`, err);
@@ -107,6 +116,7 @@ export function loadProps(scene, list = PROPS) {
       const nx = THREE.MathUtils.clamp(lx, -c.hx, c.hx);
       const nz = THREE.MathUtils.clamp(lz, -c.hz, c.hz);
       const gap = Math.hypot(lx - nx, lz - nz);
+      if (c.r < 0) continue;
       const reach = radius + c.r;
       if (gap >= reach) continue;
       if (gap > 1e-6) {
@@ -143,7 +153,8 @@ export function loadProps(scene, list = PROPS) {
       const dz = (to.x - from.x) * c.sin + (to.z - from.z) * c.cos;
       let enter = 0;
       let leave = clear;
-      for (const [a, d, half] of [[ax, dx, c.hx + margin], [az, dz, c.hz + margin]]) {
+      if (c.r < 0) continue;
+      for (const [a, d, half] of [[ax, dx, c.hx + c.r + margin], [az, dz, c.hz + c.r + margin]]) {
         if (Math.abs(d) < 1e-6) {
           if (Math.abs(a) > half) leave = -1;
           continue;
@@ -161,6 +172,13 @@ export function loadProps(scene, list = PROPS) {
 
   return {
     ready,
+    /** Adds a round obstacle that comes up later, h metres high. Returns it; r = -1 takes it away again. */
+    addSolid(x, z, r, h = 0) {
+      const c = { x, z, cos: 1, sin: 0, hx: 0, hz: 0, r, h };
+      colliders.push(c);
+      if (h > 0) walls.push(c);
+      return c;
+    },
     resolveCollisions,
     floorHeight,
     clearView,

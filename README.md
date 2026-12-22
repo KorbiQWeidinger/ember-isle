@@ -2,7 +2,9 @@
 
 A free browser game, built for phones first (Three.js + Vite).
 
-**Step 1:** the elf and her fox form walking around in an empty space.
+**Chapter one, "Frost at the gate":** a golden evening at the edge of the village. The hero walks through the gate to the
+last burning ember crystal. It goes out, winter breaks over the island and the golem wakes. When he knocks her down for the
+first time she gets up as a fox. Once he is beaten the crystal burns again and the snow draws back. All of it without a word.
 
 - **Phone:** drag on the left half to walk, push further to run. Drag on the right half to turn and tilt the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
@@ -11,16 +13,17 @@ A free browser game, built for phones first (Three.js + Vite).
   Pair it with the computer or phone, open the game and press any button so the browser notices it.
 - **Jump:** press A on a controller, Space, or flick up on the right half of a phone. Works for forms that have a `jump()`, see `src/fox.js`.
 - **Change form:** press Y on a controller, F, or hold a thumb still on the right half. You start as the elf;
-  the other form is the fox.
+  the other form is the fox. She only finds it when the golem first knocks her down; `?form=fox` starts with it.
 - **Strike:** X on a controller, left click or J, or a short tap on the right half. Keep pressing for a combo; the fourth blow hits twice as hard.
-- **Golem:** he guards the ground left of the cottage and chases you if he sees you. When he raises his fist, run off the frost or
+- **Golem:** he sleeps beside the crystal in the clearing beyond the gate and wakes when its fire dies. When he raises his fist, run off the frost or
   jump over the wave, then strike while he catches his breath. At other times his stone turns most of the blow.
   Nothing is shown in numbers: ember cracks spread over him, and frost creeps up on you with each slam you take. Five are too many.
-  `?at=-3,-3.5,200` starts near him, `?golem=off` leaves him out.
+  `?golem=off` leaves him out.
+- **Jump into the story:** `?moment=evening`, `dying`, `frost`, `fight`, `thaw` or `free`.
 - **Controls screen:** Menu on a controller, Esc, or a tap with three fingers. The game waits while it is open.
   Nothing else is ever drawn over the picture: no buttons, bars or hints while playing.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
-  `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage,
+  `?at=x,z,facing` starts somewhere else, for example `?at=-4.2,-30,172` in front of the crystal,
   `?form=fox` to start in the other form, `?clip=sit` to repeat one of that form's clips or `?burn=0.45` to freeze the change.
 
 ## Develop
@@ -47,12 +50,19 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/controls-screen.js`, `src/controls-screen.css`: the controls screen; pictures in `src/ui/`, made by `tools/controls-screen/`.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
+- `src/layout.js`: where everything is: start, gate, paths, clearing, crystal, golem.
+- `src/chapter.js`: chapter one, moment by moment.
+- `src/winter.js`: snow, rime and ice on everything, spreading from the crystal and thawing again; falling snow.
+- `src/sky.js`: sky, mountains, fog and sun, from golden evening to deep winter.
+- `src/terrain.js`: the ground, its paths and grass, and the edge of the walkable land. `src/shadowEdge.js` softens shadows at their border.
+- `src/scenery.js`: trees, rocks, ice, gate and walls from `public/world.glb` (prepared by `tools/world/`), drawn in levels of detail.
+- `src/loading.js`: downloads all models; the crystal on the loading screen lights up as they arrive.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
 - `src/audio.js`: the way out for music and sounds; starts them after the first click, tap or key press.
 - `src/music.js`: the moods "calm", "frost", "fight" and "warm", their tracks in `public/music/` and how they blend.
-- `src/main.js`: scene, lighting, floor, movement and the follow camera.
+- `src/main.js`: puts it all together: movement, follow camera and the drawing loop.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
   `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender;
   `tools/music/` plays the sketches of the music;
