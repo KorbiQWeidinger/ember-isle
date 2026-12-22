@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { loadFox } from "./fox.js";
 import { loadProps } from "./props.js";
+import { createShapeshifter } from "./transform.js";
 
 const params = new URLSearchParams(location.search);
 const BG = 0xbab2a7;
@@ -69,8 +71,11 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const scout = await loadCharacter();
-scene.add(scout.root);
+const [hero, fox] = await Promise.all([loadCharacter(), loadFox()]);
+const shifter = createShapeshifter(scene, hero, fox);
+// She starts as the fox; ?form=hero starts in the other form.
+if (params.get("form") !== "hero") shifter.settle("fox");
+await renderer.compileAsync(scene, camera); // no hitch at the first switch
 
 const props = loadProps(scene);
 
@@ -81,6 +86,7 @@ const cam = {
   yaw: 0, // start looking at her face
   pitch: 0.16, // low enough to see roofs; drag up or down to change
   dist: 4,
+  zoom: 1,
   target: new THREE.Vector3(0, 0.85, 0),
   height: 0.85, // of the point it looks at, above her feet
   clear: 1, // drops below 1 while a wall is in the way
@@ -90,15 +96,20 @@ const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
 const WALK = 1.5;
 const RUN = 3.4;
 const PLAYER_RADIUS = 0.28;
+const FOX_RADIUS = 0.4; // longer than wide, so keep the nose out of walls
 let turnRate = 0;
 
+// ?clip=sit repeats one of the fox's clips (names: tools/fox/README.md)
+const showClip = params.get("clip");
+// ?burn=0.45 freezes the switch at that second (starts from ?form)
+const burn = params.has("burn") ? Number(params.get("burn")) : null;
 // Debug views for checking the model: ?pose=front|side|back|three
 const pose = params.get("pose");
 if (pose) {
   cam.yaw = { front: 0, side: Math.PI / 2, back: Math.PI, three: 0.6 }[pose] ?? 0;
   cam.pitch = 0.08;
   cam.dist = 2.6;
-  cam.target.y = cam.height = 0.75;
+  cam.target.y = cam.height = burn !== null ? 1 : shifter.form === "fox" ? 0.45 : 0.75;
 }
 const demoWalk = params.has("walk");
 // Start somewhere else: ?at=x,z,facing (degrees, 180 = into the scene)
@@ -108,6 +119,14 @@ if (at) {
   player.heading = THREE.MathUtils.degToRad(at[2] ?? 180);
   cam.yaw = player.heading + Math.PI;
   cam.target.set(at[0], cam.height, at[1] ?? 0);
+}
+if (burn !== null) {
+  shifter.toggle();
+  player.pos.z = -burn * RUN;
+  for (let s = 0; s < burn; s += 1 / 120) {
+    player.pos.z += RUN / 120;
+    shifter.update(1 / 120, player.pos, 0, RUN, 0);
+  }
 }
 
 function resize() {
@@ -127,6 +146,10 @@ const move = new THREE.Vector3();
 function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
+  if (input.transform && !pose) shifter.toggle();
+  const isFox = shifter.form === "fox";
+  const walkSpeed = isFox ? fox.walkSpeed : WALK;
+  const runSpeed = isFox ? fox.runSpeed : RUN;
   cam.yaw -= input.look;
   if (input.tilt) cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.tilt, -0.12, 0.9);
 
@@ -146,22 +169,22 @@ function frame() {
     const step = diff * Math.min(1, dt * 10);
     player.heading += step;
     turnRate = step / dt;
-    targetSpeed = mag > 0.85 || input.run ? RUN * mag : WALK * Math.min(1, mag / 0.85);
+    targetSpeed = mag > 0.85 || input.run ? runSpeed * mag : walkSpeed * Math.min(1, mag / 0.85);
   } else {
     turnRate *= 0.8;
   }
   player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7);
+  player.speed = Math.max(player.speed, shifter.minSpeed);
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
-  props.resolveCollisions(player.pos, PLAYER_RADIUS);
+  props.resolveCollisions(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
   const step = props.floorHeight(player.pos.x, player.pos.z) - player.pos.y;
   player.pos.y += step * Math.min(1, dt * 12);
   props.update(dt, clock.elapsedTime);
 
-  scout.root.position.copy(player.pos);
-  scout.root.rotation.y = player.heading;
-  scout.update(dt, pose ? 0 : player.speed, turnRate);
+  if (showClip) fox.show(showClip);
+  if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate);
 
   // Camera follows smoothly; slowly drifts behind her while she walks.
   if (player.speed > 0.3 && !input.looking && !pose) {
@@ -169,13 +192,19 @@ function frame() {
     behind = Math.atan2(Math.sin(behind), Math.cos(behind));
     cam.yaw += behind * Math.min(1, dt * 0.6) * Math.min(1, player.speed / WALK);
   }
+  // The fox is lower and closer to the ground.
+  if (!pose) {
+    cam.height += ((isFox ? 0.55 : 0.85) - cam.height) * Math.min(1, dt * 3);
+    cam.zoom += ((isFox ? 0.8 : 1) - cam.zoom) * Math.min(1, dt * 3);
+  }
+  const dist = cam.dist * cam.zoom;
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
   cam.target.y += (player.pos.y + cam.height - cam.target.y) * Math.min(1, dt * 6);
   camera.position.set(
-    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
-    cam.target.y + Math.sin(cam.pitch) * cam.dist,
-    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
+    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist,
+    cam.target.y + Math.sin(cam.pitch) * dist,
+    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist,
   );
   // Come closer at once when a wall gets between, ease back out afterwards.
   const clear = Math.max(props.clearView(cam.target, camera.position), 0.25);
