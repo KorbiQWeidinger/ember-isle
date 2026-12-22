@@ -71,7 +71,7 @@ def pad():
         k = Image.open(OUT/'mask-rune.png').resize((92, 92)); im = Image.new('L', (w, h)); im.paste(k, (int(x)-46, y-46)); glow(np.asarray(im, 'f4')/255)
     dx, dy = np.abs(p.x-(C-156)), np.abs(p.y-446); q = np.maximum(np.minimum(24-dx, 68-dy), np.minimum(68-dx, 24-dy)); e = disc(C-156, 446, 84)
     z = np.where(e > 0, flatz+5*sm(0, 6, e)-12*sm(8, 14, e), z); z = np.where(q > 0, flatz+18*sm(0, 7, q), z); dark = np.maximum(dark, sm(0, 2, q))
-    for s, x, y, on in (('Y', C+282, 200, 1), ('A', C+282, 336, 1), ('X', C+214, 268, 0), ('B', C+350, 268, 1)):
+    for s, x, y, on in (('Y', C+282, 200, 1), ('A', C+282, 336, 1), ('X', C+214, 268, 1), ('B', C+350, 268, 1)):
         q = disc(x, y, 35); z = np.where(q > -7, flatz-4, z); z = np.where(q > 0, flatz+22*np.sqrt(np.clip(1-(1-np.clip(q/16, 0, 1))**2, 0, 1)), z); dark = np.maximum(dark, sm(0, 2, q))
         if on: metal = np.maximum(metal, sm(-7, -5, q)*(1-sm(-1, 1, q)))
         t = text(p, s, x, y-1, 52)

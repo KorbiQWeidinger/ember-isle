@@ -1,7 +1,7 @@
 """Shrink the rendered pieces to the sizes the game shows and write them to src/ui/."""
 from PIL import Image
 from paths import OUT, UI
-WIDTH = {**{f'medal-{n}': 288 for n in ('move', 'look', 'jump', 'hold', 'three')},
+WIDTH = {**{f'medal-{n}': 288 for n in ('move', 'look', 'jump', 'strike', 'hold', 'three')},
          'controller': 1240, 'wood': 1024, 'mouse': 200, 'key': 192, 'key-lit': 192}
 for name, w in WIDTH.items():
     im = Image.open(OUT/f'{name}.png'); im = im.resize((w, round(im.height*w/im.width)), Image.LANCZOS)
