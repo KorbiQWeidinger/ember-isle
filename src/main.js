@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import "./shadowEdge.js";
+import { createAudio } from "./audio.js";
 import { createChapter } from "./chapter.js";
 import { createControls } from "./controls.js";
 import { createControlsScreen } from "./controls-screen.js";
@@ -9,6 +10,7 @@ import { loadFox } from "./fox.js";
 import { loadGolem } from "./golem.js";
 import { GOLEM, START, TERRITORY } from "./layout.js";
 import { createLoading } from "./loading.js";
+import { createMusic } from "./music.js";
 import { loadProps } from "./props.js";
 import { loadScenery, SOLIDS } from "./scenery.js";
 import { createSky } from "./sky.js";
@@ -64,6 +66,9 @@ const shifter = createShapeshifter(scene, hero, fox);
 if (params.get("form") === "fox") shifter.settle("fox");
 const controls = createControls(renderer.domElement);
 const controlsScreen = createControlsScreen();
+const audio = createAudio();
+const music = createMusic(audio);
+music.play("calm");
 
 const chapter = createChapter({
   crown: scenery.crown,
@@ -204,7 +209,11 @@ function frame() {
   const realDt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(realDt);
   // The world waits while the controls screen is open.
-  if (controlsScreen.update(input)) {
+  const waiting = controlsScreen.update(input);
+  audio.hush(waiting);
+  if (input.device === "pad" && (input.jump || input.transform)) audio.wake(); // counts as a key press in some browsers
+  music.update();
+  if (waiting) {
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
     return;
@@ -289,6 +298,7 @@ function frame() {
   props.update(dt, clock.elapsedTime);
   // Nothing can touch her in the burning leap between her forms.
   golem?.update(dt, player.pos, player.pos.y, safe <= 0 && !shifter.busy, down <= 0);
+  music.play(chapter.music);
 
   if (showClip) shifter.current.show(showClip);
   if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate, ground);
