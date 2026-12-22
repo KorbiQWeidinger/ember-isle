@@ -17,4 +17,4 @@ npx -y @gltf-transform/cli@4 meshopt d.glb public/fox.glb --level medium
 one `leap` and sets the size (0.87 m at the ear tips). It prints the ground speed of each gait; `src/fox.js` uses them.
 
 Clips: idle, stretch, sniff, sit, alert, look, eat, walk, trot, run, sprint, attack, dead, leap.
-See one in the game with `?pose=side&clip=sit`. `eat`, `sprint`, `attack` and `dead` are not used in play yet.
+See one in the game with `?form=fox&pose=side&clip=sit`. `eat`, `sprint`, `attack` and `dead` are not used in play yet.

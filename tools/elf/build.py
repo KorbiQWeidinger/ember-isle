@@ -1,0 +1,330 @@
+"""python build.py meshy-elf.glb out.glb : prepares the animated elf from Meshy for the game.
+
+Her download has walk and run but no standing idle and no leap. This script makes both out of poses in
+the clips she does have (mostly the start, take-off and landing of the backflip), puts every clip on the
+ground, gives them plain names and sets her size. Only numpy is needed.
+"""
+import json
+import struct
+import sys
+import numpy as np
+
+SRC, OUT = sys.argv[1:3]
+FPS = 30
+HEIGHT = 1.65  # metres, to the top of her hair
+# our name: Meshy's name, how it is set on the ground
+#   steps: loop, lowest point of every frame on the floor or above; first: by its first frame; low: by its lowest frame
+CLIPS = {
+    'walk': ('Walking', 'steps'), 'run': ('Running', 'steps'), 'strut': ('Confident_Strut', 'steps'),
+    'backstep': ('BackLeft_run_inplace', 'steps'), 'sneakback': ('Cautious_Crouch_Walk_Backward', 'steps'),
+    'backflip': ('Backflip', 'first'), 'cast': ('Charged_Spell_Cast_1', 'first'), 'sit': ('Chair_Sit_Idle_F', 'low'),
+    'rise': ('Arise', 'low'), 'knockback': ('BeHit_FlyUp_inplace', 'low'), 'shock': ('Electrocuted_Fall', 'first'),
+    'dead': ('dying_backwards', 'first'), 'fall': ('Climb_Attempt_and_Fall_5', 'low'),
+    'climbup': ('climbing_up_wall', None), 'climbdown': ('climbing_down_wall', None), 'rope': ('Climb_Up_Rope', None),
+    'climbleft': ('Climb_Left_with_Both_Limbs_inplace', None), 'climbright': ('Climb_Right_with_Both_Limbs_inplace', None)}
+
+raw = open(SRC, 'rb').read()
+n = struct.unpack('<I', raw[12:16])[0]
+g = json.loads(raw[20:20 + n])
+blob = bytearray(raw[28 + n:])
+KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+
+
+def read(i):
+    a = g['accessors'][i]
+    v = g['bufferViews'][a['bufferView']]
+    assert 'byteStride' not in v
+    o = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+    w = WIDTH[a['type']]
+    return np.frombuffer(bytes(blob[o:o + a['count'] * w * np.dtype(KIND[a['componentType']]).itemsize]), KIND[a['componentType']]).reshape(-1, w)
+
+
+def add(arr, kind):
+    while len(blob) % 4:
+        blob.append(0)
+    arr = np.asarray(arr, np.float32)
+    g['bufferViews'].append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': arr.nbytes})
+    blob.extend(arr.tobytes())
+    a = {'bufferView': len(g['bufferViews']) - 1, 'componentType': 5126, 'count': len(arr), 'type': kind}
+    if kind == 'SCALAR':
+        a['min'], a['max'] = [float(arr.min())], [float(arr.max())]
+    g['accessors'].append(a)
+    return len(g['accessors']) - 1
+
+
+# Quaternions are x, y, z, w in the last axis.
+def qmul(a, b):
+    ax, ay, az, aw = np.moveaxis(a, -1, 0)
+    bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def rot(q, v):
+    u, w = q[..., :3], q[..., 3:]
+    t = 2 * np.cross(u, v)
+    return v + w * t + np.cross(u, t)
+
+
+def unit(v):
+    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+
+
+def about(axis, angle):
+    """Turn about 'x' (her left), 'y' (up) or 'z' (forward), one angle in radians per frame."""
+    q = np.zeros((len(angle), 4))
+    q[:, 'xyz'.index(axis)], q[:, 3] = np.sin(angle / 2), np.cos(angle / 2)
+    return q
+
+
+def between(a, b):
+    """Shortest turn that takes direction a to direction b."""
+    a, b = unit(a), unit(b)
+    return unit(np.concatenate([np.cross(a, b), 1 + (a * b).sum(-1, keepdims=True)], -1))
+
+
+def slerp(a, b, k):
+    b = np.where((a * b).sum(-1, keepdims=True) < 0, -b, b)
+    return unit(a + (b - a) * k)  # normalised lerp: close enough for these small steps
+
+
+inv = lambda q: q * [-1, -1, -1, 1]
+nodes = g['nodes']
+ID = {x['name'].replace('mixamorig:', ''): i for i, x in enumerate(nodes)}
+parent = {c: i for i, x in enumerate(nodes) for c in x.get('children', [])}
+order = []
+todo = [i for i in range(len(nodes)) if i not in parent]
+while todo:
+    i = todo.pop(0)
+    order.append(i)
+    todo += nodes[i].get('children', [])
+restT = np.array([x.get('translation', [0, 0, 0]) for x in nodes], float)
+restR = np.array([x.get('rotation', [0, 0, 0, 1]) for x in nodes], float)
+skin = g['skins'][0]
+prim = g['meshes'][0]['primitives'][0]['attributes']
+P, J, W = read(prim['POSITION']).astype(float), read(prim['JOINTS_0']).astype(int), read(prim['WEIGHTS_0']).astype(float)
+IBM = read(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float)
+joints = np.array(skin['joints'])
+ARMATURE = nodes[ID['Armature']]
+UNIT = HEIGHT / P[:, 1].max() * ARMATURE['scale'][0]  # bones are in centimetres; this makes metres at her final size
+ARMATURE['scale'] = [UNIT] * 3
+hips = ID['Hips']
+
+
+def clip(name):
+    a = next(x for x in g['animations'] if x['name'] == name)
+    end = max(read(s['input'])[-1, 0] for s in a['samplers'])
+    t = np.linspace(0, end, round(end * FPS) + 1)
+    T, R = np.repeat(restT[None], len(t), 0), np.repeat(restR[None], len(t), 0)
+    for c in a['channels']:
+        s, i, path = a['samplers'][c['sampler']], c['target']['node'], c['target']['path']
+        k, v = read(s['input'])[:, 0].astype(float), read(s['output']).astype(float)
+        assert s.get('interpolation', 'LINEAR') == 'LINEAR' and path != 'scale'
+        if path == 'rotation':
+            for j in range(1, len(v)):
+                if v[j] @ v[j - 1] < 0:
+                    v[j] *= -1
+        q = np.stack([np.interp(t, k, x) for x in v.T], 1)
+        (R if path == 'rotation' else T)[:, i] = unit(q) if path == 'rotation' else q
+    return T, R
+
+
+def world(T, R):
+    """Bone positions and turns in armature space (centimetres, y up, z forward)."""
+    wT, wR = np.empty_like(T), np.empty_like(R)
+    for i in order:
+        p = parent.get(i)
+        if p is None or p == ID['Armature']:
+            wT[:, i], wR[:, i] = T[:, i], R[:, i]
+        else:
+            wT[:, i], wR[:, i] = wT[:, p] + rot(wR[:, p], T[:, i]), qmul(wR[:, p], R[:, i])
+    return wT, wR
+
+
+def skinned(w, ids):
+    wT, wR = w
+    out = np.zeros((len(wT), len(ids), 3))
+    for k in range(4):
+        j = J[ids, k]
+        local = np.einsum('nij,nj->ni', IBM[j][:, :3, :3], P[ids]) + IBM[j][:, :3, 3]
+        out += W[ids, k][None, :, None] * (rot(wR[:, joints[j]], np.repeat(local[None], len(wT), 0)) + wT[:, joints[j]])
+    return out
+
+
+def part(*names):
+    want = [list(joints).index(ID[x]) for x in names]
+    return np.flatnonzero((W * np.isin(J, want)).sum(1) > .5)
+
+
+SOLE = {s: part(s + 'Foot', s + 'ToeBase') for s in ('Left', 'Right')}
+BODY = np.arange(0, len(P), 3)
+
+
+def turn(R, bone, q):
+    """Turns a bone, and all that hangs on it, by q given in armature space."""
+    wR = world(np.repeat(restT[None], len(R), 0), R)[1]
+    up = wR[:, parent[ID[bone]]] if bone != 'Hips' else np.tile([0, 0, 0, 1.], (len(R), 1))
+    R[:, ID[bone]] = unit(qmul(qmul(qmul(inv(up), q), up), R[:, ID[bone]]))
+
+
+def plant(T, R, side, ankle, foot):
+    """Bends one leg so that its ankle and foot are exactly there, knee staying in its plane."""
+    a, b, c = (ID[side + x] for x in ('UpLeg', 'Leg', 'Foot'))
+    for _ in range(2):  # the second pass removes the rest of the error
+        wT, _r = world(T, R)
+        A, B, C = wT[:, a], wT[:, b], wT[:, c]
+        l1, l2 = np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1)
+        d = np.minimum(np.linalg.norm(ankle - A, axis=1), (l1 + l2) * .999)
+        now = np.arccos(np.clip((unit(A - B) * unit(C - B)).sum(1), -1, 1))
+        want = np.arccos(np.clip((l1 ** 2 + l2 ** 2 - d ** 2) / (2 * l1 * l2), -1, 1))
+        h = unit(np.cross(A - B, C - B)) * np.sin((want - now) / 2)[:, None]
+        turn(R, side + 'Leg', np.concatenate([h, np.cos((want - now) / 2)[:, None]], 1))
+        wT, _r = world(T, R)
+        turn(R, side + 'UpLeg', between(wT[:, c] - A, ankle - A))
+    wR = world(T, R)[1]
+    R[:, c] = unit(qmul(inv(wR[:, b]), foot))
+
+
+def ground(T, R, how):
+    low = skinned(world(T, R), BODY)[:, :, 1].min(1)
+    if how == 'steps':
+        # runs leave the floor, so only push frames up that would sink, after setting the lowest steps on it
+        T[:, hips, 1] -= np.percentile(low, 25)
+        low = low - np.percentile(low, 25)
+        push = np.maximum(-low, 0)
+        for _ in range(2):
+            push = np.maximum(push, (np.roll(push, 1) + np.roll(push, -1)) / 2)
+        T[:, hips, 1] += push
+    elif how:
+        T[:, hips, 1] -= low[0] if how == 'first' else low.min()
+
+
+def pace(T, R):
+    """Ground speed the steps are made for, in m/s: how fast the foot on the floor moves back.
+    Also where in the loop the left foot lands (0 to 1)."""
+    w = world(T, R)
+    p = [skinned(w, ids) * UNIT for ids in SOLE.values()]
+    low = np.stack([x[:, :, 1].min(1) for x in p], 1)
+    z = np.stack([x[:, :, 2].mean(1) for x in p], 1)
+    v = -np.diff(z, axis=0) * FPS
+    foot = low[:-1].argmin(1)
+    v = v[np.arange(len(v)), foot][low[:-1].min(1) < .03]
+    return np.median(v), v.std(), z[:-1, 0].argmax() / (len(z) - 1)
+
+
+smooth = lambda x, a, b: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
+clips = {}
+for ours, (theirs, how) in CLIPS.items():
+    T, R = clip(theirs)
+    if how == 'steps':
+        # the game moves her: take out any travel, keep the sway
+        for ax in (0, 2):
+            T[:, hips, ax] -= np.linspace(T[0, hips, ax], T[-1, hips, ax], len(T)) - 0
+            T[:, hips, ax] -= T[:, hips, ax].mean()
+    elif how:
+        T[:, hips, [0, 2]] -= T[0, hips, [0, 2]]
+    ground(T, R, how)
+    clips[ours] = T, R
+
+flipT, flipR = clips['backflip']
+
+
+def flip(at):
+    """Poses of the backflip at these times (seconds)."""
+    f = np.clip(np.asarray(at) * FPS, 0, len(flipT) - 1.001)
+    i, k = f.astype(int), (f % 1)[:, None, None]
+    return flipT[i] * (1 - k) + flipT[i + 1] * k, slerp(flipR[i], flipR[i + 1], k)
+
+
+def idle(seconds=8):
+    """Stands relaxed: breathes, shifts her weight and looks around, both feet staying where they are."""
+    n = seconds * FPS + 1
+    T, R = flip(np.zeros(n))
+    a = np.linspace(0, 2 * np.pi, n)
+    wT, wR = world(T, R)
+    feet = {s: (wT[:, ID[s + 'Foot']].copy(), wR[:, ID[s + 'Foot']].copy()) for s in SOLE}
+    breath, sway = np.sin(a * 2), np.sin(a)
+    T[:, hips] += np.stack([1.1 * sway, -.7 + .25 * breath, .3 * np.cos(a)], 1)
+    turn(R, 'Hips', about('z', -.012 * sway))
+    turn(R, 'Spine', about('x', -.05 - .012 * breath))
+    turn(R, 'Spine1', about('z', .014 * sway))
+    turn(R, 'Spine2', about('x', -.02 - .018 * breath))
+    look = .30 * np.sin(a) ** 3
+    turn(R, 'Neck', qmul(about('y', IDLE_YAW / 2 + look * .4), about('x', np.full(n, IDLE_NOD / 2))))
+    turn(R, 'Head', qmul(about('y', IDLE_YAW / 2 + look * .6), about('x', IDLE_NOD / 2 + .02 * np.sin(a + 1))))
+    for s, m in (('Left', 1), ('Right', -1)):
+        turn(R, s + 'Shoulder', about('z', m * .012 * breath))
+        turn(R, s + 'Arm', about('x', .02 * np.sin(a + m)))
+        plant(T, R, s, *feet[s])
+    return T, R
+
+
+IDLE_YAW, IDLE_NOD = 0., 0.
+head = world(*flip([0]))[1][0, ID['Head']]
+f = rot(qmul(head, inv(world(*[x[:1] for x in clips['walk']])[1][0, ID['Head']])), np.array([0, 0, 1.]))
+IDLE_YAW, IDLE_NOD = -np.arctan2(f[0], f[2]) * .9, np.arcsin(f[1]) * .9
+print('idle: head turned by', np.degrees([IDLE_YAW, IDLE_NOD]).round(1))
+
+
+def leap(seconds=1.0):
+    """Crouch, spring, stretched flight, landing. In place and without height: src/transform.js moves her."""
+    n = round(seconds * FPS) + 1
+    t = np.linspace(0, seconds, n)
+    upT, upR = flip(np.interp(t, [0, .14, .34], [.14, .36, .62]))
+    dnT, dnR = flip(np.interp(t, [.66, .80, 1], [1.33, 1.43, 1.80]))
+    # flight: the longest stride of her run, arms thrown forward as in the take-off
+    T, R = clips['run']
+    w = world(T, R)[0]
+    stride = np.argmax(np.abs(w[:, ID['LeftFoot'], 2] - w[:, ID['RightFoot'], 2]))
+    at = np.interp(t, [.25, .75], [stride - 1.5, stride + 1.5]) % (len(T) - 1)  # keeps the legs moving a little
+    i, k = at.astype(int), (at % 1)[:, None, None]
+    flT, flR = np.repeat(T[[stride]], n, 0), slerp(R[i], R[i + 1], k)
+    arms = [ID[s + x] for s in SOLE for x in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]
+    flR[:, arms] = slerp(flR[:, arms], np.repeat(flip([.60])[1][:, arms], n, 0), .6)
+    # take-off leans back for the flip: bring it upright
+    turn(upR, 'Hips', about('x', .45 * smooth(t, .18, .34)))
+    a, b = (smooth(t, .20, .36)[:, None, None], smooth(t, .58, .76)[:, None, None])
+    T = (upT * (1 - a) + flT * a) * (1 - b) + dnT * b
+    R = slerp(slerp(upR, flR, a), dnR, b)
+    down = .5 * (smooth(t, 0, .1) * (1 - smooth(t, .2, .32)) + smooth(t, .62, .76) * (1 - .5 * smooth(t, .85, 1)))
+    turn(R, 'Neck', about('x', -.5 * down))  # she looks where she is going, not at her feet
+    turn(R, 'Head', about('x', -.6 * down))
+    T[:, hips, [0, 2]] = 0
+    T[:, hips, 1] -= np.minimum(skinned(world(T, R), BODY)[:, :, 1].min(1), 0)
+    return T, R
+
+
+clips['idle'], clips['leap'] = idle(), leap()
+
+g['animations'] = []
+for name in ['idle', 'walk', 'run', 'leap', *[k for k in CLIPS if k not in ('walk', 'run')]]:
+    T, R = clips[name]
+    low = skinned(world(T, R), BODY)[:, :, 1].min(1) * UNIT
+    line = f'{name:10} {(len(T) - 1) / FPS:5.2f} s  lowest point {low.min():+.3f} to {low.max():+.3f} m'
+    if CLIPS.get(name, (0, 0))[1] == 'steps':
+        line += '  pace %.2f m/s (spread %.2f), left foot lands at %.2f' % pace(T, R)
+        line += f'  loop gap {np.degrees(2 * np.arccos(np.clip(abs((R[0] * R[-1]).sum(-1)), 0, 1))).max():.1f} deg'
+    print(line)
+    for j in range(1, len(R)):
+        R[j] *= np.where((R[j] * R[j - 1]).sum(-1, keepdims=True) < 0, -1, 1)
+    time = add(np.arange(len(T))[:, None] / FPS, 'SCALAR')
+    an = {'name': name, 'samplers': [{'input': time, 'output': add(T[:, hips], 'VEC3')}],
+          'channels': [{'sampler': 0, 'target': {'node': hips, 'path': 'translation'}}]}
+    for i in joints:
+        an['channels'].append({'sampler': len(an['samplers']), 'target': {'node': int(i), 'path': 'rotation'}})
+        an['samplers'].append({'input': time, 'output': add(R[:, i], 'VEC4')})
+    g['animations'].append(an)
+
+# Cloth, leather and skin: nothing here is bare metal, and there is nothing around her to reflect.
+m = g['materials'][0]
+m['name'] = 'elf'
+m['pbrMetallicRoughness']['metallicFactor'] = 0
+
+g['buffers'] = [{'byteLength': len(blob)}]
+head = json.dumps(g).encode()
+head += b' ' * (-len(head) % 4)
+blob.extend(b'\0' * (-len(blob) % 4))
+with open(OUT, 'wb') as fh:
+    fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(head) + len(blob)) + struct.pack('<I4s', len(head), b'JSON') + head
+             + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
