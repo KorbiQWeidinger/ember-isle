@@ -108,7 +108,8 @@ export function createMenu(renderer, { looks, state, picture, onLeave }) {
   }
   addEventListener("resize", fit);
   for (const b of buttons) {
-    b.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && choose(b.dataset.id));
+    // Only a mouse that moves chooses, not one that rests where the menu opens.
+    b.addEventListener("pointermove", (e) => e.pointerType === "mouse" && (e.movementX || e.movementY) && chosen !== b.dataset.id && choose(b.dataset.id));
     b.addEventListener("focus", () => choose(b.dataset.id));
     b.addEventListener("click", () => {
       choose(b.dataset.id);
