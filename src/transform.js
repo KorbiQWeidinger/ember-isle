@@ -345,7 +345,8 @@ export function createShapeshifter(scene, hero, fox) {
     shared.burnDir.value.set(fwd.x * 0.9, 0.436, fwd.z * 0.9);
   }
 
-  function update(dt, pos, heading, speed, turnRate) {
+  // ground: height of the floor below, which is lower than pos.y during a jump
+  function update(dt, pos, heading, speed, turnRate, ground = pos.y) {
     shared.burnTime.value += dt;
     if (t >= 0) {
       t += dt;
@@ -374,7 +375,7 @@ export function createShapeshifter(scene, hero, fox) {
       debt %= 1;
     }
     sparks.flow.copy(fwd).multiplyScalar(speed * 0.8);
-    sparks.update(dt, pos.y);
+    sparks.update(dt, ground);
     const lift = fox.root.position.y + 0.5;
     wisps.mesh.visible = heat > 0.02;
     wisps.uniforms.t.value += dt;
