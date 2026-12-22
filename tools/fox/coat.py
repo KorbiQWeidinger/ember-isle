@@ -4,23 +4,15 @@ The oranges are greyer here than in the art because the light in the game makes 
 `paint(p, n)` takes points in millimetres (see head.py) and normals, any side, and returns sRGB 0..1.
 """
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
 import head
 
 C = {k: np.array(v) / 255. for k, v in dict(
-    orange=(210, 122, 70), light=(226, 160, 106), deep=(178, 88, 50), white=(240, 233, 222), shade=(196, 180, 166),
+    orange=(210, 122, 70), light=(222, 148, 92), deep=(178, 88, 50), white=(253, 248, 240), shade=(196, 180, 166),
     black=(40, 29, 27), brown=(104, 56, 34), cream=(230, 204, 172)).items()}
-_n = gaussian_filter(np.random.default_rng(5).standard_normal((64,) * 3), 1.1, mode="wrap")
-_n /= _n.std()
-
 
 def ss(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
-
-
-def noise(p, size):
-    return map_coordinates(_n, (p / size).T, order=1, mode="grid-wrap")
 
 
 def field(p):
@@ -38,30 +30,23 @@ def hollow(p, n):
     return sum(w * np.clip(1 - field(p + n * d) / d, 0, 1) for d, w in ((5, .45), (14, .55)))
 
 
-def flow(p, n):
-    """The lie of the fur."""
-    e = np.stack([.35 * np.ones(len(p)), -np.ones(len(p)), np.where(p[:, 2] > 20, .15, -.4)], 1)
-    neck = ss(-60, -100, p[:, 1])[:, None] * ss(60, 20, p[:, 2])[:, None]
-    e = e * (1 - neck) + neck * np.array([0, -.65, -.75])
-    e -= n * (e * n).sum(1, keepdims=True)
-    return e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-6)
-
-
-def paint(p, n, crease=None):
-    p = p * np.where(p[:, :1] < 0, [-1, 1, 1], [1, 1, 1])
-    n = n * 1.0
+def paint(p, n, fur=None):
+    """fur: height, root and tint of the stroke at each point, from fur.groom."""
+    s = np.where(p[:, :1] < 0, [-1, 1, 1], [1, 1, 1])
+    p, n = p * s, n * s
     x, f, z = p.T
-    e = flow(p, n)
-    lock = sum(noise(p + e * s, 3.0) for s in np.linspace(-13, 13, 13)) / 13 * 2.4      # brush strokes along the fur
+    H, root, tint = fur if fur is not None else (np.full(len(p), .6), p, np.zeros(len(p)))
+    o = np.abs(root * [1, 0, 0]) + root * [0, 1, 1]                     # large areas change stroke by stroke
+    ox, of, oz = (p + (o - p) * .85).T
     c = np.broadcast_to(C["orange"], p.shape).copy()
 
     def mix(col, m):
         nonlocal c
         c = c + (C[col] - c) * np.clip(m, 0, 1)[:, None]
 
-    mix("light", .5 * ss(20, 70, z) * ss(-60, 20, f))
-    mix("light", .75 * ss(24, 8, x) * ss(50, 90, f))                                   # bridge of the nose
-    mix("deep", .55 * ss(-50, -120, f) * ss(-60, 40, z))
+    mix("light", .5 * ss(20, 70, oz) * ss(-60, 20, of))
+    mix("light", .75 * ss(24, 8, ox) * ss(50, 90, of))                                   # bridge of the nose
+    mix("deep", .55 * ss(-50, -120, of) * ss(-60, 40, oz))
     # Eyes: warm patch, dark lids, a wing towards the ear and a tear line towards the mouth
     out, up = head.eye_frame()
     q = p - head.BALL
@@ -78,20 +63,21 @@ def paint(p, n, crease=None):
             d = np.minimum(d, np.linalg.norm(p - u - t[:, None] * (v - u), axis=1) - (wu + (wv - wu) * t))
         return d
     # White muzzle, cheeks and throat
-    edge = np.interp(f, [-66, -40, -10, 25, 58, 80, 102, 125, 150, 172], [-34, 0, 9, -2, -15, -30, -42, -36, -30, -30])
+    edge = np.interp(of, [-66, -40, -10, 25, 58, 80, 102, 125, 150, 172], [-34, 0, 9, -2, -15, -30, -42, -36, -30, -30])
     axis = np.array([0, -92., -106]) / 140.4
-    r = p - np.array([0, -58., -22])
+    r = np.stack([ox, of, oz], 1) - np.array([0, -58., -22])
     r = r - (r @ axis)[:, None] * axis
-    throat = np.degrees(np.arctan2(x, r @ np.array([0, .755, -.656])))
-    white = np.maximum(ss(3.5, -3.5, z - edge + lock * 1.3) * ss(-74, -62, f + lock),
-                       ss(5, -5, throat - 72 + lock * .8) * ss(30, 0, z) * ss(20, -10, f))
+    throat = np.degrees(np.arctan2(ox, r @ np.array([0, .755, -.656])))
+    white = np.maximum(ss(1, -1, oz - edge) * ss(-76, -72, of),
+                       ss(1.5, -1.5, throat - 66) * ss(30, 0, oz) * ss(20, -10, of))
     mix("white", white)
     mix("brown", .8 * ss(10, 0, line([(27, 98, -30), (24, 112, -40)], [2, 5])))        # smudge behind the whisker pad
-    mix("black", ss(1.5, -1.5, line([corner, corner + [17, -26, 0], corner + [22, -48, -5]], [4.6, 3.0, .3])) * ss(0, 1, 40 - q @ head.GAZE))
+    mix("black", ss(1.5, -1.5, line([corner, corner + [17, -26, 0], corner + [22, -48, -5]], [4.8, 3.2, .3])) * ss(0, 1, 40 - q @ head.GAZE))
     lids = head.lid_opening(p)
-    mix("black", ss(4.6, 2.8, lids) * ss(36, 32, ball))
+    rim = np.where(q @ up > -4, 5.0, 2.6)                                             # thick upper lid, fine lower rim
+    mix("black", ss(rim, rim - 1.6, lids) * ss(head.BALL_R + 12, head.BALL_R + 8, ball))
     # Mouth and the parting under the nose
-    mix("black", ss(3.0, 1.5, np.abs(z - head.mouth_line(f))) * ss(54, 62, f) * (x < 52))
+    mix("black", ss(2.6, 1.3, np.abs(z - head.mouth_line(f))) * ss(51, 56, f) * (x < 52))
     mix("black", ss(2.2, 1.0, x) * ss(150, 156, f) * (z < -42) * (z > head.mouth_line(f) - 1))
     # Ears
     u = (p - head.EAR_IN) @ np.array([.30, -.02, .95]) / 100
@@ -109,15 +95,18 @@ def paint(p, n, crease=None):
     v = (p - head.EAR_IN) @ face
     cup = ss(-34, -30, v) * ss(3, -3, v) * ss(.18, .30, w) * ss(-.12, -.05, u) * up
     inside = np.maximum(on * ss(-34, -30, v), cup) * ss(-.25, .15, nm @ face)
-    mix("black", on * (1 - inside) * ss(.30, .62, u + lock * .025))
+    mix("black", on * (1 - inside) * ss(.30, .62, u + tint * .05))
     mix("cream", inside)
     deep = inside * ss(4, -8, v)
     mix("brown", deep * .9)
     mix("black", deep * ss(0, -14, v) * .85)
-    # Locks: lighter towards their tips, darker in the creases
-    if crease is None:
-        crease = hollow(p, n)
-    c = c * (1 + .02 * lock)[:, None]
-    dark = np.array([.74, .66, .62])
-    c = c * (1 - (1 - dark) * np.clip(crease * 1.15, 0, 1)[:, None])
+    # Strokes: lighter towards their points, darker where they part; deep hollows get a soft shade
+    pale = ss(.35, .75, c.min(1))[:, None]                              # white fur has cool, light shadows
+    bare = ss(.16, .28, c.max(1))[:, None]                              # nothing on black
+    part = np.array([.70, .58, .54]) * (1 - pale) + np.array([.84, .84, .87]) * pale
+    c = c * (1 - bare * (1 - part) * (.75 * ss(.62, .22, H))[:, None])
+    c = c + (np.array([255, 226, 180]) / 255 - c) * (bare * (1 - pale) * (.20 * ss(.62, .95, H))[:, None])
+    c = c * (1 + bare * (1 - .6 * pale) * .055 * tint[:, None])
+    dark = np.array([.74, .66, .62]) * (1 - pale) + np.array([.84, .83, .86]) * pale
+    c = c * (1 - (1 - dark) * np.clip(hollow(p, n) * 1.1, 0, 1)[:, None])
     return np.clip(c, 0, 1)
