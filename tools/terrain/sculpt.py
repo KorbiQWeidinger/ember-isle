@@ -18,10 +18,6 @@ def smax(a, b, k):
     return np.maximum(a, b) + h * h * k * 0.25
 
 
-def smin(a, b, k):
-    return -smax(-a, -b, k)
-
-
 class Field:
     def __init__(self, lo, hi, vox):
         self.lo, self.vox = np.array(lo, float), vox
@@ -29,7 +25,7 @@ class Field:
         self.ax = [(l + np.arange(n) * vox).astype(np.float32) for l, n in zip(lo, self.n)]
         self.d = np.full(self.n, 1.0, np.float32)
         self.leaves = np.zeros((0, 3))
-        self.root = np.full(self.n, 1.0, np.float32)
+        self.roots = []   # (x, y, z, radius) along each root; built as real geometry by bake.py
 
     def window(self, lo, hi):
         s = tuple(slice(max(0, int((a - l) / self.vox)), min(n, int((b - l) / self.vox) + 2))
@@ -66,25 +62,8 @@ class Field:
         i = np.argmax(d < 0, -1)
         return np.take_along_axis(P, i[..., None, None], -2)[..., 0, :], (d < 0).any(-1)
 
-    def tube(self, pts, r0, r1):
-        """A root: a chain of capsules getting thinner."""
-        pts = np.array(pts, float)
-        rng = np.random.default_rng(len(pts) * 7)
-        fine = []
-        for a, b in zip(pts[:-1], pts[1:]):
-            for t in np.linspace(0, 1, 5, endpoint=False):
-                fine.append(a + (b - a) * t + rng.normal(0, 0.012, 3))
-        fine.append(pts[-1])
-        for i, (a, b) in enumerate(zip(fine[:-1], fine[1:])):
-            r = r0 + (r1 - r0) * i / len(fine)
-            s, P = self.window(np.minimum(a, b) - r - 0.06, np.maximum(a, b) + r + 0.06)
-            ab = b - a
-            t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
-            q = np.linalg.norm(P - a - t[..., None] * ab, axis=-1) - r
-            self.root[s] = np.minimum(self.root[s], q)
-
     def save(self, name):
-        d = smin(self.d, self.root, 0.02)
+        d = self.d
         P = np.stack(np.meshgrid(*self.ax, indexing="ij"), -1)
         up = np.gradient(gaussian_filter(d, 1.5), self.vox, axis=2)
         # Moss cushions: thick on ledges, hanging a little way over their edges, thinner in seams.
@@ -108,8 +87,9 @@ class Field:
             d = np.where((d <= 0) & (solid != 1 + np.argmax(np.bincount(solid.ravel())[1:])), 0.01, d)
         v, f, _, _ = marching_cubes(d, 0.0, spacing=(self.vox,) * 3)
         np.savez(f"{OUT}/{name}.npz", v=(v + self.lo).astype(np.float32), f=f[:, ::-1].astype(np.int32),
-                 d=d.astype(np.float16), moss=moss.astype(np.float16), root=self.root.astype(np.float16),
-                 leaves=self.leaves, lo=self.lo, vox=self.vox)
+                 d=d.astype(np.float16), moss=moss.astype(np.float16), leaves=self.leaves,
+                 roots=np.concatenate(self.roots or [np.zeros((0, 4))]), ends=np.cumsum([len(q) for q in self.roots]),
+                 lo=self.lo, vox=self.vox)
         print(name, self.n, len(f), "triangles", v.min(0) + self.lo, v.max(0) + self.lo)
 
 
@@ -179,9 +159,12 @@ F.d[s] = np.minimum(F.d[s], np.maximum.reduce([np.abs(P[..., 0] + 0.18) - 1.0, n
 
 
 def root(line, r0, r1):
-    u, v = np.array(line, float).T
+    """A root lying on the stone along a traced line, getting thinner."""
+    line = np.array(line, float)
+    t = np.linspace(0, len(line) - 1, 3 * len(line) - 2)
+    u, v = (np.interp(t, np.arange(len(line)), line[:, k]) for k in (0, 1))
     p, ok = F.hit(u, v)
-    F.tube((p - np.array([0, np.cos(TILT), -np.sin(TILT)]) * r0 * 0.3)[ok], r0, r1)
+    F.roots.append(np.column_stack([p, np.linspace(r0, r1, len(p))])[ok])
 
 
 root([(600, 215), (650, 235), (680, 290), (688, 370), (655, 400), (645, 470)], 0.045, 0.012)

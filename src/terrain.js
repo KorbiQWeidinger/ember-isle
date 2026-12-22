@@ -170,7 +170,7 @@ const ROCKS = (() => {
   const rnd = random(77);
   const rocks = [];
   const add = (x, y, z, turn, sx, sy = sx, kind = "wall") => rocks.push({ x, y, z, turn, sx, sy, kind });
-  // One block after the other along the edge, showing a different side each time.
+  // One block after the other along the edge, every other one showing the side from the picture.
   const edgeAt = (a) => [CENTRE.x + Math.cos(a) * edgeRadius(a), CENTRE.z + Math.sin(a) * edgeRadius(a)];
   const walkAlong = (a, metres) => {
     let [x, z] = edgeAt(a);
@@ -196,7 +196,7 @@ const ROCKS = (() => {
     const [nx, nz] = [(z1 - z0) / along, (x0 - x1) / along]; // straight out over the edge
     const out = (standing ? 1.4 : 1.5) + rnd() * 0.25;
     const face = Math.atan2(nx, nz) + (standing ? Math.PI : 0);
-    const turn = face + ((i++ * 3) % 4) * (Math.PI / 2) + (rnd() - 0.5) * 0.35;
+    const turn = face + [0, 3, 0, 1][i++ % 4] * (Math.PI / 2) + (rnd() - 0.5) * 0.5;
     const high = standing ? s * lerp(0.4, 1.04, wall) : s;
     // The rim is low at the cove, to look down the cliffs there.
     const cove = 1 - smoothstep(Math.abs(Math.abs(mid) - 3.08), 0.1, 0.4);
@@ -207,7 +207,7 @@ const ROCKS = (() => {
   }
   // Fallen pieces at the foot of the wall, and where it ends.
   for (const [x, z, s] of [[12.6, -2.6, 0.42], [12.4, -9.5, 0.36], [11.6, -21.6, 0.5], [-1.6, -24, 0.38], [-9.4, -21, 0.52], [-11.6, -15.2, 0.34], [-10.9, -1.6, 0.4], [9.6, 6.6, 0.34]])
-    add(x, groundHeight(x, z) - s * 0.5, z, rnd() * 6.3, s, s, "fallen");
+    add(x, groundHeight(x, z) - s * 0.8, z, rnd() * 6.3, s, s, "fallen");
   // Rocks standing out in the mist.
   for (const [x, y, z, s] of [[-21, -3.6, -9, 1.3], [-18.5, -4, 0, 1], [-17, -2.6, -14.5, 1.15], [-20, -3.2, 9, 1.4], [21, -3.4, 7, 1.35], [6, -4, 18.5, 1.2], [-8, -3.5, 17, 1.4]])
     add(x, y, z, rnd() * 6.3, s, s * 1.15, "sea");
@@ -532,7 +532,7 @@ function spread() {
 
 // --- putting it together ---------------------------------------------------------------
 
-const NEAR = 8.5; // metres within which a rock is drawn in full detail
+const NEAR = 9.5; // metres within which a rock is drawn in full detail
 const CASTING = 7.5; // and within which it throws a shadow
 const ROCK_SIZE = 2.45; // radius of a sphere around a rock of scale 1
 
@@ -540,7 +540,7 @@ const ROCK_SIZE = 2.45; // radius of a sphere around a rock of scale 1
 function createRocks(scene, near, far, moss) {
   const make = (mesh) => {
     mesh.material.onBeforeCompile = addMist;
-    mesh.material.color.set(0xfff4e6); // the sky light alone would turn the grey stone blue
+    mesh.material.color.set(0xfffaf3); // the sky light alone would turn the grey stone blue
     const m = new THREE.InstancedMesh(mesh.geometry, mesh.material, ROCKS.length);
     m.frustumCulled = false; // done per rock below
     m.receiveShadow = true;

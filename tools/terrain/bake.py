@@ -162,6 +162,25 @@ def cover(z, d, moss, lo, vox, blades=2600):
         C.append(np.tile(srgb(("b8402a", "cf7a30", "cf7a30", "d08a3a", "b8402a", "c04a2c", "cf7a30")[i % 7]), (n + 1, 1)))
         N.append(np.tile(g, (n + 1, 1)))
         F.append(np.array([(at, at + 1 + k, at + 1 + (k + 1) % n) for k in range(n)]))
+    for line in np.split(z["roots"], z["ends"][:-1]) if len(z["roots"]) else []:
+        p, rad = line[:, :3], line[:, 3] * 0.75
+        g = slope(p)
+        g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
+        p = p + g * (rad * 0.5)[:, None] + rng.normal(0, 0.008, p.shape)
+        go = np.gradient(p, axis=0)
+        go /= np.linalg.norm(go, axis=1, keepdims=True)
+        a = np.cross(go, g)
+        a /= np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-9)
+        b = np.cross(a, go)
+        at, sides, m = sum(map(len, V)), 5, len(p)
+        for k in range(sides):
+            t = 2 * np.pi * k / sides + 0.3
+            n = a * np.cos(t) + b * np.sin(t)
+            V.append(p + n * rad[:, None])
+            N.append(n)
+            C.append(np.tile(srgb("7a6550") * (0.55 + 0.45 * np.sin(t)), (m, 1)))
+        F.append(np.array([q for k in range(sides) for i in range(m - 1) for j in [(k + 1) % sides]
+                           for q in ((at + k * m + i, at + j * m + i, at + j * m + i + 1), (at + k * m + i, at + j * m + i + 1, at + k * m + i + 1))]))
     N = np.concatenate(N)
     np.savez(f"{W}/cliff_moss_mesh.npz", v=np.concatenate(V), f=np.concatenate(F), c=np.concatenate(C),
              n=N / np.linalg.norm(N, axis=1, keepdims=True), uv=np.zeros((len(N), 2)))
@@ -169,7 +188,7 @@ def cover(z, d, moss, lo, vox, blades=2600):
 
 def bake(name, tris, res, out):
     z = np.load(f"{W}/{name}.npz")
-    d, moss, root, lo, vox = z["d"].astype(np.float32), z["moss"].astype(np.float32), z["root"].astype(np.float32), z["lo"], float(z["vox"])
+    d, moss, lo, vox = z["d"].astype(np.float32), z["moss"].astype(np.float32), z["lo"], float(z["vox"])
     v, f = (z["v"], z["f"]) if tris > 1000 else closed(d, lo, vox)
     V, F, _ = decimate(v, f, tris)
     V, F, N = facet(V, F)
@@ -205,7 +224,6 @@ def bake(name, tris, res, out):
     G = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
 
     mossy = np.clip(val(moss, P) * 1.5, 0, 1)
-    rooty = ramp(val(root, P), 0.012, 0.0)
 
     # Open sky or crevice: how fast the distance grows when stepping away from the surface.
     ao = np.ones(len(P), np.float32)
@@ -215,7 +233,7 @@ def bake(name, tris, res, out):
     # Worn edges: the field curves away on both sides.
     e = 0.02
     lap = sum(val(d, P + e * k) + val(d, P - e * k) for k in np.eye(3)) - 6 * val(d, P)
-    edge = ramp(lap / e + 0.35 * noise(P, 0.06, 33), 0.5, 1.4) * ramp(noise(P, 0.17, 34), -0.6, 0.3) * (1 - mossy) * (1 - rooty)
+    edge = ramp(lap / e + 0.35 * noise(P, 0.06, 33), 0.5, 1.4) * ramp(noise(P, 0.17, 34), -0.6, 0.3) * (1 - mossy)
     crease = ramp(-lap / e, 0.35, 1.3)
 
     # Fine relief below the size of the sculpt grid.
@@ -224,13 +242,13 @@ def bake(name, tris, res, out):
 
     blades = fibres(P, G, 50)
     fine = max(0.004, 3.2 / res)
-    rs = 1 - np.maximum(mossy, rooty)
+    rs = 1 - mossy
     if res >= 1024:
         b = grad(stone, P, fine) * rs[:, None] + grad(lambda Q: 0.007 * fibres(Q, G, 50), P, 0.003) * mossy[:, None]
-        b += grad(lambda Q: 0.004 * noise(Q * [3, 3, 0.7], 0.02, 31), P, 0.004) * rooty[:, None]
     else:
         b = np.zeros_like(P)
-    base = G if res > 1024 else G * 0.45 + Ns * 0.55   # far away, seams would flicker as pale strips
+    # Far away, steep seams would flicker as pale strips: keep the relief of the faces only.
+    base = G if res > 1024 else mix(Ns, G, 0.9 * ramp((G * Ns).sum(1), 0.6, 0.85))
     nrm = base - 0.65 * (b - (b * G).sum(1, keepdims=True) * G)
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
 
@@ -248,7 +266,6 @@ def bake(name, tris, res, out):
     film = 0.6 * ramp(noise(P, 0.3, 73) + 0.5 * n2, 0.0, 0.8) * ramp(G[:, 2], -0.1, 0.5) * (1 - mossy)
     c = mix(c, srgb("5d5a2c"), np.maximum(film, 0.55 * crease * (1 - mossy)))
     c = mix(c, m, np.clip(mossy * 1.35 + (blades - 0.3) * 0.7 * (mossy > 0.04), 0, 1) * (mossy > 0.02))
-    c = mix(c, mix(np.broadcast_to(srgb("6b543c"), P.shape), srgb("94785a"), ramp(n3, -0.5, 0.6)), rooty)
     # Shade goes straight into the colour: one texture less to read on phones.
     c = c * (0.55 + 0.45 * ramp(ao, 0.1, 0.8))[:, None]
 
