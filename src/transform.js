@@ -72,11 +72,20 @@ export function createFrost(root) {
   const seen = new Set();
   for (const m of meshesOf({ root })) {
     if (seen.has(m.material) || !m.material.isMeshStandardMaterial) continue;
-    m.geometry.computeBoundingBox();
-    burnable(m.material, uniforms, m.geometry.boundingBox);
+    burnable(m.material, uniforms, restBox(m));
     seen.add(m.material);
   }
   return (dt, share) => (frost.value += (share - frost.value) * Math.min(1, dt * 4));
+}
+
+// Bounds of a mesh and of the other parts of the same body, which come out of the file as its siblings.
+function restBox(mesh) {
+  const box = new THREE.Box3();
+  for (const m of mesh.isSkinnedMesh ? mesh.parent.children.filter((c) => c.isSkinnedMesh && c.skeleton === mesh.skeleton) : [mesh]) {
+    m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox);
+  }
+  return box;
 }
 
 function meshesOf(form) {
@@ -283,16 +292,14 @@ export function createShapeshifter(scene, hero, fox) {
     for (const m of form.all) {
       m.userData.shadow = m.castShadow;
       for (const mat of [m.material].flat()) {
-        if (!seen.has(mat)) {
-          m.geometry.computeBoundingBox();
-          burnable(mat, own[name], m.geometry.boundingBox);
-        }
+        if (!seen.has(mat)) burnable(mat, own[name], restBox(m));
         seen.add(mat);
       }
     }
-    // Sparks start on the skin, so remember one mesh to pick points from.
-    form.skin = form.all.filter((m) => m.isSkinnedMesh && !m.geometry.isInstancedBufferGeometry)
-      .sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0] ?? form.all[0];
+    // Sparks start on the skin, so remember the meshes to pick points from.
+    form.skins = form.all.filter((m) => m.isSkinnedMesh && !m.geometry.isInstancedBufferGeometry);
+    if (!form.skins.length) form.skins = [form.all[0]];
+    form.points = form.skins.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
     scene.add(form.root);
   }
   const sparks = createSparks();
@@ -327,12 +334,13 @@ export function createShapeshifter(scene, hero, fox) {
   }
 
   function spray(count, speed) {
-    const skin = forms[from ?? form].skin;
-    const total = skin.geometry.attributes.position.count;
+    const { skins, points } = forms[from ?? form];
     for (let i = 0; i < count; i++) {
       // Look for a point close to the burn line; settle for any point after a few tries.
       for (let k = 0; k < 8; k++) {
-        skin.getVertexPosition(Math.floor(sparks.rnd() * total), p);
+        let at = Math.floor(sparks.rnd() * points);
+        const skin = skins.find((m) => (at -= m.geometry.attributes.position.count) < 0);
+        skin.getVertexPosition(at + skin.geometry.attributes.position.count, p);
         p.applyMatrix4(skin.matrixWorld);
         const s = rel.subVectors(p, shared.burnOrigin.value).dot(shared.burnDir.value) - shared.burnEdge.value;
         if (t < 0 || Math.abs(s) < 0.22) break;

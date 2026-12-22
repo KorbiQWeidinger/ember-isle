@@ -65,7 +65,8 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
 
 - `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
   walk, run and idle by turning her bones.
-- `src/elf.js`: loads `public/elf.glb`, the hero, and blends her clips by speed; prepared by `tools/elf/`.
+- `src/elf.js`: loads `public/elf.glb`, the hero, and blends her clips by speed; prepared by `tools/hero/`.
+- `src/sway.js`: swings her hair, braids and tunic.
 - `src/elder.js`: the village elder: blends his clips, turns his face to the hero, calls his staff and holds it, moves his mouth when he talks; `public/elder.glb`
   is prepared by `tools/elder/`. So far he is only in the gallery, and he has no voice yet.
 - `src/innkeeper.js`: Ferenc the innkeeper: blends his clips, hangs hammer, spoon and ladle on his belt or puts them in his hand, fights with them, moves his mouth when he talks; `public/innkeeper.glb` and

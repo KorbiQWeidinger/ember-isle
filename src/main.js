@@ -90,7 +90,7 @@ const cam = createFollowCamera(camera, START);
 const player = createPlayer(shifter, START);
 let arrival = params.has("at") || params.has("pose") ? 1 : 0; // the first look at the world, 0 to 1
 
-// ?clip=sit repeats one of the current form's clips (names: tools/fox/README.md, tools/elf/README.md)
+// ?clip=sit repeats one of the current form's clips (names: tools/fox/README.md, tools/hero/rig/clips.py)
 const showClip = params.get("clip");
 // ?burn=0.45 freezes the switch at that second (starts from ?form)
 const burn = params.has("burn") ? Number(params.get("burn")) : null;

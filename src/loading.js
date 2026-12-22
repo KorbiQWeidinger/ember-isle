@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 // Megabytes of each file, for the share of the fire it lights.
 export const SIZES = {
-  "./elf.glb": 3.8,
+  "./elf.glb": 6.7,
   "./fox.glb": 2.5,
   "./golem.glb": 3.4,
   "./world.glb": 9.9,
