@@ -1,6 +1,7 @@
 // The elder: public/elder.glb, made on Meshy from Korbi's picture and prepared by tools/elder/. He calls his staff out
 // of the ground, leans on it with his right hand while he stands, walks and talks, and lets it burn away again.
-// { root, embers, update(dt, speed, { watch, ground }), summon(), dismiss(), arm(on), talk(name), show(name), armed, busy, walkSpeed }
+// His mouth follows `voice`, the loudness of what he says (src/voice.js); while he has none, his gestures move it.
+// { root, embers, update(dt, speed, { watch, ground, voice }), summon(), dismiss(), arm(on), talk(name), show(name), armed, busy, walkSpeed }
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -23,8 +24,18 @@ const GRIP_HEIGHT = 1.13;
 const ELBOW = new THREE.Vector3(-0.55, -0.75, -0.35); // the way his elbow points
 const NECK = 1.15; // rad, how far he turns his head
 
+const MOUTH = 0.21; // rad, his jaw at the loudest
+const GESTURES = ["talkhands", "talkright", "talklong"];
+
 const SIDE = "mixamorigRight";
 const CURL = [1.1, 1.15, 0.7]; // rad at the three joints of a finger around the staff
+
+/** The loudness of someone talking, without the words: syllables, stressed ones, and pauses between the phrases. */
+function murmur(t) {
+  const phrase = smoothstep(Math.sin(t * 1.9) + 0.45 * Math.sin(t * 0.83 + 1), -0.55, -0.2);
+  const syllable = 0.5 - 0.5 * Math.cos(t * 26 + 2.2 * Math.sin(t * 3.1));
+  return phrase * syllable * (0.62 + 0.38 * Math.sin(t * 7.3 + Math.sin(t * 2.3)));
+}
 
 export async function loadElder(url = "./elder.glb") {
   const [gltf, staff] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url), loadStaff()]);
@@ -45,6 +56,8 @@ export async function loadElder(url = "./elder.glb") {
   const hand = bone(`${SIDE}Hand`);
   const head = bone("mixamorigHead");
   const neck = bone("mixamorigNeck");
+  const jaw = bone("jaw");
+  const jawClosed = jaw.quaternion.clone();
 
   // The skeleton as it was modelled, standing with open hands: gives the shape of his grip.
   let skin;
@@ -101,6 +114,7 @@ export async function loadElder(url = "./elder.glb") {
   let phase = 0;
   let look = 0;
   let yaw = 0;
+  let mouth = 0; // 0 closed, 1 wide open
   let alone = 0; // s without anyone to watch
   staff.grow(0);
 
@@ -143,6 +157,7 @@ export async function loadElder(url = "./elder.glb") {
   const q = new THREE.Quaternion();
   const q2 = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
+  const hinge = new THREE.Vector3(1, 0, 0);
 
   /** Turns bone `o` by the world rotation `by`. */
   function rotate(o, by) {
@@ -201,7 +216,7 @@ export async function loadElder(url = "./elder.glb") {
     rotate(head, new THREE.Quaternion().slerp(whole.setFromUnitVectors(b, c), w));
   }
 
-  function update(dt, speed = 0, { watch = null, ground = 0 } = {}) {
+  function update(dt, speed = 0, { watch = null, ground = 0, voice = null } = {}) {
     if (shot) {
       shot.time += dt;
       const end = shot.name === "cast" ? CAST_END : length(shot.name) - FADE;
@@ -242,6 +257,11 @@ export async function loadElder(url = "./elder.glb") {
     actions.stand.setEffectiveWeight(left * (1 - move));
     actions.walk.setEffectiveWeight(left * move);
     mixer.update(0);
+    // It opens faster than it closes. A gesture ends with his mouth shut.
+    const talking = GESTURES.includes(shot?.name) && shot.time > 0.25 && shot.time < length(shot.name) - 2 * FADE;
+    const wanted = voice ?? (talking ? murmur(shot.time) : 0);
+    mouth = damp(mouth, wanted, wanted > mouth ? 28 : 16, dt);
+    jaw.quaternion.copy(jawClosed).multiply(q.setFromAxisAngle(hinge, mouth * MOUTH));
     root.updateMatrixWorld(true);
 
     look = damp(look, watch && !casting ? 0.9 : 0, 4, dt);
