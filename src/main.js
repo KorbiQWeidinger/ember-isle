@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createControls } from "./controls.js";
+import { createControlsScreen } from "./controls-screen.js";
 import { loadElf } from "./elf.js";
 import { loadFox } from "./fox.js";
 import { loadProps } from "./props.js";
@@ -80,6 +81,7 @@ await renderer.compileAsync(scene, camera); // no hitch at the first switch
 const props = loadProps(scene);
 
 const controls = createControls(renderer.domElement);
+const controlsScreen = createControlsScreen();
 
 // Third-person camera that trails behind and can be swung around.
 const cam = {
@@ -152,6 +154,12 @@ const move = new THREE.Vector3();
 function frame() {
   const dt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(dt);
+  // The world waits while the controls screen is open.
+  if (controlsScreen.update(input)) {
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (input.transform && !pose && !airborne) shifter.toggle();
   const isFox = shifter.form === "fox";
   const { walkSpeed, runSpeed } = shifter.current;
