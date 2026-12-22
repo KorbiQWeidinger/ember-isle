@@ -12,8 +12,11 @@ const time = { value: 0 };
 /** Wind. now: s */
 export const blow = (now) => (time.value = now % 1000); // keeps shader precision on phones
 
-/** Leaves cut out of their picture that stay as dense in the distance as they are close up. Also for grass and ferns. */
-export function cutOut(shader, whole = "false") {
+/**
+ * Leaves cut out of their picture that stay as dense in the distance as they are close up. Also for grass and ferns.
+ * edge: from which angle on a card seen from its side fades.
+ */
+export function cutOut(shader, whole = "false", edge = "0.08, 0.42") {
   shader.fragmentShader = shader.fragmentShader
     .replace(
       "#include <map_fragment>",
@@ -26,7 +29,7 @@ export function cutOut(shader, whole = "false") {
     // A card seen from its edge would be a streak.
     .replace("#include <alphatest_fragment>", `{
         vec3 flatSide = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-        diffuseColor.a *= ${whole} ? 1.0 : smoothstep(0.08, 0.42, abs(dot(flatSide, normalize(vViewPosition))));
+        diffuseColor.a *= ${whole} ? 1.0 : smoothstep(${edge}, abs(dot(flatSide, normalize(vViewPosition))));
       }
       #include <alphatest_fragment>`)
     // Both sides are lit alike, by normals that follow the shape of the whole crown.
@@ -68,5 +71,7 @@ export function leafy(material, kind) {
       totalEmissiveRadiance += diffuseColor.rgb * ${kind.startsWith("oak") ? "vec3(0.20, 0.15, 0.10)" : "vec3(0.10, 0.11, 0.08)"};`,
     );
   };
+  // The code above differs by these two, which three.js cannot see: without a key of its own the shaders get mixed up.
+  material.customProgramCacheKey = () => `leafy ${level} ${kind.startsWith("oak")}`;
   return wintry(material, { settle: kind.startsWith("oak") ? 0.55 : 0.85, leaves: true, base: true });
 }
