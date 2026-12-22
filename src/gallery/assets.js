@@ -365,9 +365,9 @@ const shard = (entry) => single(async (name) => (await loadShards())[name === "s
 
 // The story guide's own parts are only downloaded by who looks at them.
 async function lectern() {
-  const [{ createLectern }, get] = await Promise.all([import("../story/lectern.js"), unpackPieces()]);
+  const { createLectern } = await import("../story/lectern.js");
   const root = new THREE.Group();
-  root.add(createLectern(get("ice_block_0").material.map).root);
+  root.add((await createLectern()).root);
   return { root, box: new THREE.Box3().setFromObject(root) };
 }
 
@@ -381,7 +381,7 @@ async function book(entry, renderer) {
   const pages = await createPages(renderer, { width: 1024 });
   await pages.ready([1, 2, 3]);
   const sounds = createSounds((audio ??= createAudio()));
-  const it = createBook({ pages, count: pages.count, art: createBinding(), onLift: () => sounds.page() });
+  const it = createBook({ pages, count: pages.count, art: await createBinding(), onLift: () => sounds.page() });
   it.light = 1;
 
   // It hovers a little above the ground and leans back, so that one can read it.
@@ -451,7 +451,7 @@ const KINDS = {
   piece: { file: () => ["./world.glb", "./trees.glb"], load: piece },
   plant: { file: () => "./plants.glb", load: plant },
   shard: { file: () => "./props/slam.glb", load: shard },
-  lectern: { file: () => "./world.glb", load: lectern },
+  lectern: { file: () => "./props/guide.glb", load: lectern },
   book: { load: book },
 };
 

@@ -10,9 +10,10 @@ import "../loading.css";
 import { createLoading, placeCrystal } from "../loading.js";
 import { createMusic } from "../music.js";
 import { loadProps, PROPS } from "../props.js";
-import { loadScenery } from "../scenery.js";
+import { ITEMS, loadScenery } from "../scenery.js";
 import { createSky } from "../sky.js";
 import { createTerrain } from "../terrain.js";
+import { blow } from "../trees.js";
 import { createAir, winter } from "../winter.js";
 import { BOARD, createBook, PAGE } from "./book.js";
 import { createBinding } from "./cover.js";
@@ -64,17 +65,17 @@ ember.power = 1;
 const pages = await createPages(renderer, { width: Math.min(1536, renderer.capabilities.maxTextureSize) });
 const start = sectionAt(location.pathname);
 const startSpread = spreadOf(start.first);
-await loading.fetch(["./world.glb", "./props/lantern.glb", "./props/crystal.glb"]);
+await loading.fetch(["./world.glb", "./trees.glb", "./plants.glb", "./props/lantern.glb", "./props/crystal.glb", "./props/guide.glb"]);
 const props = loadProps(scene, [], PROPS.filter((p) => !p.url.includes("cottage")));
 const [terrain, scenery] = await Promise.all([
-  createTerrain(scene),
+  createTerrain(scene, ITEMS),
   loadScenery(scene),
   props.ready,
   pages.ready([1, startSpread * 2, startSpread * 2 + 1].filter((n) => n > 0)),
 ]);
 loading.step(0.5);
 
-const lectern = createLectern(scenery.iceMap);
+const lectern = await createLectern();
 lectern.root.position.copy(HERE);
 scene.add(lectern.root);
 
@@ -83,11 +84,11 @@ const music = createMusic(audio);
 music.play("story");
 const sounds = createSounds(audio);
 
-const book = createBook({ pages, count: PAGES.length, art: createBinding(), onLift: () => sounds.page() });
+const book = createBook({ pages, count: PAGES.length, art: await createBinding(), onLift: () => sounds.page() });
 const desk = new THREE.Group(); // lies on the lectern; the book moves in it while it opens
 desk.position.copy(lectern.rest.position);
 desk.rotation.x = lectern.rest.tilt;
-desk.translateY(BOARD.thick + 0.001);
+desk.translateY(BOARD.thick + BOARD.relief);
 desk.add(book.root);
 lectern.root.add(desk);
 lectern.root.updateMatrixWorld(true);
@@ -436,6 +437,7 @@ function frame() {
   lightWorld(camera, HERE, 1);
   moveAir(dt, time, camera, 1);
   terrain.update(time, camera);
+  blow(time);
   scenery.update(camera, HERE);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

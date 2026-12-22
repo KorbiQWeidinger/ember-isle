@@ -26,6 +26,17 @@ def vertex_normals(p, f):
     return unit(n)
 
 
+def mend(p, n, tree, N):
+    """Where the sheets of a thin part fold together, normals cancel out: those come from the original."""
+    weak = np.linalg.norm(n, axis=1) < 0.5
+    if weak.any():
+        near = tree.query(p[weak], k=8, workers=2)[1]
+        first = N[near[:, 0]]
+        same = ((N[near] * first[:, None]).sum(-1) > 0)[:, :, None]
+        n[weak] = unit((N[near] * same).sum(1) + first * 1e-3)
+    return n
+
+
 def raster(uv, f, size):
     """Which triangle, and where in it, lies under each texel."""
     tri = np.full((size, size), -1, np.int32)
@@ -56,7 +67,7 @@ def level(piece, tree, triangles, size, relief):
             p, f = fast_simplification.simplify(P.astype(np.float32), F, target_count=triangles, agg=rough)
         if len(f) < triangles * 1.15:
             break
-    n = vertex_normals(p, f)
+    n = mend(p, vertex_normals(p, f), tree, N)
     chart = xatlas.ChartOptions()
     chart.max_iterations = 2
     chart.normal_deviation_weight = 1.0  # few, large islands
@@ -82,12 +93,16 @@ def level(piece, tree, triangles, size, relief):
     d, near = tree.query(q, k=6, workers=2)
     facing = (N[near] * qn[:, None]).sum(-1)
     best = np.argmin(d * (1 + 3 * (facing < 0.1)) + 1e-4 * (1 - facing), axis=1)
+    # Its neighbours on the same side smooth out the grain.
+    beside = ((N[near] * N[near[np.arange(len(near)), best]][:, None]).sum(-1) > 0.5) / (d + np.median(d) * 0.5) ** 2
+    beside /= beside.sum(1, keepdims=True) + 1e-12
+    mixed = (C[near].astype(np.float32) * beside[:, :, None]).sum(1)
     near = near[np.arange(len(near)), best]
 
     hole = distance_transform_edt(tri < 0, return_indices=True, return_distances=False)
     out = {"p": p, "n": n, "uv": uv, "f": f2}
     img = np.zeros((size, size, 3), np.uint8)
-    img[ys, xs] = C[near]
+    img[ys, xs] = np.clip(mixed, 0, 255).round()
     out["color"] = img[hole[0], hole[1]]
     if relief:
         # Same tangent frame as three.js derives in the shader: from position and uv across the triangle.

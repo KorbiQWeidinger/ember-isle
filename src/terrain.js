@@ -340,7 +340,7 @@ export function plantMaterial(material, { range, high, time, tint = [1, 1, 1] })
       diffuseColor.rgb *= mix(0.4, 1.05, smoothstep(0.0, 0.6, vHigh)) * vec3(${tint.map((c) => c.toFixed(2)).join(", ")}); // dark between the stems`,
     );
   };
-  return wintry(material, { settle: 0.4 });
+  return wintry(material, { settle: 0.4, foot: "vHigh" });
 }
 
 /** A curled leaf on a small bent card. Each copy picks one of the four leaves of the picture. */

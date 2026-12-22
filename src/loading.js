@@ -8,9 +8,9 @@ export const SIZES = {
   "./elf.glb": 3.8,
   "./fox.glb": 2.5,
   "./golem.glb": 3.4,
-  "./world.glb": 11.7,
-  "./trees.glb": 8.2,
-  "./plants.glb": 0.4,
+  "./world.glb": 9.9,
+  "./trees.glb": 8.4,
+  "./plants.glb": 0.5,
   "./props/cottage.glb": 3.3,
   "./props/lantern.glb": 2.5,
   "./props/crystal.glb": 0.9,
@@ -18,11 +18,12 @@ export const SIZES = {
   "./props/blade.glb": 0.5,
   "./elder.glb": 3.6,
   "./props/staff.glb": 0.2,
+  "./props/guide.glb": 1.2,
   "./innkeeper.glb": 5.2,
   "./props/innkeeper-tools.glb": 2.8,
 };
 // Only shown in the gallery so far, so the game does not wait for them.
-const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb", "./innkeeper.glb", "./props/innkeeper-tools.glb"];
+const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb", "./props/guide.glb", "./innkeeper.glb", "./props/innkeeper-tools.glb"];
 const FETCHED = 0.86; // of the fire; the rest is unpacking and the first picture
 
 // The crystal for pages that do not have it in their html.

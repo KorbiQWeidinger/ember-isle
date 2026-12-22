@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuilds public/world.glb, public/props/slam.glb and public/props/blade.glb. Needs the downloads listed in README.md
+# Rebuilds public/world.glb, public/props/slam.glb, blade.glb and guide.glb. Needs the downloads listed in README.md
 # in one folder, as <name>.glb.
 # Usage: make.sh <folder with the downloads> <work folder>
 set -e
@@ -15,6 +15,7 @@ pack() { # file, pieces
   npx -y @gltf-transform/cli@4 webp "$WORK/raw.glb" "$WORK/small.glb" --quality 80
   npx -y @gltf-transform/cli@4 meshopt "$WORK/small.glb" "$HERE/../../public/$1" --level medium
 }
-pack world.glb $(printf '%s\n' $NAMES | grep -v '^slam\|^blade')
+pack world.glb $(printf '%s\n' $NAMES | grep -v '^slam\|^blade\|^altar\|^tome')
 pack props/slam.glb slam_spike slam_needles
 pack props/blade.glb blade
+pack props/guide.glb altar tome_cover tome_spine

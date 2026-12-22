@@ -64,7 +64,7 @@ def solid(name, height, triangles, size, tint=(1, 1, 1)):
 PLANTS = {
     "grass": crossed("grass", 0.55),
     "fern": crossed("fern", 0.62),
-    "mushrooms": solid("mushrooms", 0.24, 800, 512),
+    "mushrooms": solid("mushrooms", 0.24, 1600, 1024),
 }
 blob = bytearray()
 g = dict(asset={"version": "2.0"}, scene=0, scenes=[{"nodes": [0, 1, 2]}], nodes=[], meshes=[], materials=[], textures=[], images=[], accessors=[], bufferViews=[],

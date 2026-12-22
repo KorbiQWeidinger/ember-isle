@@ -21,7 +21,7 @@ from sources import TREES
 
 sys.path.append(str(Path(__file__).parent.parent / "world"))
 import xatlas  # noqa: E402
-from reduce import raster, unit, vertex_normals  # noqa: E402
+from reduce import mend, raster, unit, vertex_normals  # noqa: E402
 
 POINTS = 9_000_000
 #         clumps, grid of each card, picture, wood triangles, wood picture
@@ -205,7 +205,7 @@ def wood_mesh(name, d, triangles, size):
     off = d["wtree"].query(middle, workers=2)[0].reshape(4, -1).max(0)
     if name.startswith("oak"):
         f = f[(off < 0.16) | (p[f][:, :, 1].min(1) < 3)]
-    n = vertex_normals(p, f)
+    n = mend(p, vertex_normals(p, f), d["wtree"], d["wn"])
     chart = xatlas.ChartOptions()
     chart.max_iterations = 2
     chart.normal_deviation_weight = 1.0

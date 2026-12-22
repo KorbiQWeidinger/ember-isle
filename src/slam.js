@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { winter } from "./winter.js";
 
 export const REACH = 4.6; // metres from the fist to where the wave dies
 export const WAVE_SPEED = 8; // m/s
@@ -96,7 +97,7 @@ function createGround() {
             // the wave itself
             float crest = smoothstep(front - 0.75, front - 0.05, edge) * (1.0 - smoothstep(front, front + 0.10, edge));
             crest *= 1.0 - smoothstep(reach - 0.4, reach + 0.4, front);
-            c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.9);
+            c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.65);
           }
           gl_FragColor = c;
           #include <colorspace_fragment>
@@ -368,7 +369,9 @@ export async function createSlam(scene) {
   const centre = new THREE.Vector3();
   let age = Infinity;
 
+  /** frost: the share of the lumps that is frost instead of earth; over snow all of them are. */
   function dust(x, z, count, spread, size, frost) {
+    if (winter.frost > 0 && winter.thaw < 0) frost = 1;
     for (let i = 0; i < count; i++) {
       const a = rnd() * 6.283;
       const v = spread * (0.5 + rnd());
@@ -397,7 +400,7 @@ export async function createSlam(scene) {
       u.warn.value = 0;
       u.seed.value = Math.floor(rnd() * 90);
       spikes.scatter(x, z, rnd);
-      dust(x, z, 26, 4.2, 0.55, 0.45);
+      dust(x, z, 26, 4.2, 0.55, 0.75);
     },
     /** A little dust under a heavy step. */
     step(x, z) {

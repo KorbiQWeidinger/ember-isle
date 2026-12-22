@@ -261,5 +261,5 @@ export async function loadScenery(scene) {
   crown.visible = false;
   scene.add(crown);
 
-  return { update, crown, iceMap: kinds.get("ice_block").near.material.map };
+  return { update, crown };
 }

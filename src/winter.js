@@ -51,11 +51,12 @@ const FIELD = /* glsl */ `
 
 /**
  * Lets snow and frost settle on a material. settle: 0 to 1, how readily snow lies on it.
+ * foot: shader code for how high a point is, 0 to 1; snow has gathered around the foot.
  * leaves: it lies in tufts on the upper leaves and lets the others show.
  * ground: the snow lies deep on it, drifted into ripples by the wind.
  * Call it after any other onBeforeCompile is set; it runs that one first.
  */
-export function wintry(material, { settle = 1, ice = false, ground = false, leaves = false } = {}) {
+export function wintry(material, { settle = 1, ice = false, ground = false, leaves = false, foot = null } = {}) {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -86,6 +87,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         float facingUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float grain = wNoise(vWinterPos.xz * 5.0 + vWinterPos.y * 3.0);
         float snow = winterHere.x * smoothstep(0.0, 0.5, facingUp - 0.12 + (grain - 0.5) * 0.35) * ${settle.toFixed(2)};
+        ${foot ? `snow = max(snow, winterHere.x * (1.0 - smoothstep(0.02, 0.3, ${foot})));` : ""}
         ${leaves ? "snow *= smoothstep(0.50, 0.78, 0.4 * wNoise(vWinterPos.xz * 1.9 + vWinterPos.y * 1.3) + 0.4 * wNoise(vWinterPos.xy * 3.7 + vWinterPos.z * 2.0) + 0.9 * sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))));" : ""}
         ${
           ground
@@ -116,11 +118,11 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
         totalEmissiveRadiance += winterHere.x * (1.0 - snow) * smoothstep(0.7, -0.5, facingUp) * (diffuseColor.rgb * 0.22 + vec3(0.012, 0.018, 0.028));
         ${rough ? "roughnessFactor = mix(roughnessFactor, 0.7, snow);" : ""}`
         }
-        totalEmissiveRadiance += vec3(0.16, 0.55, 0.85) * winterHere.y * 0.55 + vec3(1.0, 0.30, 0.05) * winterHere.z * 0.8;`,
+        totalEmissiveRadiance += vec3(0.16, 0.55, 0.85) * winterHere.y * 0.55 + vec3(1.0, 0.30, 0.05) * winterHere.z * (0.12 + 2.4 * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));`,
       );
   };
   // three.js shares programs between materials with the same key.
-  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice} ${ground} ${leaves}`;
+  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice} ${ground} ${leaves} ${foot}`;
   material.needsUpdate = true;
   return material;
 }

@@ -1,7 +1,7 @@
 # The guide at /story
 
 The book is `src/story/`: `content.js` holds every word and the order of the pages, `pages.js` prints them, `book.js`
-bends the paper, `cover.js` makes the binding, `lectern.js` the ice, `sounds.js` the paper sounds and `main.js` the flight to it and the controls.
+bends the paper, `cover.js` puts the seal of the game on the binding, `lectern.js` sets up the altar (both are models from `tools/world/`), `sounds.js` the paper sounds and `main.js` the flight to it and the controls.
 
 **To change the story** edit `src/story/content.js`; how it works is explained at its top. A new chapter gets its tab, its line in
 the contents and its address `/story/<n>` by itself. In development the browser's console says when a page is too long.

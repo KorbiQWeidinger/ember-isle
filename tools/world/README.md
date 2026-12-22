@@ -1,6 +1,6 @@
-# Rocks, ice, wood, gate, wall, the golem's shards and the ember blade
+# Rocks, ice, wood, gate, wall, the golem's shards, the ember blade, the altar and the book
 
-`public/world.glb`, `public/props/slam.glb` and `public/props/blade.glb` hold 15 pieces, most of them in two or three
+`public/world.glb` and `slam.glb`, `blade.glb` and `guide.glb` in `public/props/` hold 18 pieces, most of them in two or three
 levels of detail. The untouched downloads (up to 275 MB each) are not in the repository; they are in the project files.
 `make.sh` expects them in one folder as `<name>.glb`:
 
@@ -17,6 +17,8 @@ levels of detail. The untouched downloads (up to 275 MB each) are not in the rep
 | spike | `Meshy_AI_Leaning_Cantilever_Spike_20261209_texture.glb` | [page](https://www.meshy.ai/posts/just-ice-spikes-01a2587e-9e8d-776a-951b-0a74e0401b8f) | ZEN_0 |
 | needles | `Meshy_AI_Needle_Spike_Bundle_20261209_texture.glb` | [page](https://www.meshy.ai/posts/just-ice-spikes-01a2587e-9e8d-776a-951b-0a74e0401b8f) | ZEN_0 |
 | sword | `Meshy_AI_Dragonfire_Runeblade_20261031_texture.glb` | [page](https://www.meshy.ai/posts/01a19225-fdb2-70a4-a2cc-34458627b1db) | jokecar |
+| altar | `Meshy_AI_Frozen_Rune_Altar_20261115_texture.glb` | [page](https://www.meshy.ai/posts/stylized-frozen-stone-altar-01a1f7e0-06b2-753a-863c-69fdbeba02b1) | DriftingOtter |
+| tome | `Meshy_AI_Gilded_Fleur_de_Lis_Tome_20260831_texture.glb` | [page](https://www.meshy.ai/posts/tomo-de-libro-de-fantasia-01a057d1-1c72-7061-9ee4-83e32f5f8973) | eksaber87 |
 
 All are published in Meshy's community under CC0 (shown on each page, looked up on 2026-12-22): free to use and change, also commercially, without naming the author. We name them anyway.
 
