@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createTumble } from "./tumble.js";
 
 // speed: ground speed the clip was made for, so paws do not slide.
 // lead: where in the clip the same paw lands, so blended walks stay in step.
@@ -90,6 +91,16 @@ export async function loadFox(url = "./fox.glb") {
     if (shot?.air) shot.leaving = true;
   }
 
+  // Thrown onto her side; returns the seconds until she is on her feet again.
+  const tumble = createTumble({ fall: actions.dead, flat: 1.35, end: 1.95 });
+  function knockDown() {
+    shot?.a.stop();
+    shot = null;
+    still = 0;
+    tumble.start();
+    return tumble.end;
+  }
+
   // Model check: repeats one clip for as long as this is called every frame.
   function show(name) {
     if (shot?.name !== name) play(name, 0, Infinity);
@@ -144,6 +155,7 @@ export async function loadFox(url = "./fox.glb") {
         share = 1 - w;
       }
     }
+    share *= 1 - tumble.update(dt);
     for (const g of gaits) {
       g.a.time = g.speed ? ((phase + g.lead) % 1) * g.len : idleTime;
       g.a.setEffectiveWeight((g === slow ? 1 - k : g === fast ? k : 0) * share);
@@ -162,5 +174,5 @@ export async function loadFox(url = "./fox.glb") {
     }
   }
 
-  return { root, update, play, show, jump, land, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
+  return { root, update, play, show, jump, land, knockDown, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
 }

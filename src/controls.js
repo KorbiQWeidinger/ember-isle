@@ -84,6 +84,7 @@ export function createControls(el) {
   addEventListener("blur", () => keys.clear());
 
   return {
+    rumble: gamepad.rumble,
     read(dt) {
       const pad = gamepad.read(dt);
       let x = 0;

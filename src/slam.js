@@ -1,0 +1,307 @@
+// The golem's ground slam: the frost warning on the ground, the wave that runs outwards,
+// ice bursting out of the ground along its cracks, and the dust. One slam at a time.
+import * as THREE from "three";
+
+export const REACH = 4.6; // metres from the fist to where the wave dies
+export const WAVE_SPEED = 8; // m/s
+const SPIKES = 54;
+const PUFFS = 90;
+const LINGER = 3.2; // s until the last crack has faded
+
+const { clamp, smoothstep } = THREE.MathUtils;
+
+function randomizer(seed) {
+  return () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+}
+
+const NOISE = /* glsl */ `
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 7.1)); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+}`;
+
+function createGround() {
+  const uniforms = {
+    warn: { value: 0 }, // 0 to 1 while he winds up
+    front: { value: -1 }, // radius of the wave
+    age: { value: 99 }, // s since the impact
+    seed: { value: 0 },
+    reach: { value: REACH },
+  };
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).scale(REACH + 0.6, 1, REACH + 0.6),
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      vertexShader: /* glsl */ `
+        varying vec2 vP;
+        void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform float warn, front, age, seed, reach;
+        varying vec2 vP;
+        ${NOISE}
+        // Distance to the nearest border between cells: these are the cracks.
+        float cracks(vec2 p) {
+          vec2 c = floor(p), f = fract(p), nearest = vec2(0.0), offset = vec2(0.0);
+          float best = 9.0;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(x, y), r = g + h22(c + g + seed) - f;
+            float d = dot(r, r);
+            if (d < best) { best = d; nearest = r; offset = g; }
+          }
+          best = 9.0;
+          for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+            vec2 g = offset + vec2(x, y), r = g + h22(c + g + seed) - f;
+            if (dot(nearest - r, nearest - r) > 1e-4) best = min(best, dot(0.5 * (nearest + r), normalize(r - nearest)));
+          }
+          return best;
+        }
+        void main() {
+          float d = length(vP);
+          float n = vnoise(vP * 2.3 + seed) * 0.65 + vnoise(vP * 7.0 - seed) * 0.35;
+          float edge = d + (n - 0.5) * 0.7;
+          vec4 c = vec4(0.0);
+          if (warn > 0.0) {
+            // Frost creeps outwards while the fist goes up; the pale rim marks how far the wave will reach.
+            float fill = 1.0 - smoothstep(reach * warn - 0.5, reach * warn, edge);
+            float rim = smoothstep(reach - 0.22, reach - 0.06, d) * (1.0 - smoothstep(reach - 0.02, reach + 0.05, d));
+            c = vec4(vec3(0.30, 0.66, 0.84), fill * (0.16 + 0.34 * smoothstep(0.42, 0.75, n)) * warn);
+            c = mix(c, vec4(0.16, 0.55, 0.78, 1.0), rim * 0.55 * warn);
+          }
+          if (front >= 0.0) {
+            float reached = 1.0 - smoothstep(front - 0.15, front, edge);
+            float away = 1.0 - smoothstep(reach * 0.55, reach, edge);
+            float old = 1.0 - smoothstep(1.2, ${LINGER.toFixed(1)}, age + d * 0.15);
+            float k = cracks(vP * 0.95 + (n - 0.5) * 0.5);
+            float width = (0.03 + 0.075 * away) * reached * away;
+            float dark = 1.0 - smoothstep(width * 0.8, width * 1.5 + 0.012, k);
+            float core = 1.0 - smoothstep(0.0, width * 0.75 + 0.004, k);
+            vec3 col = mix(vec3(0.10, 0.12, 0.14), vec3(0.30, 0.86, 1.0) * 1.5, core * (1.0 - smoothstep(0.3, 1.8, age)));
+            float frost = reached * away * (0.25 + 0.55 * smoothstep(0.35, 0.8, n));
+            c = vec4(mix(vec3(0.62, 0.82, 0.90), col, dark * step(0.001, width)), max(frost * 0.75, dark * reached * away) * old);
+            // the wave itself
+            float crest = smoothstep(front - 0.75, front - 0.05, edge) * (1.0 - smoothstep(front, front + 0.10, edge));
+            crest *= 1.0 - smoothstep(reach - 0.4, reach + 0.4, front);
+            c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.9);
+          }
+          gl_FragColor = c;
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  mesh.renderOrder = 1;
+  mesh.visible = false;
+  return { mesh, uniforms };
+}
+
+// Soft lumps of dust and frost, as quads that face the camera.
+function createPuffs() {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const place = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4); // x, y, z, size
+  const look = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3); // life 0 to 1, frost 0 to 1, seed
+  for (const a of [place, look]) a.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute("place", place);
+  geo.setAttribute("look", look);
+  geo.instanceCount = 0;
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        attribute vec4 place; attribute vec3 look;
+        varying vec2 vUv; varying vec3 vLook; varying float vNear;
+        void main() {
+          vUv = position.xy; vLook = look;
+          vec4 mv = viewMatrix * vec4(place.xyz, 1.0);
+          vNear = smoothstep(0.6, 2.0, -mv.z);
+          mv.xy += position.xy * place.w;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; varying vec3 vLook; varying float vNear;
+        ${NOISE}
+        void main() {
+          float n = vnoise(vUv * 1.7 + vLook.z * 37.0) * 0.6 + vnoise(vUv * 4.1 - vLook.z * 19.0) * 0.4;
+          float a = smoothstep(0.0, 0.75, 1.0 - length(vUv) + (n - 0.5) * 0.7);
+          a *= smoothstep(0.0, 0.1, vLook.x) * (1.0 - vLook.x) * (1.0 - vLook.x) * vNear;
+          vec3 dust = mix(vec3(0.36, 0.33, 0.30), vec3(0.60, 0.56, 0.51), n);
+          vec3 frost = mix(vec3(0.36, 0.68, 0.84), vec3(0.88, 0.97, 1.0), n);
+          gl_FragColor = vec4(mix(dust, frost, vLook.y), a * 0.8);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  mesh.visible = false;
+  const pool = Array.from({ length: PUFFS }, () => ({ age: 1, life: 0 }));
+  let next = 0;
+  return {
+    mesh,
+    emit(x, y, z, vx, vy, vz, size, life, frost, seed) {
+      Object.assign(pool[next], { x, y, z, vx, vy, vz, size, life, frost, seed, age: 0 });
+      next = (next + 1) % PUFFS;
+    },
+    update(dt) {
+      let n = 0;
+      for (const p of pool) {
+        if (p.age >= p.life) continue;
+        p.age += dt;
+        const drag = Math.exp(-dt * 2.6);
+        p.vx *= drag;
+        p.vy *= drag;
+        p.vz *= drag;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        const k = Math.min(1, p.age / p.life);
+        place.setXYZW(n, p.x, p.y, p.z, p.size * (0.5 + 0.9 * Math.sqrt(k)));
+        look.setXYZ(n++, k, p.frost, p.seed);
+      }
+      geo.instanceCount = n;
+      mesh.visible = n > 0;
+      if (n) place.needsUpdate = look.needsUpdate = true;
+    },
+  };
+}
+
+// Leaning ice crystals: a six-sided shaft with a slanted point.
+function crystalGeometry() {
+  const geo = new THREE.CylinderGeometry(0.62, 1, 1, 6, 1).toNonIndexed();
+  const tip = new THREE.ConeGeometry(0.62, 0.62, 6, 1, true).toNonIndexed();
+  tip.translate(0, 0.81, 0);
+  const pos = [...geo.attributes.position.array, ...tip.attributes.position.array];
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const p = out.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.1) p.setX(i, 0.24);
+  out.translate(0, 0.5, 0).scale(1, 1 / 1.62, 1);
+  out.computeVertexNormals();
+  return out;
+}
+
+function createSpikes() {
+  const mesh = new THREE.InstancedMesh(
+    crystalGeometry(),
+    new THREE.MeshStandardMaterial({ color: 0x9fd9ee, emissive: 0x2a9cc8, emissiveIntensity: 0.55, roughness: 0.25, flatShading: true }),
+    SPIKES,
+  );
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  const list = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const lean = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  return {
+    mesh,
+    list,
+    // They stand along crooked cracks that run away from the fist.
+    scatter(x, z, rnd) {
+      list.length = 0;
+      const rays = 9;
+      const turn = rnd() * 6.28;
+      for (let i = 0; i < SPIKES; i++) {
+        const ray = i % rays;
+        const step = Math.floor(i / rays);
+        const r = 1.0 + step * 0.62 + rnd() * 0.4;
+        const a = turn + (ray / rays) * 6.283 + (rnd() - 0.5) * 0.3 + Math.sin(step * 1.7 + ray * 2.1) * 0.13;
+        const h = (0.85 - 0.11 * step) * (0.65 + rnd() * 0.7);
+        list.push({ x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, r, a, h, w: h * (0.15 + rnd() * 0.08), lean: 0.35 + rnd() * 0.4, spin: rnd() * 6 });
+      }
+    },
+    update(age) {
+      let any = false;
+      list.forEach((s, i) => {
+        const t = age - s.r / WAVE_SPEED;
+        const pop = t <= 0 ? 0 : t < 0.09 ? (t / 0.09) * 1.15 : 1 + 0.15 * Math.exp(-(t - 0.09) * 18);
+        const k = pop * (1 - smoothstep(t, 0.75 + s.lean * 0.6, 1.4 + s.lean * 0.6));
+        any ||= k > 0 || t <= 0;
+        lean.set(Math.sin(s.a) * s.lean, 1, Math.cos(s.a) * s.lean).normalize();
+        q.setFromUnitVectors(up, lean);
+        m.compose(at.set(s.x, -0.05, s.z), q, size.set(s.w * Math.min(k * 1.5, 1), Math.max(s.h * k, 1e-4), s.w * Math.min(k * 1.5, 1)));
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.visible = any;
+    },
+  };
+}
+
+export function createSlam(scene) {
+  const rnd = randomizer(11);
+  const ground = createGround();
+  const puffs = createPuffs();
+  const spikes = createSpikes();
+  scene.add(ground.mesh, puffs.mesh, spikes.mesh);
+  const u = ground.uniforms;
+  const centre = new THREE.Vector3();
+  let age = Infinity;
+
+  function dust(x, z, count, spread, size, frost) {
+    for (let i = 0; i < count; i++) {
+      const a = rnd() * 6.283;
+      const v = spread * (0.5 + rnd());
+      puffs.emit(x + Math.sin(a) * 0.25, 0.12 + rnd() * 0.12, z + Math.cos(a) * 0.25, Math.sin(a) * v, 0.3 + rnd() * 0.9, Math.cos(a) * v, size * (0.6 + rnd() * 0.8), 0.7 + rnd() * 0.8, rnd() < frost ? 1 : 0, rnd());
+    }
+  }
+
+  return {
+    centre,
+    /** Radius of the wave while it runs, otherwise null. */
+    get front() {
+      const r = age * WAVE_SPEED;
+      return r <= REACH ? r : null;
+    },
+    /** Shows where the next slam will land; k goes from 0 to 1, 0 hides it. */
+    warn(k, x, z) {
+      u.warn.value = k;
+      if (k <= 0) return;
+      centre.set(x, 0, z);
+      u.front.value = -1;
+      age = Infinity;
+    },
+    strike(x, z) {
+      centre.set(x, 0, z);
+      age = 0;
+      u.warn.value = 0;
+      u.seed.value = Math.floor(rnd() * 90);
+      spikes.scatter(x, z, rnd);
+      dust(x, z, 26, 4.2, 0.55, 0.45);
+    },
+    /** A little dust under a heavy step. */
+    step(x, z) {
+      dust(x, z, 4, 0.9, 0.22, 0);
+    },
+    /** Cold mist drifting off him. */
+    mist(p) {
+      puffs.emit(p.x + (rnd() - 0.5) * 0.3, p.y, p.z + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3, 0.45 + rnd() * 0.4, (rnd() - 0.5) * 0.3, 0.16 + rnd() * 0.14, 1.1 + rnd() * 0.7, 1, rnd());
+    },
+    update(dt) {
+      if (age < LINGER) {
+        age += dt;
+        u.age.value = age;
+        u.front.value = Math.min(age * WAVE_SPEED, REACH + 0.5);
+        spikes.update(age);
+      } else {
+        u.front.value = -1;
+        spikes.mesh.visible = false;
+      }
+      ground.mesh.visible = u.warn.value > 0 || u.front.value >= 0;
+      ground.mesh.position.set(centre.x, 0.012, centre.z);
+      puffs.update(dt);
+    },
+  };
+}
