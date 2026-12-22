@@ -102,6 +102,9 @@ def facet_strength(p):
     return np.where(mouth | masks(p, p)["ear"], 0, k)
 
 
+TALL = np.array([1, 1, .50])                                # stones are about twice as tall as wide
+
+
 class Stones:
     """Voronoi cells on the body; each is pushed towards a slightly tilted plane."""
 
@@ -109,14 +112,14 @@ class Stones:
         ids = np.nonzero(v[:, 0] >= 0)[0]
         ids = ids[rng.permutation(len(ids))[:60000]]
         q = v[ids]
-        pick = poisson(q, cell_size(q, n[ids]))
+        pick = poisson(q * TALL, cell_size(q, n[ids]) * .82)
         self.c = q[pick]
         near = cKDTree(q)
         avg = np.array([n[ids][near.query_ball_point(c, .02)].mean(0) for c in self.c])
         self.n = unit(unit(avg) + rng.normal(0, .10, avg.shape))
-        t = unit(np.cross(self.n, rng.normal(0, 1, self.n.shape) * [.6, .6, 1.4]))
+        t = unit(np.cross(self.n, rng.normal(0, .35, self.n.shape) + [0, 0, 1.0]))   # ridges run up and down
         self.n1, self.n2 = unit(self.n + .30 * t), unit(self.n - .22 * t)
-        self.tree = cKDTree(self.c)
+        self.tree = cKDTree(self.c * TALL)
         self.size = cell_size(self.c, self.n)
         self.tone = rng.random(len(self.c))
         self.bare = coat(self.c, self.n)[0] == 0           # no bulges underneath scales
@@ -124,20 +127,24 @@ class Stones:
     def look(self, p):
         """Cell of each point, distance to the nearest joint between stones."""
         warp = .006 * np.sin(p[:, [1, 2, 0]] * 55 + 1.7 * p[:, [2, 0, 1]] * 37)
-        d, i = self.tree.query(p + warp, k=2)
-        gap = np.linalg.norm(self.c[i[:, 1]] - self.c[i[:, 0]], axis=1)
+        d, i = self.tree.query((p + warp * .5) * TALL, k=2)
+        gap = np.linalg.norm((self.c[i[:, 1]] - self.c[i[:, 0]]) * TALL, axis=1)
         return i[:, 0], (d[:, 1] ** 2 - d[:, 0] ** 2) / (2 * np.maximum(gap, 1e-6))
+
+    def planes(self, p, n, i):
+        return [((self.c[i] - p) * q[i]).sum(1) / np.maximum((n * q[i]).sum(1), .5) for q in (self.n1, self.n2)]
 
     def height(self, p, n):
         i, joint = self.look(p)
         # two planes meeting in a ridge, like a split stone
-        drop = np.minimum(*[((self.c[i] - p) * q[i]).sum(1) / np.maximum((n * q[i]).sum(1), .5) for q in (self.n1, self.n2)])
+        a, b = self.planes(p, n, i)
+        drop = np.minimum(a, b)
         size = self.size[i]
         k = facet_strength(p) * self.bare[i]
         # Flat in the middle, bevelled down to the joint: keeps the surface in one piece.
-        h = np.clip(drop + .10 * size, -.12 * size, .24 * size) * k * ss(0, .15 * size, joint)
+        h = np.clip(drop + .10 * size, -.12 * size, .24 * size) * k * ss(0, .09 * size, joint)
         groove = np.maximum(1 - joint / (.0045 + .03 * size), 0) ** 1.3
-        return h - groove * .07 * size * np.minimum(k * 1.6, 1)
+        return h - groove * .06 * size * np.minimum(k * 1.6, 1)
 
 
 # ---- building blocks: every part is (v, f, uvw, tone, base) ---------------------------
@@ -262,21 +269,17 @@ def coat(p, n):
     put(breast, .135, .085, .22, .55, .10 * side, -.30, -1)
     fringe = (z < .56) & (z > .46) & (f > .12) & (f < .42) & (x < .09) & (n[:, 2] < -.3)
     put(fringe, .11, .07, .5, .6, zero, -.9, -.45)
-    # crown between the ears
-    crown = (face > -.02) & (f < .800) & (z > .975) & ~m["ear"] & (n[:, 2] > .2)
-    put(crown, .078, .060, .13, .05, .25 * side, -1, .25)
-    # cheeks: icy spikes, up at the top and down at the jaw
-    cheek = (face > -.03) & (f < .775) & (x > .055) & (z < .945) & (z > .74) & (n[:, 0] > .25)
-    put(cheek, .105, .056, .34, .75 * ss(.97, .86, z), .55 * side, -1, (z - .885) * 6)
-    chin = (f > .66) & (f < .80) & (z < .80) & (n[:, 2] < -.2) & (x < .07)
+    # behind the ears and between them; everything in front of that is traced in face_plates()
+    crown = (face > -.02) & (f < .715) & (z > 1.03) & ~m["ear"] & (n[:, 2] > .2)
+    put(crown, .085, .066, .15, .05, .25 * side, -1, .25)
+    cheek = (face > -.03) & (f < .660) & (x > .055) & (z < 1.0) & (z > .74) & (n[:, 0] > .25)
+    put(cheek, .115, .070, .26, .5 * ss(.97, .82, z), .40 * side, -1, (z - .900) * 4)
+    chin = (f > .64) & (f < .74) & (z < .80) & (n[:, 2] < -.2) & (x < .07)
     put(chin, .085, .05, .30, .8, .1 * side, -.8, -.8)
     # tail
     t = m["tailpos"]
     tail = m["tail"] | ((x < .06) & (f < -.42) & (z > .7) & (n[:, 1] < .2) & (t > .02))
     put(tail, .150 + .03 * t, .088, .16 + .16 * t, ss(.40, .72, t), *m["taildir"].T)
-    # brow and forehead, small plates
-    fore = (face > .0) & (f < .865) & (z > .930) & (x < .075) & ~m["ear"] & (n[:, 2] > .25) & ~crown
-    put(fore, .062, .042, .10, 0, .30 * side, -1, .15)
     L[np.linalg.norm(p - shape.EYE, axis=1) < .074] = 0
     return L, W, lift, icy, e
 
@@ -302,18 +305,106 @@ def scales(hv, hn):
         scale(c - nn * .08 * L[i], way, nn, L[i] * g, W[i] * g, lift[i] * rng.uniform(.75, 1.3), float(icy[i]), both=both)
 
 
-def brows(hv, hn):
-    """The frown: one long plate over each eye and a smaller one behind it."""
-    scale(np.array([.020, .868, .953]), np.array([.66, -.66, .40]), np.array([.10, .62, .78]), .135, .044, .10, .05, .34)
-    scale(np.array([.062, .805, 1.000]), np.array([.50, -.85, .20]), np.array([.55, .2, .8]), .095, .048, .10, .05, .25)
-    scale(np.array([.088, .800, .915]), np.array([.35, -1, .02]), np.array([.9, .35, .1]), .090, .044, .20, .25, .25)
-    # cheekbone plates under the eye, laid on the skin
-    half = hv[:, 0] > 0
-    side, X, N = cKDTree(hv[half][:, 1:]), hv[half][:, 0], hn[half]
-    for f, z, way, l, w, lift, icy in ((.862, .912, (.30, -1, -.06), .105, .042, .10, .10), (.822, .885, (.30, -1, -.22), .100, .046, .16, .45)):
-        ids = side.query_ball_point((f, z), .006)
-        k = ids[int(np.argmax(X[ids]))]
-        scale(np.array([X[k] - .004, f, z]), np.array(way), N[k], l, w, lift, icy, .24)
+def side_view(u, v):
+    """Pixel of the enlarged side view of the head (crop 500,300 - 615,420 of the sheet at 6.26x) to (f, z)."""
+    return .465 + .000719 * np.asarray(u, float), 1.2075 - .00072 * np.asarray(v, float)
+
+
+def front_view(u, v):
+    """Pixel of the enlarged front view of the head (crop 62,280 - 185,420 at 5.36x) to (x, z)."""
+    return (np.asarray(u, float) - 327) * .0007, .947 - (np.asarray(v, float) - 378) * .0007
+
+
+class Skin:
+    """Finds the skin behind a point of the side view (looking along x) or of the front view (along f)."""
+
+    def __init__(self, hv, hn):
+        m = (hv[:, 0] >= -.004) & (hv[:, 1] > .55)
+        self.v, self.n = hv[m], hn[m]
+        self.side, self.front = cKDTree(self.v[:, 1:]), cKDTree(self.v[:, [0, 2]])
+
+    def at(self, a, z, view):
+        tree, axis = (self.side, 0) if view == "side" else (self.front, 1)
+        for r in (.005, .010, .020, .040):
+            ids = [i for i in tree.query_ball_point((a, z), r) if self.n[i, axis] > .1]
+            if ids:
+                i = ids[int(np.argmax(self.v[ids, axis]))]
+                near = cKDTree(self.v).query(self.v[i], k=40)[1]
+                p = self.v[i].copy()
+                p[2] = z
+                p[1 if view == "side" else 0] = a
+                return p, unit(self.n[near].mean(0))
+        i = tree.query((a, z))[1]                             # just past the outline: the nearest edge
+        return self.v[i].copy(), self.n[i]
+
+
+def plate(skin, view, outline, ridge, rim=.006, high=.016, icy=0.0, both=True):
+    """A stone plate traced from the art: outline and ridge are pixels; each outline point may
+    carry its own height above the skin."""
+    to = side_view if view == "side" else front_view
+    rows = [(*to(q[0], q[1]), q[2] if len(q) > 2 else rim) for q in outline]
+    P = [skin.at(a, z, view) + (h,) for a, z, h in rows]
+    R = [skin.at(*to(q[0], q[1]), view) for q in ridge]
+    n = len(P)
+    v = [p + d * h for p, d, h in P] + [p - d * .014 for p, d, h in P] + [p + d * high for p, d in R]
+    f = []
+    apex = [2 * n + int(np.argmin([np.linalg.norm(p - q) for q, _ in R])) for p, _, _ in P]
+    for i in range(n):
+        k = (i + 1) % n
+        f.append((i, k, apex[k]))
+        if apex[i] != apex[k]:
+            f.append((i, apex[k], apex[i]))
+        f += [(i, n + i, n + k), (i, n + k, k)]
+    v = np.array(v)
+    out = np.mean([d for _, d, _ in P], 0)
+    if np.cross(v[f[0][1]] - v[f[0][0]], v[f[0][2]] - v[f[0][0]]) @ out < 0:
+        f = [q[::-1] for q in f]
+    uvw = [(.62, 1, 0)] * n + [(.2, 1, 0)] * n + [(.62, 0, 1)] * len(R)
+    add(SCALE, v, f, uvw, rng.random(), icy, v[:n].mean(0) * ([1, 1, 1] if both else [0, 1, 1]), both)
+
+
+def leaf(base, tip, up, width, icy, thick=.24):
+    """A cheek spike with a given root and tip."""
+    base, tip = np.asarray(base, float), np.asarray(tip, float)
+    way = tip - base
+    up = np.asarray(up, float)
+    scale(base, way, unit(up - way * (up @ way) / (way @ way)), np.linalg.norm(way), width, 0, icy, thick)
+
+
+def face_plates(hv, hn):
+    skin = Skin(hv, hn)
+    # heavy brow: its lower edge stands off the skin and hangs over the eye
+    plate(skin, "side", [(380, 250, .016), (440, 252), (505, 292), (548, 346, .006), (543, 372, .008), (505, 343, .013), (462, 315, .016), (402, 303, .015)],
+          [(430, 280), (505, 318)], high=.022)
+    # the plate under the eye, ending in a point towards the ear
+    plate(skin, "side", [(312, 350, .026), (405, 340, .010), (436, 380, .004), (512, 404, .003), (488, 424), (425, 428, .008), (372, 392, .014)],
+          [(395, 372), (450, 402)], high=.018)
+    # temple
+    plate(skin, "side", [(224, 312, .030), (300, 288, .012), (332, 262, .010), (384, 280, .006), (398, 326, .006), (318, 338, .014)], [(335, 302)], high=.022)
+    # forehead: the kite in the middle and its neighbours
+    plate(skin, "front", [(327, 176, .012), (388, 262), (356, 318, .004), (327, 338, .003), (298, 318, .004), (266, 262)], [(327, 215), (327, 300)], high=.017, both=False)
+    plate(skin, "front", [(405, 172, .014), (446, 238, .008), (418, 288, .004), (382, 246, .004), (372, 205, .008)], [(408, 232)], high=.016)
+    plate(skin, "front", [(352, 120, .014), (392, 172, .008), (368, 218, .004), (330, 172, .004)], [(362, 168)], high=.016)
+    # cheek spikes, standing out sideways
+    for a, b, x, w, icy in (((345, 372), (172, 395), .205, .068, .75), ((355, 446), (186, 490), .200, .070, .85), ((398, 522), (248, 567), .168, .056, .85),
+                            ((425, 582), (303, 606), .128, .042, .80), ((290, 420), (120, 455), .200, .062, .55), ((300, 505), (150, 548), .175, .060, .70)):
+        (f0, z0), (f1, z1) = side_view(*a), side_view(*b)
+        root, up = skin.at(f0, z0, "side")
+        leaf(root - up * .010, (x, f1, z1), up, w, icy)
+    for a, b, w in (((372, 424), (292, 438), .024), ((388, 476), (322, 489), .019)):
+        (f0, z0), (f1, z1) = side_view(*a), side_view(*b)
+        p0, up = skin.at(f0, z0, "side")
+        crystal(p0, skin.at(f1, z1, "side")[0] + up * .022, w, 5, sink=.1)
+    # dark tufts in the ears
+    e0, e1 = shape.EAR.astype(float)
+    n = unit(shape.EAR_FACE.astype(float))
+    s = np.cross(unit(e1 - e0), n)
+    for k, h, w in ((-.034, .070, .026), (-.008, .090, .028), (.022, .064, .026)):
+        b = e0 + s * k + n * .004
+        leaf(b, b + unit(e1 - e0) * h - s * k * .5 + n * .010, n, w, 0)
+    # torn fringe under the chin
+    for f0, z0, f1, z1, x in ((.838, .716, .815, .680, .012), (.812, .728, .782, .698, .026), (.782, .742, .748, .712, .038)):
+        leaf((x, f0, z0), (x * 1.25, f1, z1), (.5, 0, -.8), .034, .8)
 
 
 # ---- crystals ------------------------------------------------------------------------
@@ -368,21 +459,21 @@ def crystals(hv):
 
 
 def teeth_and_claws():
-    # upper row, front to back; the corner tooth is the long one
-    spike((.031, .912, .846), (.034, .918, .772), .0125, (0, .006, 0))
-    for x, f, l in ((.009, .938, .022), (.021, .930, .024)):
-        spike((x, f, .848), (x, f + .003, .846 - l), .0062, (0, .002, 0), sides=4)
-    for x, f, l in ((.040, .884, .030), (.045, .860, .034), (.050, .835, .038), (.053, .808, .032), (.055, .784, .024)):
-        spike((x, f, .850), (x + .002, f, .847 - l), .0105, (0, 0, 0), sides=4, flat=.6)
+    lip = lambda f: float(np.interp(f, *shape.LIP))
+    spike((.036, .903, lip(.905) + .012), (.037, .892, lip(.905) - .056), .0125, (0, .010, 0))
+    for x, f, l in ((.008, .926, .020), (.021, .920, .024)):
+        spike((x, f, lip(f) + .010), (x, f - .002, lip(f) - l), .0068, (0, .002, 0), sides=4)
+    for x, f, l in ((.043, .878, .024), (.047, .856, .026), (.052, .833, .026), (.057, .810, .022), (.061, .788, .016)):
+        spike((x, f, lip(f) + .003), (x - .002, f - .003, lip(f) - l), .0095, (0, 0, 0), sides=4, flat=.6)
     # lower row, along the open jaw
-    a, b = np.array([0, .846, .735]), np.array([0, .752, .802])
-    up = unit(np.array([0, .45, 1.0]))
-    spike(a + [.024, -.004, 0], a + [.030, .012, .066], .0110, (0, .004, 0))
-    for x, l in ((.007, .022), (.016, .024)):
-        spike(a + [x, .012, -.004], a + [x, .022, l], .0058, (0, .001, 0), sides=4)
-    for t, x, l in ((.22, .031, .026), (.42, .036, .030), (.62, .040, .030), (.82, .044, .024)):
+    a, b = np.array([0, .846, .738]), np.array([0, .765, .806])
+    up = unit(np.array([0, .55, 1.0]))
+    spike(a + [.030, -.002, 0], a + [.034, .010, .054], .0115, (0, .006, 0))
+    for x, l in ((.007, .016), (.018, .020)):
+        spike(a + [x, .012, -.004], a + [x, .018, l], .0058, (0, .001, 0), sides=4)
+    for t, x, l in ((.22, .037, .020), (.42, .043, .023), (.62, .049, .022), (.82, .054, .017)):
         q = a + (b - a) * t + [x, 0, 0]
-        spike(q, q + up * l, .0100, (0, 0, 0), sides=4, flat=.6)
+        spike(q, q + up * l, .0095, (0, 0, 0), sides=4, flat=.6)
     for (px, pf), s, l in ((shape.FORE_PAW, 1.14, .058), (shape.HIND_PAW, 1.0, .050)):
         for dx, df in shape.TOES:
             q = np.array([px + dx * s, pf + df + .052, .030])
@@ -406,9 +497,9 @@ def eyes():
             f += [(a, b, c), (a, c, d)] if i else [(a, c, d)]
     # fills the slanted socket cut in shape.py
     way = np.array([.565, .825, 0])
-    rx = np.array([.825, -.565, .42 * .825])
+    rx = np.array([.825, -.565, .40 * .825])
     rz = np.array([0, 0, 1.0])
-    w = v[:, [0]] * rx * .033 + v[:, [1]] * way * .023 + v[:, [2]] * rz * .0155 + shape.EYE - way * .002
+    w = v[:, [0]] * rx * .036 + v[:, [1]] * way * .018 + v[:, [2]] * rz * .0140 + shape.EYE - way * .002
     f = np.array(f)
     a, b, c = w[f[-1]]
     if np.cross(b - a, c - a) @ ((a + b + c) / 3 - shape.EYE) < 0:
@@ -459,12 +550,18 @@ if __name__ == "__main__":
     h = st.height(a, an)
     sv = hv + hn * h[:, None]
     sn = normals(sv, hf)
+    e = np.concatenate([hf[:, [0, 1]], hf[:, [1, 2]], hf[:, [2, 0]]])
+    deg = np.bincount(e[:, 0], minlength=len(sv))[:, None]
+    soft = sv
+    for _ in range(14):
+        soft = np.stack([np.bincount(e[:, 0], soft[e[:, 1], k], len(sv)) for k in range(3)], 1) / deg
+    hollow = ((soft - sv) * sn).sum(1)                         # metres: above 0 in a crease, below 0 on an edge
     scales(sv, hn)
-    brows(sv, hn)
+    face_plates(sv, hn)
     crystals(sv)
     teeth_and_claws()
     eyes()
-    keep = np.clip(ss(.70, .78, a[:, 1]) * .9 + ss(.12, .08, a[:, 2]) * .45, 0, 1)
+    keep = np.clip(ss(.74, .79, a[:, 1]) * .8 + ss(.12, .08, a[:, 2]) * .45, 0, .8)
     bv, bf = decimate(sv, hf, 9000, keep)
     V, F, U, K, T, I, B, part = [bv], [bf], [np.zeros((len(bv), 3))], [np.zeros(len(bv))], [np.zeros(len(bv))], [np.zeros(len(bv))], [bv], [np.zeros(len(bv))]
     n = len(bv)
@@ -479,5 +576,5 @@ if __name__ == "__main__":
     np.savez(work + "/wolf.npz", v=V.astype(np.float32), f=F.astype(np.int32), uvw=np.concatenate(U).astype(np.float32),
              kind=np.concatenate(K).astype(np.int8), tone=np.concatenate(T).astype(np.float32), icy=np.concatenate(I).astype(np.float32),
              base=np.concatenate(B).astype(np.float32), part=np.concatenate(part).astype(np.int32),
-             hv=sv.astype(np.float32), hn=sn.astype(np.float32), hf=hf, smooth=hv.astype(np.float32), sn=hn.astype(np.float32),
-             sc=st.c, snn=st.n, ssize=st.size, stone=st.tone)
+             hollow=hollow.astype(np.float32), hv=sv.astype(np.float32), hn=sn.astype(np.float32), hf=hf, smooth=hv.astype(np.float32), sn=hn.astype(np.float32),
+             sc=st.c, sn1=st.n1, sn2=st.n2, ssize=st.size, stone=st.tone)

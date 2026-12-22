@@ -132,8 +132,8 @@ frost = np.maximum(frost, .80 * ss(.915, .850, z + .012 * mid + .25 * np.maximum
 
 # body and scales: grey-brown stone
 st = K <= SCALE
-stone = cKDTree(d["sc"])
-_, near = stone.query(q)
+stone = cKDTree(d["sc"] * dress.TALL)
+_, near = stone.query(q * dress.TALL)
 tn = np.where(K == BODY, d["stone"][near], TN)
 lay("stone", st)
 lay("warm", st * .50 * ss(.45, 1.0, tn + .20 * big))
@@ -148,13 +148,18 @@ lay("rime", st * frost * .55 * ss(.2, 1.3, fine + .5 * mid))
 s_ = K == BODY
 sc, sn1 = d["sc"], d["ssize"]
 warp = .006 * np.sin(q[:, [1, 2, 0]] * 55 + 1.7 * q[:, [2, 0, 1]] * 37)
-dd, ii = stone.query(q + warp, k=2)
-gap = np.linalg.norm(sc[ii[:, 1]] - sc[ii[:, 0]], axis=1)
+dd, ii = stone.query((q + warp * .5) * dress.TALL, k=2)
+gap = np.linalg.norm((sc[ii[:, 1]] - sc[ii[:, 0]]) * dress.TALL, axis=1)
 joint = (dd[:, 1] ** 2 - dd[:, 0] ** 2) / (2 * np.maximum(gap, 1e-6))
 k = np.minimum(dress.facet_strength(q) * 1.5, 1) * s_ * ss(.12, .34, z) * (1 - .75 * ss(.70, .80, fw))
-lay("warm", k * .75 * ss(.014, .003, joint + .004 * mid) * (1 - frost))
+lay("warm", k * .55 * ss(.014, .003, joint + .004 * mid) * (1 - frost))
 lay("dark", k * .92 * ss(.0065, .0015, joint + .001 * fine))
 lay("pale", k * .55 * ss(.0035, .0010, abs(joint - .0095)) * ss(-.6, .8, mid))
+# each stone has two faces that meet in a worn, pale ridge
+pa, pb = [((sc[ii[:, 0]] - q) * d[k_][ii[:, 0]]).sum(1) for k_ in ("sn1", "sn2")]
+lay("pale", k * .50 * ss(.0030, .0005, abs(pa - pb) + .0008 * mid) * ss(.004, .012, joint))
+lay("pale", k * .26 * (pa < pb))
+lay("dark", k * .22 * (pa >= pb))
 flank = ss(.10, .03, abs(z - (.735 - .20 * (fw + .05)) + .03 * mid)) * ss(-.24, -.14, fw) * ss(.26, .16, fw) * ss(.08, .12, x) * s_
 lay("ice", flank * .85 * ss(.012, .002, joint))
 lay("frost", flank * .55 * ss(.0, 1.2, mid + .4 * fine))
@@ -164,19 +169,25 @@ glow += .35 * flank * ss(.006, .001, joint)
 s_ = K == SCALE
 lay("dark", s_ * .85 * ss(.42, .12, u[:, 0]) * (1 - .4 * IC))
 rim = ss(.80, .97, abs(u[:, 1]) + .10 * mid) * ss(.05, .3, u[:, 0]) + ss(.84, .97, u[:, 0] + .05 * mid)
-lay("pale", s_ * .60 * np.clip(rim, 0, 1) * (1 - IC))
+lay("pale", s_ * .85 * np.clip(rim, 0, 1) * (1 - IC))
 lay("light", s_ * .75 * np.clip(rim, 0, 1) * IC)
 lay("rime", s_ * IC * .7 * ss(.45, .95, u[:, 0] + .1 * mid))
 lay("pale", s_ * .35 * ss(.0030, .0008, edge + .0008 * fine) * (1 - .6 * IC))
 lay("light", s_ * .45 * ss(.0035, .0008, edge) * IC)
 
+shade = rng.random(len(f))[F]                              # chipped faces: some catch the light, some do not
+lay("pale", s_ * .46 * ss(.4, 1, shade) * (1 - .5 * IC))
+lay("rime", s_ * .40 * ss(.5, 1, shade) * IC)
+lay("dark", s_ * .34 * ss(.5, 0, shade) * (1 - .3 * IC))
+
 # head
 face = ss(-.02, .04, masks(q, qn)["face"]) * (K == BODY)
 muzzle = face * ss(.80, .86, fw)
 lay("pale", muzzle * .30)
-lay("frost", face * .55 * ss(.80, .87, fw) * ss(.025, .04, x) * ss(-.8, .8, mid + big))
+lay(np.array([.33, .345, .38]), face * .80 * ss(.75, .81, fw) * ss(.935, .900, z))
+lay("frost", face * .40 * ss(.75, .81, fw) * ss(.900, .850, z + .010 * mid))
+lay("rime", face * .16 * ss(.78, .84, fw) * ss(.875, .840, z) * ss(-.3, 1, mid))
 lay("dark", face * .75 * ss(.050, .020, np.linalg.norm((q - shape.EYE - [.004, .010, 0]) * [1, 1, 1.5], axis=1)))
-lay("dark", muzzle * .45 * ss(.25, 1.1, np.sin(z * 260 + fw * 150 + mid)) * ss(.018, .03, x) * (z > .87))
 ears = masks(q, qn)["ear"] & (K == BODY)
 inner = ears * ss(.35, .75, qn @ np.array([.45, .89, 0]))
 lay("dark", inner * .85)
@@ -186,16 +197,26 @@ rough = np.where((K == BODY) & (np.linalg.norm(q - shape.NOSE, axis=1) < .036), 
 # the mouth is lit from inside
 hinge = shape.JAW
 ang = np.degrees(np.arctan2(z - hinge[2], fw - hinge[1]))
-lipz = np.interp(fw, [.74, .80, .90, .95], [.843, .853, .851, .847])
-wide = np.interp(fw, [.74, .80, .85, .92], [.066, .058, .046, .030])
-roof = (fw > .755) * ss(.004, -.002, z - lipz) * ss(-.35, -.75, qn[:, 2]) * (x < wide) * (z > .80)
+lipz = np.interp(fw, *shape.LIP)
+wide = np.interp(fw, [.74, .80, .85, .92], [.074, .064, .052, .034])
+roof = (fw > .755) * (fw < .915) * (z > .80) * (x < wide) * np.maximum(ss(-.45, -.8, qn[:, 2]) * ss(.006, .0, z - lipz), (x < wide * .80) * (qn[:, 2] < -.1) * (z < lipz + .045))
 floor = (fw > .745) * (fw < .87) * (qn[:, 2] * .8 + qn[:, 1] * .55 > .55) * (x < wide * .72) * (z < .83) * (z > .70)
 throat = (fw > .74) * (fw < .80) * (x < .045) * (z < .85) * (z > .775)
 mouth = np.clip(roof + floor + throat, 0, 1) * (K == BODY)
 lay("deep", mouth * .9)
-lay("ice", mouth * .75 * ss(-.4, .8, mid + .5 * fine))
-glow += mouth * (.26 + .45 * ss(.84, .76, fw))
+lay("ice", mouth * .55 * ss(.0, 1.3, mid + .5 * fine))
+glow += mouth * (.07 + .32 * ss(.84, .76, fw))
 lay("dark", (K == BODY) * .6 * (fw > .77) * ss(.007, .002, abs(z - lipz)) * (qn[:, 0] > .1))
+
+b_ = K == BODY
+dist, idx = cKDTree(d["hv"]).query(p[b_], k=4, workers=-1)
+w = 1 / np.maximum(dist, 1e-4)
+hollow = np.zeros(len(p))
+hollow[b_] = (d["hollow"][idx] * w).sum(1) / w.sum(1)
+skin_ = b_ & (mouth < .3) & (np.linalg.norm(q - shape.NOSE, axis=1) > .036)
+lay("dark", skin_ * .80 * ss(.0003, .0018, hollow))
+lay("pale", skin_ * .40 * ss(.0003, .0016, -hollow) * (1 - frost) * (z > .2))
+lay("rime", skin_ * .32 * ss(.0003, .0016, -hollow) * np.maximum(frost, .5 * face) * ~ears)
 
 # ice
 s_ = K == ICE
@@ -225,23 +246,21 @@ s_ = K == EYE
 r = np.hypot(u[:, 0], u[:, 1])
 lay("ice", s_)
 lay("deep", s_ * ss(.60, 1.0, r))
-lay("white", s_ * ss(.55, .15, r))
-glow = np.where(s_, 1.0 - .80 * ss(.25, .95, r), glow)
+lay("white", s_ * ss(.40, .10, r))
+glow = np.where(s_, .80 - .68 * ss(.15, .85, r), glow)
 rough = np.where(s_ | (mouth > .5), .3, rough)
 
 # ---- normals ------------------------------------------------------------------------------
 hv, hn = d["hv"], d["hn"].astype(np.float64)
 want = n.copy()
-b_ = K == BODY
-dist, idx = cKDTree(hv).query(p[b_], k=4, workers=-1)
-w = 1 / np.maximum(dist, 1e-4)
 hi_n = unit((hn[idx] * w[..., None]).sum(1))
 ok = (hi_n * n[b_]).sum(1, keepdims=True) > .1
 want[b_] = np.where(ok, hi_n, n[b_])
 
 
 def grain(p):
-    return fbm(p, 60) * .0011 + fbm(p, 210) * .00035
+    leg = ss(.42, .25, p[:, 2])                            # sinews on the lower legs
+    return leg * noise(p * [1, 1, .10], 48) * .0016 + fbm(p, 60) * .0011 + fbm(p, 210) * .00035
 
 
 amount = np.select([K == EYE, K == ICE, K == TOOTH], [0, .35, .15], 1.0) * np.where(mouth > .5, .3, 1)
@@ -279,9 +298,17 @@ ao = np.array([open_sky(a[:3], unit(a[3:])) for a in keyed])[back.ravel()].resha
 centre = np.array([open_sky(a, b) for a, b in zip(P[tri].mean(1), unit(corner_n.mean(1)))])
 bump = 27 * np.prod(np.clip(B, 0, 1), 1)
 occ = np.einsum("ij,ij->i", B, ao[F]) * (1 - bump) + centre[F] * bump
-occ = np.clip(.22 + .95 * occ, 0, 1)
+occ = np.clip(.42 + .72 * occ, 0, 1)
 occ = np.where((K == EYE) | (mouth > .5), 1, occ)
 occ = np.where(K == ICE, .5 + .5 * occ, occ)
+# the game's shadows are deep and its light is warm: lift the stone and take out some brown
+rock = (K <= SCALE) & (mouth < .3)
+grey = col.mean(1, keepdims=True) * np.array([.985, .995, 1.02])
+lift = (col + (grey - col) * .20 * (1 - np.clip(frost, 0, 1))[:, None])
+lift = np.where(lift > .10, 1.12 * np.maximum(lift, 1e-4) ** .84, lift * (1.12 * .10 ** .84 / .10))
+cold = np.maximum(frost, np.maximum(.75 * face * ss(.75, .81, fw), IC * (K == SCALE)))[:, None]
+lift = lift * (1 - cold * [.11, .03, -.01])
+col = np.where(rock[:, None], lift, col)
 col = np.clip(col * (1 + .10 * fine[:, None]), 0, 1) * occ[:, None]
 
 fill = distance_transform_edt(~hit, return_distances=False, return_indices=True)
@@ -299,7 +326,7 @@ def save(name, values, size=None, q=88):
 
 save("base", col)
 save("normal", nm * .5 + .5, q=90)
-gc = np.where((K == EYE)[:, None], np.array([.62, .95, 1.0]), np.array([.12, .64, .80]))
+gc = np.where((K == EYE)[:, None], np.array([.42, .88, 1.0]), np.array([.12, .64, .80]))
 save("glow", gc * np.clip(glow, 0, 1)[:, None], S // 2)
 save("rough", np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], 1), S // 2)
 np.savez(work + "/surface.npz", v=P.astype(np.float32), f=tri.astype(np.int32), uv=uv.astype(np.float32),

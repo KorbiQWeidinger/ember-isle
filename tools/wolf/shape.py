@@ -11,9 +11,9 @@ tip of the crest (next to a 1.65 m hero) is a choice.
 import sys
 import numpy as np
 
-EYE = np.array([.068, .812, .945], np.float32)
+EYE = np.array([.070, .812, .945], np.float32)
 EYE_R = .024
-NOSE = np.array([0, .940, .872], np.float32)
+NOSE = np.array([0, .946, .862], np.float32)
 JAW = np.array([0, .735, .835], np.float32)  # hinge
 
 
@@ -99,59 +99,64 @@ def paw(p, at, s=1.0):
     return smax(d, .002 - p[..., 2], .006)
 
 
-EAR = np.array([[.088, .640, 1.015], [.158, .655, 1.185]], np.float32)
+EAR = np.array([[.120, .673, 1.025], [.166, .672, 1.185]], np.float32)
+EAR_FACE = np.array([.68, .73, 0], np.float32)            # the opening looks out and forwards
+LIP = ([.755, .781, .810, .853, .882, .925, .975], [.845, .862, .873, .858, .836, .818, .816])  # f, z of the raised lip
 
 
 def ear(p):
+    """A broad cup: 16 cm across at the base, traced from its outlines in the side and front views."""
     base, tip = EAR
     L = np.linalg.norm(tip - base)
     ax = (tip - base) / L
-    n = np.array([.45, .89, 0], np.float32)              # the opening looks forwards and outwards
-    n -= ax * (n @ ax)
+    n = EAR_FACE - ax * (EAR_FACE @ ax)
     n /= np.linalg.norm(n)
     s = np.cross(ax, n)
     q = p - base
     u, v, w = q @ ax / L, q @ n, q @ s
     t = np.clip(u, 0, 1)
-    half = .060 * (1 - t) ** .80 * (1 + .25 * t) + .002
-    deep = .55 * half
+    half = .078 * (1 - t) ** .85 * (1 + .20 * t) + .0025
+    deep = .42 * half
     outer = (np.sqrt((w / half) ** 2 + (v / deep) ** 2 + 1e-9) - 1) * deep * .8
     outer = np.maximum(outer, np.maximum(-u - .3, u - 1) * L)
-    hh, hd = np.maximum(half - .010, .001), np.maximum(deep - .005, .001)
-    inner = (np.sqrt((w / hh) ** 2 + ((v - .020) / hd) ** 2 + 1e-9) - 1) * hd * .8
-    inner = smax(inner, (.03 + 8 * np.maximum(-v, 0) - u) * L, .02)
-    return smax(outer, -inner, .004)
+    hh, hd = np.maximum(half - .012, .001), np.maximum(deep * 1.05, .001)
+    inner = (np.sqrt((w / hh) ** 2 + ((v - .55 * deep) / hd) ** 2 + 1e-9) - 1) * hd * .8
+    inner = smax(inner, (.02 - u) * L, .02)
+    return smax(outer, -inner, .003)
 
 
 def head(p):
-    h = ell(p, (0, .705, .945), (.118, .125, .098), -.15)
-    h = smin(h, ell(p, (.080, .690, .885), (.062, .085, .072), 0, .15), .05)          # cheek
-    h = smin(h, cap(p, (0, .770, .905), (0, .908, .872), .076, .042, 1.0), .045)     # muzzle
-    h = smin(h, cap(p, (0, .800, .945), (0, .922, .892), .034, .026), .02)            # bridge of the nose
-    h = smin(h, cap(p, (.044, .790, .872), (.024, .915, .858), .038, .024), .022)     # lifted lip
-    h = smin(h, cap(p, (.022, .856, .948), (.092, .790, .974), .013, .012), .045)     # frown
-    h = smin(h, cap(p, (.045, .850, .905), (.100, .770, .895), .016, .030), .045)     # cheekbone
-    for i in range(3):                                                                # snarl wrinkles
-        h = smin(h, cap(p, (.012, .868 - .022 * i, .915 + .010 * i), (.046, .858 - .024 * i, .890 + .010 * i), .0065, .0055), .008)
-    h = smin(h, ell(p, NOSE, (.032, .026, .023)), .006)
-    h = smax(h, -ell(p, NOSE + np.array([.015, .017, -.003]), (.0065, .013, .0058), .3, .6), .004)
-    # Roof of the mouth
-    roof = np.interp(p[..., 1], [.74, .80, .90, .95], [.838, .848, .846, .842])
-    h = smax(h, smin(roof - p[..., 2], p[..., 1] - .755, .02), .010)
-    # Lower jaw, wide open
-    j = cap(p, (.050, .715, .822), (.022, .838, .728), .044, .019)
-    j = smin(j, cap(p, (0, .715, .805), (0, .838, .720), .046, .018), .02)
-    j = smin(j, ell(p, (0, .850, .722), (.034, .022, .026), -.3), .015)
-    top = (p[..., 1] - .762) * -.72 + .800                                            # floor of the mouth
-    j = smax(j, -cap(p, (0, .775, .815), (0, .842, .752), .036, .020), .008)
-    j = smin(j, cap(p, (0, .755, .800), (0, .828, .752), .024, .017, 1.3), .006)      # tongue
-    j = smin(j, cap(p, (.056, .752, .852), (.050, .752, .800), .014, .014), .02)      # corner of the mouth
+    """Traced from the side view (forehead, muzzle, lip and jaw lines) and the front view (widths)."""
+    h = ell(p, (0, .690, .955), (.118, .125, .112), -.2)
+    h = smin(h, cap(p, (0, .725, 1.005), (0, .842, .922), .075, .034, 1.15), .03)      # forehead down to the stop
+    h = smin(h, ell(p, (.078, .700, .890), (.058, .080, .068), 0, .15), .04)           # cheek
+    h = smin(h, ell(p, (.056, .775, .892), (.032, .050, .030), 0, .3), .03)            # above the corner of the mouth
+    h = smin(h, cap(p, (0, .800, .890), (0, .915, .861), .050, .030, 1.1), .025)       # muzzle
+    h = smin(h, cap(p, (0, .835, .925), (0, .925, .884), .026, .018), .016)            # bridge of the nose
+    h = smin(h, cap(p, (.056, .805, .898), (.036, .918, .845), .030, .022), .020)      # lifted lip
+    h = smin(h, cap(p, (.030, .853, .938), (.095, .795, .972), .012, .008), .025)      # frown
+    # snarl wrinkles: folds that circle the nose, deepest beside the bridge
+    away = np.linalg.norm(p - np.array([0, .945, .848], np.float32), axis=-1)
+    ramp = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+    where = ramp(.058, .070, away) * ramp(.132, .112, away) * ramp(.004, .014, p[..., 0]) * ramp(.078, .058, p[..., 0]) * ramp(.862, .882, p[..., 2])
+    h = h + where * .0042 * (1 - 2 * np.abs(np.sin(np.pi * (away - .058) / .0165)) ** .6)
+    h = smin(h, ell(p, NOSE, (.031, .026, .0235)), .006)
+    h = smax(h, -ell(p, NOSE + np.array([.0165, .019, -.005]), (.0050, .013, .0055), .2, .8), .003)
+    h = smax(h, -cap(p, NOSE + np.array([0, .026, -.006]), NOSE + np.array([0, .016, -.030]), .0022, .0022), .003)
+    lip = np.interp(p[..., 1], *LIP).astype(np.float32)
+    h = smax(h, smin(lip - p[..., 2], p[..., 1] - .755, .015), .006)
+    h = smax(h, -cap(p, (0, .770, .858), (0, .905, .822), .046, .024, 1.0), .006)      # hollow behind the lips
+    j = cap(p, (.060, .735, .805), (.032, .846, .727), .038, .0185)                    # lower jaw
+    j = smin(j, cap(p, (0, .735, .786), (0, .850, .724), .040, .0185), .018)
+    j = smax(j, -cap(p, (0, .770, .818), (0, .840, .762), .040, .024), .006)
+    j = smin(j, cap(p, (0, .755, .795), (0, .830, .752), .021, .014, 1.4), .005)       # tongue
+    j = smin(j, ell(p, (.078, .725, .835), (.030, .045, .062)), .03)                  # flesh behind it
+    j = smin(j, cap(p, (.074, .750, .862), (.064, .752, .800), .019, .020), .025)       # corner of the mouth
     h = smin(h, j, .012)
-    # Eye socket: a slanted almond, low at the nose
-    q = p.copy()
-    q[..., 2] -= .42 * (p[..., 0] - EYE[0])
-    e = ell(q, EYE + np.array([.004, .014, -.002]), (.032, .034, .0125), 0, .6)
-    return smax(h, -e, .005)
+    q = p.copy()                                                                       # eye socket, low at the nose
+    q[..., 2] -= .40 * (p[..., 0] - EYE[0])
+    e = ell(q, EYE + np.array([.004, .012, -.001]), (.035, .034, .0150), 0, .6)
+    return smax(h, -e, .004)
 
 
 def field(p):

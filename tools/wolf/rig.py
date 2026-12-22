@@ -83,6 +83,13 @@ bpy.ops.object.mode_set(mode="OBJECT")
 
 # Weights are solved on the smooth body and then looked up from the nearest skin.
 skin = mesh("skin", sv, sf)
+# an even, closed skin: slivers and crumbs left by the decimation stop the solver
+even = skin.modifiers.new("Remesh", "REMESH")
+even.mode, even.voxel_size = "VOXEL", .012
+even = bpy.data.meshes.new_from_object(skin.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+skin.modifiers.clear()
+skin.data = even
+sv = np.array([v.co[:] for v in even.vertices]) @ S
 skin.select_set(True)
 arm.select_set(True)
 bpy.context.view_layer.objects.active = arm
@@ -114,9 +121,10 @@ ears = [names.index("ear.L"), names.index("ear.R")]
 only = np.zeros_like(G)
 only[:, H] = 1
 G = G + (only - G) * face[:, None]
-jaw = ss(.845, .800, root[:, 2]) * ss(.690, .755, root[:, 1])
+under = np.degrees(np.arctan2(root[:, 2] - shape.JAW[2], np.maximum(root[:, 1] - shape.JAW[1], .004)))
+jaw = ss(-8, -26, under) * ss(.690, .760, root[:, 1])
 teeth = (kind == TOOTH) & (V[:, 1] > .7)
-jaw = np.where(teeth, (base[:, 2] < .825) * 1.0, np.where(kind == EYE, 0, jaw))
+jaw = np.where(teeth, (base[:, 2] < .815) * 1.0, np.where(kind == EYE, 0, jaw))
 G = np.concatenate([G * (1 - jaw[:, None]), jaw[:, None]], 1)
 names.append("jaw")
 claws = (kind == TOOTH) & (V[:, 1] < .7)
