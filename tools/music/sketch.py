@@ -1,6 +1,6 @@
 """Plays the four sketches of chapter one's music into public/music/*.mp3.
 
-    python3 tools/music/sketch.py [calm frost fight warm]
+    python3 tools/music/sketch.py frost fight warm
 
 Needs numpy and ffmpeg. All four share one theme in D, so they blend into each
 other. Each file rings out after its last bar; src/music.js starts the next
@@ -295,5 +295,5 @@ def render(name):
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or LOUDNESS:
+    for name in sys.argv[1:]:
         render(name)

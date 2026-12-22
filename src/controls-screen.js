@@ -103,6 +103,7 @@ const html = `
           .join("")}
       </div>
       <button id="back" type="button">${key("Esc", false)}<span>Back to the island</span></button>
+      <p id="credit">Music: Made with ElevenMusic</p>
     </div>`;
 
 export function createControlsScreen() {

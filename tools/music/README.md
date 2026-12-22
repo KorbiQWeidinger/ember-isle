@@ -3,7 +3,10 @@
 `sketch.py` plays the four moods of chapter one with simulated instruments (needs numpy and ffmpeg).
 They are sketches: they show the mood, the theme and the blending until better recordings replace them.
 
-To replace a track, put the new file at `public/music/<mood>.mp3` and set its line in `src/music.js`:
+`calm.mp3` is no sketch any more: made with ElevenMusic on the free plan
+([the song](https://elevenmusic.io/tracks/XDUpzGTUG7bfAzr5)). Its terms ask for the credit "Made with ElevenMusic",
+which stands on the controls screen. The loop is 24 bars at 70 BPM:
 
-- It rings out after a last full bar: `loop` is the second at which that bar ends.
-- It plays at full strength up to its end: leave `loop` out and set `lap`, for example `lap: 3`, to blend the end into the start.
+    tools/music/cut.sh song.wav calm 1.714 82.286 1.714 -21
+
+`cut.sh` does the same for the next songs; put their `loop` and `lap` into `src/music.js`.

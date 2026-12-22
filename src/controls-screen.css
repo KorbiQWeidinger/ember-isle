@@ -47,6 +47,9 @@
 #controls[data-device="touch"] #back .key { display: none; }
 #controls[data-device="touch"] #back { padding: 10px 24px; font: 700 23px/1 Almendra, serif; color: #ffd9a0; }
 
+/* ElevenMusic's terms ask for this credit, reasonably easy to see. */
+#credit { position: absolute; right: 112px; bottom: 66px; margin: 0; font-size: 18px; color: #dcc7a8; }
+
 /* Labels on the full-size pages; positions are in the panel's own pixels */
 .label { position: absolute; }
 .label.left { text-align: right; }
@@ -68,6 +71,7 @@
 #controls.small #tabs { gap: 0; margin: 0; text-shadow: 0 1px 6px #000; }
 #controls.small .tab { font-size: 20px; padding: 10px 15px 13px; }
 #controls.small #back { padding: 9px 20px; font: 700 19px/1 Almendra, serif; color: #ffd9a0; text-shadow: 0 1px 6px #000; }
+#controls.small #credit { position: static; align-self: center; font-size: 14px; text-shadow: 0 1px 6px #000; }
 #controls.small b { font-size: 21px; }
 #controls.small small { font-size: 16px; color: #e6d3b5; }
 #controls.small .compact { display: grid; }

@@ -3,15 +3,19 @@
 // loop: second at which the next round starts, while the last bar still rings
 //       out underneath. Without it the file plays to its end.
 // lap:  seconds by which two rounds are blended, for tracks that do not ring out.
+//       With a loop, the lap comes after it.
 // fade: seconds this mood takes to come in; the one before leaves in that time.
 // next: moods that may follow, loaded ahead so they can start at once.
 const MOODS = {
-  calm: { loop: 109.714, fade: 5, next: ["frost", "fight"] },
+  calm: { loop: 82.286, lap: 1.714, fade: 5, next: ["frost", "fight"] },
   frost: { loop: 68.571, fade: 4, next: ["fight"] },
   fight: { loop: 60.952, fade: 0.8, next: ["warm", "calm"] },
   warm: { loop: 51.892, fade: 4, next: ["calm"] },
 };
 const AHEAD = 3; // s before a round ends in which the next one is lined up, longer than the game may hang
+// Together these two always sound equally loud.
+const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
+const FALL = RISE.slice().reverse();
 const url = (mood) => `${import.meta.env.BASE_URL}music/${mood}.mp3`;
 
 export function createMusic(audio) {
@@ -51,15 +55,12 @@ export function createMusic(audio) {
   function startRound(voice, buffer, { loop, lap = 0 }) {
     const at = Math.max(voice.nextStart, ctx.currentTime);
     const source = new AudioBufferSourceNode(ctx, { buffer });
+    const length = loop ?? buffer.duration - lap; // without the lap
     let out = source;
     if (lap) {
       out = source.connect(ctx.createGain());
-      if (voice.rounds) {
-        out.gain.setValueAtTime(0, at);
-        out.gain.linearRampToValueAtTime(1, at + lap);
-      }
-      out.gain.setValueAtTime(1, at + buffer.duration - lap);
-      out.gain.linearRampToValueAtTime(0, at + buffer.duration);
+      if (voice.rounds) out.gain.setValueCurveAtTime(RISE, at, lap);
+      out.gain.setValueCurveAtTime(FALL, at + length, lap);
     }
     out.connect(voice.gain);
     source.start(at);
@@ -69,7 +70,7 @@ export function createMusic(audio) {
       out.disconnect();
     };
     voice.rounds++;
-    voice.nextStart = at + (loop ?? buffer.duration - lap);
+    voice.nextStart = at + length;
   }
 
   function fadeTo(voice, level, seconds) {
