@@ -41,6 +41,6 @@ export default {
   build: {
     target: "es2022",
     assetsDir: "build", // "assets" is the gallery's address
-    rollupOptions: { input: ["index.html", ...Object.keys(PAGES).map((name) => `${name}/index.html`)] },
+    rollupOptions: { input: ["", ...Object.keys(PAGES)].map((name) => resolve(import.meta.dirname, name, "index.html")) },
   },
 };

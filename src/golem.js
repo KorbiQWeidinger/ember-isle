@@ -108,12 +108,13 @@ function softShadow() {
  * onShake(power): 0 to 1, already weakened by distance.
  * home: where he stands guard; the default is left of the cottage, facing the start.
  * territory: m from home; further out he gives up. asleep: he stands dark and still, and nothing can hurt him, until wake().
- * returns: whether he comes back some time after his defeat. kneels: beaten, he goes down on one knee and stays there,
+ * returns: whether he comes back some time after his defeat. rematch: s after his defeat in which he is ready again
+ * wherever she is, for trying out the fight. kneels: beaten, he goes down on one knee and stays there,
  * until free() takes the winter out of him, instead of breaking apart. onDefeat(): his last health is gone and he begins to fall.
  */
 export async function loadGolem(scene, {
   props, onHit, onShake, onDefeat, url = "./golem.glb",
-  home = { x: -6.5, z: -15, heading: 0.35 }, territory = 14, asleep = false, returns = true, kneels = false,
+  home = { x: -6.5, z: -15, heading: 0.35 }, territory = 14, asleep = false, returns = true, kneels = false, rematch = Infinity,
 }) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const root = new THREE.Group();
@@ -304,6 +305,12 @@ export async function loadGolem(scene, {
         shake(0.7, player);
         slam.step(pos.x + Math.sin(heading) * 0.4, pos.z + Math.cos(heading) * 0.4);
       }
+      if (since > rematch) {
+        // Up again: the clip blends out from where it is.
+        Object.assign(shot, { hold: false, rate: 0.6, end: shot.time + 0.6 });
+        health = GOLEM_HEALTH;
+        enter("home");
+      }
     } else if (state === "gone") {
       if (returns && since > RETURN_AFTER && !inTerritory) {
         pos.set(home.x, 0, home.z);
@@ -487,6 +494,18 @@ export async function loadGolem(scene, {
       play("kneel", { from: length(actions.kneel) - 0.3, hold: true });
       enter("kneel");
       since = 10;
+    },
+    /** Back on guard at home, unhurt. */
+    reset() {
+      pos.set(home.x, 0, home.z);
+      heading = home.heading;
+      health = GOLEM_HEALTH;
+      speed = 0;
+      shot?.a.stop();
+      shot = null;
+      slam.warn(0);
+      root.visible = true;
+      enter("guard");
     },
     /** Beaten and on his knee: his wounds close, and the ice in him turns to amber. */
     free() {
