@@ -4,7 +4,7 @@
 //   frost     ice breaks out of the ground around it, frost runs over the island, the golem wakes
 //   fight     he is after her; the first time he knocks her down she gets up as the fox
 //   thaw      he has fallen: the crystal burns again, the ice melts, warmth drives the snow back
-//   free      the island is hers to walk
+//   free      the island is hers to walk; but something with wings passes over her, and the winter is not beaten
 import * as THREE from "three";
 import { AGAIN, SHRINE } from "./layout.js";
 import { ember } from "./crystal.js";
@@ -17,18 +17,23 @@ const CROWN_RADIUS = 4.0;
 const FROST_ALL = 78; // m, all of the walkable ground and what is seen around it
 const MUSIC = { evening: "calm", dying: "frost", frost: "frost", fight: "fight", thaw: "warm", free: "calm" };
 
+const KNEELING = 3.2; // s he stays down in the cold before the crystal answers
+const WINGS_AFTER = 2.5; // s of peace
+const LOOK_UP = 0.37; // how far the view lifts after them
+
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 
 /**
  * onShake(power), onRumble(power, ms): as for the golem. Returns update(dt, player), which moves the story on.
  */
-export function createChapter({ crown, props, golem, onShake, onRumble }) {
+export function createChapter({ crown, props, golem, wings, onShake, onRumble }) {
   let moment = "evening";
   let since = 0;
-  let beaten = false;
+  let beaten = 0; // s since he went down
   let solid = null;
   let chill = 0;
   let woken = false;
+  let flown = false;
 
   function enter(name) {
     moment = name;
@@ -59,7 +64,12 @@ export function createChapter({ crown, props, golem, onShake, onRumble }) {
       return moment === "evening" ? null : AGAIN;
     },
     golemBeaten() {
-      beaten = true;
+      beaten = 1e-3;
+    },
+    /** How far the view lifts by itself, in radians. */
+    get lookUp() {
+      const w = wings.way;
+      return Number.isFinite(w) ? LOOK_UP * smoothstep(w, 2, 24) * (1 - smoothstep(w, 105, 133)) : 0;
     },
     /** For looking at a moment: ?moment=frost, fight, thaw or free. */
     jump(name) {
@@ -75,12 +85,15 @@ export function createChapter({ crown, props, golem, onShake, onRumble }) {
         crown.position.y = name === "frost" ? CROWN_DOWN : CROWN_UP;
         solid ??= props.addSolid(SHRINE.x, SHRINE.z, CROWN_RADIUS, 1.6);
         if (name === "fight") golem?.wake();
-        else if (name === "thaw") beaten = true;
+        else if (name === "thaw") golem?.kneel();
       }
-      if (golem && (name === "free" || name === "thaw")) golem.root.visible = false;
+      if (name === "free" && golem) {
+        golem.kneel();
+        golem.free();
+      }
       chill = name === "fight" || name === "thaw" ? 1 : 0;
     },
-    update(dt, player) {
+    update(dt, player, heading) {
       since += dt;
       const away = Math.hypot(player.x - SHRINE.x, player.z - SHRINE.z);
 
@@ -114,7 +127,8 @@ export function createChapter({ crown, props, golem, onShake, onRumble }) {
         if (since > 5) enter("fight");
       } else if (moment === "fight") {
         winter.frost = Math.min(FROST_ALL, winter.frost + dt * 5.2);
-        if (golem ? beaten && golem.state !== "dead" : since > 8) enter("thaw"); // without him (?golem=off) it passes by itself
+        if (beaten) beaten += dt;
+        if (golem ? beaten > KNEELING : since > 8) enter("thaw"); // without him (?golem=off) it passes by itself
       } else if (moment === "thaw") {
         // A spark, a breath, then all of its fire at once.
         const spark = smoothstep(since, 0.6, 2.2) * (0.25 + 0.1 * Math.sin(since * 23));
@@ -133,14 +147,25 @@ export function createChapter({ crown, props, golem, onShake, onRumble }) {
         }
         if (since > 2.6) winter.thaw = Math.min(FROST_ALL, Math.max(winter.thaw, 0) + dt * (3 + since));
         if (melt === 1) crown.visible = false;
+        if (golem && !golem.freed && winter.thaw > Math.hypot(golem.pos.x - SHRINE.x, golem.pos.z - SHRINE.z)) golem.free();
         if (winter.thaw >= FROST_ALL && since > 14) {
           winter.frost = winter.thaw = -20;
           ember.power = 1;
           enter("free");
         }
+      } else if (moment === "free" && !flown && since > WINGS_AFTER) {
+        flown = true;
+        wings.fly(player, heading);
+      }
+      const passed = wings.way;
+      wings.update(dt);
+      if (passed < 0 && wings.way >= 0) {
+        onShake(0.45);
+        onRumble(0.35, 600);
       }
       // The light in the sky follows a little behind the frost on the ground.
-      const cold = smoothstep(winter.frost - away, -6, 14) * (1 - smoothstep(winter.thaw - away, -4, 10));
+      const breath = Number.isFinite(wings.way) ? 0.3 * smoothstep(wings.way, -15, 5) * (1 - smoothstep(wings.way, 50, 120)) : 0; // a cold gust in its wake
+      const cold = Math.max(breath, smoothstep(winter.frost - away, -6, 14) * (1 - smoothstep(winter.thaw - away, -4, 10)));
       chill += (cold - chill) * Math.min(1, dt * 0.9);
     },
   };
