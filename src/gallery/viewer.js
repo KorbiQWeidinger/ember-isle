@@ -137,7 +137,7 @@ export function createViewer(renderer, controls, { onBack, onTurn }) {
     duel.enemy = next.enemy ?? null;
     duel.place(start);
     player.pos.y = 0;
-    cam.yaw += 0.3; // so that she does not stand in front of it
+    cam.yaw += next.aside ?? 0.3; // so that she does not stand in front of it
     cam.pitch = size.y > 3 ? -0.1 : 0.12; // up at big things
     cam.dist = camera.aspect < 1 ? 3.6 : 4;
     arrival = 0;

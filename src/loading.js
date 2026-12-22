@@ -12,7 +12,11 @@ export const SIZES = {
   "./props/cottage.glb": 3.3,
   "./props/lantern.glb": 2.5,
   "./props/crystal.glb": 0.9,
+  "./elder.glb": 3.6,
+  "./props/staff.glb": 0.2,
 };
+// Only shown in the gallery so far, so the game does not wait for them.
+const NOT_IN_GAME = ["./elder.glb", "./props/staff.glb"];
 const FETCHED = 0.86; // of the fire; the rest is unpacking and the first picture
 
 // The crystal for pages that do not have it in their html.
@@ -63,7 +67,7 @@ export function createLoading(root = document.getElementById("loading")) {
 
   return {
     /** Fetches these models, by default everything the first chapter needs. */
-    fetch(files = Object.keys(SIZES)) {
+    fetch(files = Object.keys(SIZES).filter((f) => !NOT_IN_GAME.includes(f))) {
       return fetchModels(files, (share) => raise(FETCHED * share));
     },
     /** 0 to 1 of what is left after fetching. */

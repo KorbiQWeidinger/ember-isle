@@ -9,7 +9,7 @@ const BURN = [0.26, 0.64]; // the line sweeps between these times
 const FRONT = 1.75; // where the line starts and ends, in metres along the leap
 const BACK = -0.95;
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float bHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float bNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x);
@@ -72,9 +72,9 @@ function meshesOf(form) {
   return list;
 }
 
-// Embers, licks of flame and burning scraps: one instanced quad each, moved on the CPU.
+// Embers, licks of flame and burning scraps: one instanced quad each, moved on the CPU. Also used by staff.js.
 const COUNT = 260;
-function createSparks() {
+export function createSparks() {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);

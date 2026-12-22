@@ -4,19 +4,24 @@
 //     box,             its bounds in metres
 //     colliders,       what she cannot walk through, see props.js; [] if it takes care of that itself
 //     floors,          places to stand on, see props.js (optional)
+//     aside,           rad the camera starts to the side of her (optional), so that she does not hide what matters
 //     update(dt, now, arena),  moves it (optional). arena: { player, vulnerable, ready } on its own page, null on a card
 //     enemy }          someone to fight (optional): what duel.js asks for, plus reset(), pushOut() and clearView()
 import * as THREE from "three";
+import { loadElder } from "../elder.js";
 import { loadElf } from "../elf.js";
 import { loadFox } from "../fox.js";
 import { loadGolem } from "../golem.js";
 import { loadProp, PROPS } from "../props.js";
 import { GATE_POSTS, GOLD, loadPieces, NEEDLES } from "../scenery.js";
+import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
 import { CATALOGUE } from "./catalogue.js";
 
 const STEP_OVER = 1.2; // m: what is higher up does not stop her
 const REMATCH = 5; // s after he is beaten
+const NEAR = 3.6; // m from which the elder turns to her
+const GONE = 7; // m at which he lets his staff go again
 const TRUNK = { oak: 0.9, pine: 0.55 };
 
 const round = (r, h) => [{ type: "circle", x: 0, z: 0, r, h }];
@@ -54,6 +59,68 @@ async function golem() {
       else him.update(dt, nobody, 0, false, false);
     },
   };
+}
+
+// He greets her when she comes near, calls his staff and goes on talking with it in his hand. On a card he already has it.
+async function elder() {
+  const him = await loadElder();
+  const group = new THREE.Group();
+  group.add(him.root, him.embers);
+  him.arm(true);
+  him.update(0);
+  const box = new THREE.Box3().setFromObject(him.root);
+  const face = new THREE.Vector3();
+  let met = false;
+  let since = 0; // s since she came near, or since his last gesture
+  let gesture = 0;
+  let onPage = false;
+  return {
+    root: group,
+    box,
+    aside: -0.42,
+    colliders: [{ type: "circle", x: 0, z: 0, r: 0.32, h: 0 }, { type: "circle", x: -0.47, z: 0.3, r: 0.06, h: 0 }],
+    update(dt, now, here) {
+      if (!here) {
+        if (onPage) him.arm(true);
+        onPage = false;
+        return him.update(dt);
+      }
+      if (!onPage) {
+        him.arm(false);
+        met = false;
+        since = 0;
+      }
+      onPage = true;
+      const away = Math.hypot(here.player.pos.x, here.player.pos.z);
+      const near = away < NEAR || (met && away < GONE);
+      since = near ? since + dt : 0;
+      if (!near) {
+        if (him.armed) him.dismiss();
+        met = false;
+      } else if (!him.busy) {
+        if (!met && since > 2.4) {
+          him.talk("talkright");
+          met = true;
+          gesture = 0;
+          since = 0;
+        } else if (met && !him.armed && since > 1) {
+          him.summon();
+          since = 1.5; // so that the first words come soon after
+        } else if (him.armed && since > 6) {
+          him.talk(gesture++ % 2 ? "talklong" : "talkhands");
+          since = 0;
+        }
+      }
+      him.update(dt, 0, { watch: near ? face.copy(here.player.pos).setY(here.player.pos.y + 1.45) : null });
+    },
+  };
+}
+
+async function staff() {
+  const it = await loadStaff();
+  const group = new THREE.Group();
+  group.add(it.root, it.embers);
+  return { root: group, box: new THREE.Box3().setFromObject(it.root), colliders: round(0.08, 0), update: (dt) => it.update(dt) };
 }
 
 async function prop({ file }) {
@@ -122,6 +189,8 @@ const KINDS = {
   golem: { file: () => "./golem.glb", load: golem },
   prop: { file: (entry) => `./props/${entry.file}.glb`, load: prop },
   blade: { load: blade },
+  elder: { file: () => ["./elder.glb", "./props/staff.glb"], load: elder },
+  staff: { file: () => "./props/staff.glb", load: staff },
   piece: { file: () => "./world.glb", load: piece },
 };
 
@@ -129,7 +198,7 @@ const KINDS = {
 export function filesOf(nr) {
   const entry = CATALOGUE[nr - 1];
   const file = KINDS[entry.kind].file?.(entry);
-  return file ? [file] : [];
+  return file ? [file].flat() : [];
 }
 
 const loaded = new Map();
