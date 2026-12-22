@@ -7,7 +7,7 @@
 // next: moods that may follow, loaded ahead so they can start at once.
 const MOODS = {
   calm: { loop: 109.714, fade: 5, next: ["frost", "fight"] },
-  frost: { loop: 68.571, fade: 9, next: ["fight"] },
+  frost: { loop: 68.571, fade: 4, next: ["fight"] },
   fight: { loop: 60.952, fade: 0.8, next: ["warm", "calm"] },
   warm: { loop: 51.892, fade: 4, next: ["calm"] },
 };
