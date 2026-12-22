@@ -1,5 +1,6 @@
 // The hero's fox form: public/fox.glb, Korbi's Meshy fox prepared by tools/fox/build.py.
-// Same interface as elf.js: { root, update(dt, speed, turnRate), play(name), show(name) }.
+// Same interface as elf.js: { root, update(dt, speed, turnRate), play(name), show(name) },
+// plus jump() when she leaves the ground and land() when she touches it again.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -18,6 +19,10 @@ const FULL = [0, 0.35, 0.95, 2.4];
 const PASTIMES = ["look", "sniff", "stretch", "sit", "alert"];
 const PATIENCE = 6; // s of standing still between two of them
 const SIT_FOR = 9;
+// The leap clip is a push-off followed by an airborne pose that repeats: in a jump that part
+// goes round until she lands.
+const AIRBORNE = [0.45, 0.917];
+const PUSH = 0.06; // skips the crouch, so the jump answers the button at once
 
 export async function loadFox(url = "./fox.glb") {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
@@ -75,6 +80,16 @@ export async function loadFox(url = "./fox.glb") {
     shot = { name, a, time: at, len: a.getClip().duration, hold, w: name === "leap" ? 1 : 0, leaving: false };
   }
 
+  function jump() {
+    play("leap", PUSH);
+    shot.air = true;
+    shot.w = 0;
+  }
+
+  function land() {
+    if (shot?.air) shot.leaving = true;
+  }
+
   // Model check: repeats one clip for as long as this is called every frame.
   function show(name) {
     if (shot?.name !== name) play(name, 0, Infinity);
@@ -108,8 +123,12 @@ export async function loadFox(url = "./fox.glb") {
     let share = 1;
     if (shot) {
       shot.time += dt;
-      const end = Math.max(shot.hold, shot.len);
-      if (shot.name === "leap") {
+      let end = Math.max(shot.hold, shot.len);
+      if (shot.air) {
+        end = Infinity;
+        if (shot.time > AIRBORNE[1]) shot.time -= AIRBORNE[1] - AIRBORNE[0];
+        shot.w = THREE.MathUtils.clamp(shot.w + (shot.leaving ? -dt / 0.16 : dt / 0.07), 0, 1);
+      } else if (shot.name === "leap") {
         shot.w = 1 - THREE.MathUtils.smoothstep(shot.time, shot.len * 0.74, shot.len * 0.98);
       } else {
         if (v > 0.1 || shot.time > end - 0.35) shot.leaving = true;
@@ -143,5 +162,5 @@ export async function loadFox(url = "./fox.glb") {
     }
   }
 
-  return { root, update, play, show, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
+  return { root, update, play, show, jump, land, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
 }

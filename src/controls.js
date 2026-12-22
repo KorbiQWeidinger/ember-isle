@@ -1,8 +1,8 @@
 // Touch: the first finger is a floating joystick wherever it lands;
 // a second finger drags to swing the camera.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
-// (left-drag also works as the joystick), Space or F to change form.
-// On a controller Y changes form; touch has no button for it yet.
+// (left-drag also works as the joystick), Space to jump, F to change form.
+// On a controller A jumps and Y changes form; touch has no buttons for them yet.
 // Controller: see gamepad.js. All of them work side by side.
 import { createGamepad } from "./gamepad.js";
 
@@ -19,6 +19,7 @@ export function createControls(el) {
   let tiltDelta = 0;
   const keys = new Set();
   const gamepad = createGamepad();
+  let jump = false; // true from the press until the next read
   let transform = false;
 
   function showStick(x, y) {
@@ -75,7 +76,8 @@ export function createControls(el) {
   el.addEventListener("pointercancel", end);
 
   addEventListener("keydown", (e) => {
-    if (!e.repeat && (e.code === "Space" || e.code === "KeyF")) transform = true;
+    if (!e.repeat && e.code === "Space") jump = true;
+    if (!e.repeat && e.code === "KeyF") transform = true;
     keys.add(e.code);
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
@@ -112,9 +114,9 @@ export function createControls(el) {
       lookDelta = 0;
       const tilt = tiltDelta + pad.tilt;
       tiltDelta = 0;
-      const change = transform || pad.pressed.has("Y");
-      transform = false;
-      return { x, y, run, look, tilt, transform: change, looking: lookId !== null || pad.looking };
+      const press = { jump: jump || pad.pressed.has("A"), transform: transform || pad.pressed.has("Y") };
+      jump = transform = false;
+      return { x, y, run, look, tilt, ...press, looking: lookId !== null || pad.looking };
     },
   };
 }
