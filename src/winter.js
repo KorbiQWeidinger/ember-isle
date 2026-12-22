@@ -1,0 +1,153 @@
+// Winter on the island: one front of frost that every material in the world knows about. It spreads from the
+// crystal's clearing and is driven back from there again. Far in the north the winter never ends.
+import * as THREE from "three";
+import { SHRINE } from "./layout.js";
+
+const uniforms = {
+  uFrostCentre: { value: new THREE.Vector2(SHRINE.x, SHRINE.z) },
+  uFrost: { value: -20 }, // m from the centre the frost has reached
+  uThaw: { value: -20 }, // m from the centre the warmth has driven it back
+};
+
+export const winter = {
+  /** How far the frost and the warmth have come, in metres from the crystal. Below -5: not at all. */
+  frost: -20,
+  thaw: -20,
+};
+
+const FIELD = /* glsl */ `
+  uniform vec2 uFrostCentre;
+  uniform float uFrost;
+  uniform float uThaw;
+  varying vec3 vWinterPos;
+  float wHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float wNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
+  }
+  // x: how much winter lies here, y: the edge of the creeping frost, z: the edge of the returning warmth
+  vec3 winterAt(vec3 p) {
+    float ragged = (wNoise(p.xz * 0.45) - 0.5) * 5.0 + (wNoise(p.xz * 2.1) - 0.5) * 1.8 + (wNoise(p.xz * 7.0) - 0.5) * 0.7;
+    float d = distance(p.xz, uFrostCentre) + ragged;
+    float cold = 1.0 - smoothstep(uFrost - 2.6, uFrost, d);
+    float warm = 1.0 - smoothstep(uThaw - 2.0, uThaw, d);
+    float north = smoothstep(-54.0, -61.0, p.z + ragged * 0.8);
+    float front = exp(-pow((d - uFrost + 0.6) * 1.6, 2.0)) * step(-5.0, uFrost);
+    float glow = exp(-pow((d - uThaw + 0.3) * 1.3, 2.0)) * step(-5.0, uThaw);
+    return vec3(max(cold * (1.0 - warm), north), front * (1.0 - warm), glow * cold * (1.0 - north));
+  }
+`;
+
+/**
+ * Lets snow and frost settle on a material. settle: 0 to 1, how readily snow lies on it.
+ * Call it after any other onBeforeCompile is set; it runs that one first.
+ */
+export function wintry(material, { settle = 1, ice = false } = {}) {
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey?.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWinterPos;")
+      .replace(
+        "#include <project_vertex>",
+        /* glsl */ `#include <project_vertex>
+        vec4 winterPos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          winterPos = instanceMatrix * winterPos;
+        #endif
+        vWinterPos = (modelMatrix * winterPos).xyz;`,
+      );
+    const rough = shader.fragmentShader.includes("roughnessFactor") || shader.fragmentShader.includes("<roughnessmap_fragment>");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${FIELD}`)
+      .replace(
+        "#include <emissivemap_fragment>",
+        /* glsl */ `#include <emissivemap_fragment>
+        vec3 winterHere = winterAt(vWinterPos);
+        ${
+          ice
+            ? ""
+            : /* glsl */ `
+        float facingUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        float grain = wNoise(vWinterPos.xz * 5.0 + vWinterPos.y * 3.0);
+        float snow = winterHere.x * smoothstep(0.0, 0.5, facingUp - 0.12 + (grain - 0.5) * 0.35) * ${settle.toFixed(2)};
+        // Below the snow everything is rimed: paler, bluer, greyer.
+        float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(grey), diffuseColor.rgb, 0.45) * vec3(0.86, 1.0, 1.16) + vec3(0.02, 0.035, 0.05), winterHere.x * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.57, 0.71) * (0.86 + 0.12 * grain + 0.14 * wNoise(vWinterPos.xz * 0.6)), snow);
+        ${rough ? "roughnessFactor = mix(roughnessFactor, 0.7, snow);" : ""}`
+        }
+        totalEmissiveRadiance += vec3(0.16, 0.55, 0.85) * winterHere.y * 0.55 + vec3(1.0, 0.30, 0.05) * winterHere.z * 0.8;`,
+      );
+  };
+  // three.js shares programs between materials with the same key.
+  material.customProgramCacheKey = () => `${key ? key() : ""}|${before?.toString()}|winter ${settle} ${ice}`;
+  material.needsUpdate = true;
+  return material;
+}
+
+/** Everything that hangs in the air: leaves on a warm evening, snow in winter. */
+export function createAir(scene) {
+  const time = { value: 0 };
+  const cold = { value: 0 };
+  const eye = { value: new THREE.Vector3() };
+  const height = { value: 400 };
+
+  // Snow: points in a box that travels with the camera.
+  const COUNT = 1500;
+  const BOX = [26, 14, 26];
+  const seed = new Float32Array(COUNT * 3);
+  for (let i = 0; i < COUNT * 3; i++) seed[i] = Math.random();
+  const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(seed, 3));
+  const flakes = new THREE.Points(
+    geo,
+    new THREE.ShaderMaterial({
+      uniforms: { uTime: time, uCold: cold, uEye: eye, uHeight: height },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        uniform float uTime, uHeight;
+        uniform vec3 uEye;
+        varying float vFade;
+        void main() {
+          vec3 box = vec3(${BOX.map((n) => n.toFixed(1)).join(", ")});
+          vec3 p = position * box;
+          float own = fract(position.x * 71.0 + position.z * 13.0);
+          p.y -= uTime * (0.7 + 0.8 * own);
+          p.x += uTime * 0.55 + 0.5 * sin(uTime * 0.7 + own * 40.0);
+          p.z += 0.5 * cos(uTime * 0.6 + own * 70.0);
+          p = mod(p - uEye + box * 0.5, box) - box * 0.5;
+          vec4 view = viewMatrix * vec4(p + uEye, 1.0);
+          vFade = smoothstep(12.0, 6.0, length(p)) * smoothstep(0.4, 1.5, -view.z);
+          gl_Position = projectionMatrix * view;
+          gl_PointSize = clamp((0.014 + 0.018 * own) * projectionMatrix[1][1] * uHeight / gl_Position.w, 1.2, 14.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uCold;
+        varying float vFade;
+        void main() {
+          float a = smoothstep(0.5, 0.12, length(gl_PointCoord - 0.5)) * vFade * uCold * 0.85;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(0.92, 0.96, 1.0, a);
+        }`,
+    }),
+  );
+  flakes.frustumCulled = false;
+  const size = new THREE.Vector2();
+  flakes.onBeforeRender = (r) => {
+    height.value = r.getDrawingBufferSize(size).y / 2;
+  };
+  scene.add(flakes);
+
+  return (dt, now, camera, chill) => {
+    uniforms.uFrost.value = winter.frost;
+    uniforms.uThaw.value = winter.thaw;
+    time.value = now % 3600;
+    cold.value = chill;
+    eye.value.copy(camera.position);
+    flakes.visible = chill > 0.01;
+  };
+}

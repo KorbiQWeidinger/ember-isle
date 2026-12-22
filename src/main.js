@@ -1,15 +1,22 @@
 import * as THREE from "three";
+import "./shadowEdge.js";
+import { createChapter } from "./chapter.js";
 import { createControls } from "./controls.js";
 import { createControlsScreen } from "./controls-screen.js";
 import { loadElf } from "./elf.js";
 import { createFight } from "./fight.js";
 import { loadFox } from "./fox.js";
 import { loadGolem } from "./golem.js";
+import { GOLEM, START, TERRITORY } from "./layout.js";
+import { createLoading } from "./loading.js";
 import { loadProps } from "./props.js";
+import { loadScenery, SOLIDS } from "./scenery.js";
+import { createSky } from "./sky.js";
+import { createTerrain } from "./terrain.js";
 import { createShapeshifter } from "./transform.js";
+import { createAir } from "./winter.js";
 
 const params = new URLSearchParams(location.search);
-const BG = 0xbab2a7;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -21,76 +28,55 @@ renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(BG);
-scene.fog = new THREE.Fog(BG, 14, 42);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.15, 200);
 
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+const lightWorld = createSky(scene);
+const moveAir = createAir(scene);
 
-// Soft studio light like the character sheet: warm key, cool sky fill.
-scene.add(new THREE.HemisphereLight(0xf3ebe0, 0x7d7368, 1.6));
-const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.camera.left = key.shadow.camera.bottom = -7;
-key.shadow.camera.right = key.shadow.camera.top = 7; // wide enough for the shadows of props nearby
-key.shadow.camera.near = 1;
-key.shadow.camera.far = 20;
-key.shadow.bias = -0.0005;
-key.shadow.normalBias = 0.02;
-key.shadow.radius = 4;
-scene.add(key, key.target);
-const rim = new THREE.DirectionalLight(0xd8e2ff, 0.8);
-scene.add(rim);
-
-// The void: an endless floor in the background colour with faint specks,
-// so you can see her moving even though nothing else is there.
-function floorTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d");
-  g.fillStyle = "#c3bbb0";
-  g.fillRect(0, 0, 256, 256);
-  let s = 3;
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) {
-    const v = rnd() < 0.5 ? 150 : 215;
-    g.fillStyle = `rgba(${v},${v - 8},${v - 18},${0.18 + rnd() * 0.25})`;
-    g.beginPath();
-    g.arc(rnd() * 256, rnd() * 256, 0.8 + rnd() * 2.4, 0, Math.PI * 2);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(60, 60);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(240, 240),
-  new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 1 }),
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const [hero, fox] = await Promise.all([loadElf(), loadFox()]);
+// Everything the first chapter needs is here before the game starts, behind the loading screen.
+const loading = createLoading();
+await loading.fetch();
+const props = loadProps(scene, SOLIDS);
+const golemOptions = {
+  props,
+  home: GOLEM,
+  territory: TERRITORY,
+  asleep: true,
+  returns: false,
+  onHit: knockPlayerDown,
+  onShake: shakeCamera,
+  onDefeat: () => chapter.golemBeaten(),
+};
+// ?golem=off leaves him out.
+const [hero, fox, terrain, scenery, golem] = await Promise.all([
+  loadElf(),
+  loadFox(),
+  createTerrain(scene),
+  loadScenery(scene),
+  params.get("golem") === "off" || params.has("pose")
+    ? null
+    : loadGolem(scene, golemOptions).catch((err) => console.error("Could not load the golem", err)),
+  props.ready,
+]);
+loading.step(0.4);
 const shifter = createShapeshifter(scene, hero, fox);
 // She starts as the elf; ?form=fox starts in the other form.
 if (params.get("form") === "fox") shifter.settle("fox");
-await renderer.compileAsync(scene, camera); // no hitch at the first switch
-
-const props = loadProps(scene);
-
 const controls = createControls(renderer.domElement);
 const controlsScreen = createControlsScreen();
 
-// The golem streams in after the game has started. ?golem=off leaves him out.
-let golem = null;
-if (params.get("golem") !== "off" && !params.has("pose")) {
-  loadGolem(scene, { props, onHit: knockPlayerDown, onShake: (power) => (trauma = Math.min(1, trauma + power)) })
-    .then((g) => (golem = g))
-    .catch((err) => console.error("Could not load the golem", err));
+const chapter = createChapter({
+  crown: scenery.crown,
+  props,
+  golem,
+  onShake: shakeCamera,
+  onRumble: (power, ms) => controls.rumble(power, ms),
+});
+let foxFound = false;
+let foxCalls = false; // the first time he knocks her down, she gets up as the fox
+
+function shakeCamera(power) {
+  trauma = Math.min(1, trauma + power);
 }
 
 function knockPlayerDown(dx, dz) {
@@ -105,7 +91,7 @@ function knockPlayerDown(dx, dz) {
   if (last) {
     down = Infinity;
     golem.leave();
-  }
+  } else if (!foxFound && shifter.form === "hero") foxCalls = true;
   safe = down + GRACE;
   slowMo = 0.09;
   controls.rumble(1, 350);
@@ -113,16 +99,16 @@ function knockPlayerDown(dx, dz) {
 
 // Third-person camera that trails behind and can be swung around.
 const cam = {
-  yaw: 0, // start looking at her face
+  yaw: START.heading + Math.PI, // behind her, looking up the path
   pitch: 0.16, // low enough to see roofs; drag up or down to change
   dist: 4,
   zoom: 1,
-  target: new THREE.Vector3(0, 0.85, 0),
+  target: new THREE.Vector3(START.x, 0.85, START.z),
   height: 0.85, // of the point it looks at, above her feet
   clear: 1, // drops below 1 while a wall is in the way
 };
 
-const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
+const player = { pos: new THREE.Vector3(START.x, 0, START.z), heading: START.heading, speed: 0 };
 const PLAYER_RADIUS = 0.28;
 const FOX_RADIUS = 0.4; // longer than wide, so keep the nose out of walls
 // The jump: about 0.95 m high and 0.7 s long; she falls faster than she rises.
@@ -142,6 +128,7 @@ let safe = 0; // s until she can be hit again
 const thrown = new THREE.Vector3();
 let slowMo = 0; // s of near standstill at the moment of a hit
 let trauma = 0; // camera shake, 0 to 1
+let arrival = params.has("at") || params.has("pose") ? 1 : 0; // the first look at the world, 0 to 1
 const calmView = matchMedia("(prefers-reduced-motion: reduce)");
 
 // ?clip=sit repeats one of the current form's clips (names: tools/fox/README.md, tools/elf/README.md)
@@ -157,6 +144,8 @@ if (pose) {
   cam.target.y = cam.height = burn !== null ? 1 : shifter.form === "fox" ? 0.45 : 0.75;
 }
 const demoWalk = params.has("walk");
+// ?moment=fight starts the story further on (names: src/chapter.js)
+if (params.has("moment")) chapter.jump(params.get("moment"));
 // Start somewhere else: ?at=x,z,facing (degrees, 180 = into the scene)
 const at = params.get("at")?.split(",").map(Number);
 if (at) {
@@ -174,7 +163,7 @@ if (burn !== null) {
   }
 }
 
-const start = { x: player.pos.x, z: player.pos.z, heading: player.heading, yaw: cam.yaw };
+const start = { x: player.pos.x, z: player.pos.z, heading: player.heading };
 const fight = createFight({
   player,
   shifter,
@@ -188,11 +177,12 @@ const fight = createFight({
     down = 0;
     safe = GRACE;
     shifter.current.standUp();
-    player.pos.set(start.x, 0, start.z);
-    player.heading = start.heading;
+    const back = chapter.checkpoint ?? start;
+    player.pos.set(back.x, 0, back.z);
+    player.heading = back.heading;
     player.speed = 0;
-    cam.yaw = start.yaw;
-    cam.target.set(start.x, cam.height, start.z);
+    cam.yaw = back.heading + Math.PI;
+    cam.target.set(back.x, cam.height, back.z);
   },
 });
 
@@ -224,7 +214,11 @@ function frame() {
   down -= dt;
   safe -= dt;
   if (down > 0) Object.assign(input, { x: 0, y: 0, jump: false, transform: false, attack: false });
-  if (input.transform && !pose && !airborne && !fight.busy) shifter.toggle();
+  foxFound ||= chapter.moment === "thaw" || chapter.moment === "free" || shifter.form === "fox";
+  if (foxCalls && down <= 0) {
+    foxCalls = false;
+    if (shifter.form === "hero") shifter.toggle();
+  } else if (input.transform && foxFound && !pose && !airborne && !fight.busy) shifter.toggle();
   const isFox = shifter.form === "fox";
   const { walkSpeed, runSpeed } = shifter.current;
   cam.yaw -= input.look;
@@ -268,6 +262,7 @@ function frame() {
 
   golem?.pushOut(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
   props.resolveCollisions(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
+  terrain.keepInside(player.pos, isFox ? FOX_RADIUS : PLAYER_RADIUS);
   const ground = props.floorHeight(player.pos.x, player.pos.z);
   // Only a form that has a jump() can jump; the change of form is a leap of its own.
   const jumper = shifter.current;
@@ -290,6 +285,7 @@ function frame() {
   } else {
     player.pos.y += (ground - player.pos.y) * Math.min(1, dt * 12);
   }
+  if (!pose) chapter.update(dt, player.pos);
   props.update(dt, clock.elapsedTime);
   // Nothing can touch her in the burning leap between her forms.
   golem?.update(dt, player.pos, player.pos.y, safe <= 0 && !shifter.busy, down <= 0);
@@ -310,19 +306,23 @@ function frame() {
     cam.height += ((isFox ? 0.55 : 0.85) + wide * (isFox ? 0.45 : 0.3) - cam.height) * Math.min(1, dt * 2);
     cam.zoom += ((isFox ? 0.8 : 1) + wide * (isFox ? 0.6 : 0.4) - cam.zoom) * Math.min(1, dt * 2);
   }
-  const dist = cam.dist * cam.zoom;
+  // At the start it comes down to her from above the garden.
+  arrival = Math.min(1, arrival + realDt / 5.5);
+  const far = 1 - THREE.MathUtils.smootherstep(arrival, 0, 1);
+  const pitch = cam.pitch + 0.2 * far;
+  const dist = cam.dist * cam.zoom * (1 + 1.3 * far);
   cam.target.x += (player.pos.x - cam.target.x) * Math.min(1, dt * 6);
   cam.target.z += (player.pos.z - cam.target.z) * Math.min(1, dt * 6);
   // It follows a jump only part of the way, so you can see how high she is.
   const camFloor = airborne ? ground + (player.pos.y - ground) * 0.4 : player.pos.y;
   cam.target.y += (camFloor + cam.height - cam.target.y) * Math.min(1, dt * 6);
   camera.position.set(
-    cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist,
-    cam.target.y + Math.sin(cam.pitch) * dist,
-    cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist,
+    cam.target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist,
+    cam.target.y + Math.sin(pitch) * dist,
+    cam.target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist,
   );
   // Come closer at once when a wall gets between, ease back out afterwards.
-  const clear = Math.max(Math.min(props.clearView(cam.target, camera.position), golem?.clearView(cam.target, camera.position) ?? 1), 0.25);
+  const clear = Math.max(Math.min(props.clearView(cam.target, camera.position), golem?.clearView(cam.target, camera.position) ?? 1, terrain.clearView(cam.target, camera.position)), 0.25);
   cam.clear = clear < cam.clear ? clear : cam.clear + (clear - cam.clear) * Math.min(1, dt * 3);
   if (cam.clear < 0.999) camera.position.lerpVectors(cam.target, camera.position, cam.clear);
   camera.lookAt(cam.target);
@@ -335,13 +335,39 @@ function frame() {
     trauma = Math.max(0, trauma - realDt * 1.5);
   }
 
-  // Keep the shadow-casting light centred on her.
-  key.position.set(player.pos.x + 5, 10, player.pos.z + 6);
-  key.target.position.copy(player.pos);
-  rim.position.set(player.pos.x - 3, 3, player.pos.z - 4);
-
-  renderer.render(scene, camera);
+  drawWorld(realDt);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
+function drawWorld(dt) {
+  const chill = chapter.chill;
+  lightWorld(camera, player.pos, chill);
+  moveAir(dt, clock.elapsedTime, camera, chill);
+  terrain.update(clock.elapsedTime, camera);
+  scenery.update(camera, player.pos);
+  renderer.render(scene, camera);
+}
+
+// Shaders and textures go to the graphics card now, so nothing stutters when it first comes into view.
+const textures = new Set();
+scene.traverse((o) => {
+  for (const mat of [o.material].flat()) for (const v of Object.values(mat ?? {})) if (v?.isTexture) textures.add(v);
+});
+let sent = 0;
+for (const t of textures) {
+  renderer.initTexture(t);
+  if (++sent % 6 === 0) {
+    loading.step(0.4 + (0.35 * sent) / textures.size);
+    await new Promise((next) => setTimeout(next));
+  }
+}
+const crownShown = scenery.crown.visible;
+scenery.crown.visible = true;
+await renderer.compileAsync(scene, camera);
+scenery.crown.visible = crownShown;
+loading.step(0.9);
+clock.getDelta();
+requestAnimationFrame((now) => {
+  frame(now);
+  loading.finish();
+});
