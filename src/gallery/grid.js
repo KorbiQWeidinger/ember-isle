@@ -71,7 +71,7 @@ export function createGrid(renderer, { onOpen, onBack, onGroup }) {
     const loading = createLoading(crystal);
     try {
       await loading.fetch(filesOf(card.nr));
-      card.asset = await loadAsset(card.nr);
+      card.asset = await loadAsset(card.nr, renderer);
       loading.step(0.5);
       await warmUp(renderer, card.asset.root, camera, studio.scene);
       card.state = "ready";
