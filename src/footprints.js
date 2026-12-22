@@ -20,6 +20,9 @@ export function createFootprints(scene) {
     new THREE.ShaderMaterial({
       uniforms: { ...winterUniforms, uNow: now },
       transparent: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.DstColorFactor,
+      blendDst: THREE.SrcColorFactor,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -49,25 +52,24 @@ export function createFootprints(scene) {
         varying float vAway;
         varying vec2 vToSun;
         ${WINTER_FIELD}
+        // The sole of a boot, narrower between ball and heel: -1 where it pressed the snow down, above 0 where that swelled up.
+        float deep(vec2 p) {
+          float waist = 0.50 - 0.13 * exp(-pow((p.y + 0.18) * 4.5, 2.0)) - 0.06 * smoothstep(0.0, -0.8, p.y);
+          float d = length(vec2(p.x / waist, p.y / 0.92));
+          return smoothstep(0.55, 1.12, d) - 1.0 + 0.30 * smoothstep(0.9, 1.1, d) * (1.0 - smoothstep(1.1, 1.5, d));
+        }
         void main() {
           if (vAge > 1.0) discard;
-          vec2 p = vUv * 1.18 + (wNoise(vWinterPos.xz * 26.0) - 0.5) * 0.16;
-          // The sole of a boot, narrower between ball and heel, pressed in with a soft edge.
-          float waist = 0.50 - 0.13 * exp(-pow((p.y + 0.18) * 4.5, 2.0)) - 0.06 * smoothstep(0.0, -0.8, p.y);
-          float d = length(vec2(p.x / waist, p.y / 0.92 * (1.0 + 0.12 * p.x * p.x)));
-          float pit = 1.0 - smoothstep(0.62, 1.02, d);
-          // The wall towards the sun lies in shade, the opposite one catches the light, as does the snow pushed up behind it.
-          float lit = clamp(0.5 + 0.55 * dot(normalize(p + 1e-4), normalize(vec2(vToSun.x, vToSun.y))), 0.0, 1.0);
-          float wall = smoothstep(0.35, 0.8, d) * pit;
-          float rim = smoothstep(0.86, 1.06, d) * (1.0 - smoothstep(1.06, 1.36, d));
-          vec3 color = mix(vec3(0.11, 0.17, 0.31), mix(vec3(0.40, 0.50, 0.66), vec3(0.06, 0.10, 0.20), lit), wall * 1.3);
-          float a = pit * 0.85;
-          color = mix(color, mix(vec3(0.62, 0.70, 0.82), vec3(0.74, 0.82, 0.92), smoothstep(0.3, 0.7, 1.0 - lit)), rim);
-          a = max(a, rim * 0.30 * smoothstep(0.35, 0.8, 1.0 - lit));
-          a *= winterAt(vWinterPos).x * (1.0 - smoothstep(0.55, 1.0, vAge)) * (1.0 - smoothstep(16.0, 26.0, vAway));
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(color, a);
-          #include <colorspace_fragment>
+          vec2 p = vUv * 1.45 + (wNoise(vWinterPos.xz * 15.0) - 0.5) * 0.16;
+          float here = deep(p);
+          // The walls of the print, lit by the low sun: towards it they are in shade, opposite they catch the light.
+          vec2 rise = vec2(deep(p + vec2(0.04, 0.0)) - here, deep(p + vec2(0.0, 0.04)) - here) / 0.04;
+          float light = clamp(1.0 - dot(rise, normalize(vToSun)) * 0.13, 0.55, 1.14);
+          float pit = clamp(-here, 0.0, 1.0);
+          vec3 k = light * mix(vec3(1.0), vec3(0.46, 0.58, 0.80), pit);
+          float a = winterAt(vWinterPos).x * (1.0 - smoothstep(0.55, 1.0, vAge)) * (1.0 - smoothstep(18.0, 30.0, vAway));
+          // Laid over the snow by multiplying, so that it fits into sun and shade: a half leaves it as it is.
+          gl_FragColor = vec4(0.5 * mix(vec3(1.0), k, a), 1.0);
         }`,
     }),
     COUNT,
@@ -93,7 +95,7 @@ export function createFootprints(scene) {
       last.set(who, { x, z, side });
       const [sx, sz] = [Math.cos(heading) * side * wide * 0.5, -Math.sin(heading) * side * wide * 0.5];
       q.setFromAxisAngle(up, heading + Math.PI + side * -0.12);
-      m.compose(new THREE.Vector3(x + sx, y + 0.012, z + sz), q, new THREE.Vector3(long * 1.15, 1, long * 1.75));
+      m.compose(new THREE.Vector3(x + sx, y + 0.012, z + sz), q, new THREE.Vector3(long * 1.6, 1, long * 2.3));
       mesh.setMatrixAt(next, m);
       born.setX(next, now.value);
       mesh.instanceMatrix.needsUpdate = born.needsUpdate = true;

@@ -2,11 +2,13 @@
 // crystal's clearing and is driven back from there again. Far in the north the winter never ends.
 import * as THREE from "three";
 import { SHRINE } from "./layout.js";
+import { SUN_FIELD, sunUniforms } from "./sunlight.js";
 
 export const winterUniforms = {
   uFrostCentre: { value: new THREE.Vector2(SHRINE.x, SHRINE.z) },
   uFrost: { value: -20 }, // m from the centre the frost has reached
   uThaw: { value: -20 }, // m from the centre the warmth has driven it back
+  uChill: { value: 1 }, // 0: the light of a golden evening, 1: of deep winter
 };
 
 export const winter = {
@@ -49,6 +51,11 @@ export const WINTER_FIELD = /* glsl */ `
   }
 `;
 
+// The sun is the only light with a shadow; the forest's long shadows are laid over its own.
+const REAL = "getShadow( directionalShadowMap[ i ]";
+const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(REAL, `sunAt(vWinterPos) * ${REAL}`);
+if (!LIGHTS.includes("sunAt")) console.warn("winter: three.js changed its light code");
+
 /**
  * Lets snow and frost settle on a material. settle: 0 to 1, how readily snow lies on it.
  * foot: shader code for how high a point is, 0 to 1; snow has gathered around the foot.
@@ -62,7 +69,7 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
   const key = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
-    Object.assign(shader.uniforms, winterUniforms);
+    Object.assign(shader.uniforms, winterUniforms, sunUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWinterPos;")
       .replace(
@@ -76,7 +83,8 @@ export function wintry(material, { settle = 1, ice = false, ground = false, leav
       );
     const rough = shader.fragmentShader.includes("roughnessFactor") || shader.fragmentShader.includes("<roughnessmap_fragment>");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${WINTER_FIELD}`)
+      .replace("#include <common>", `#include <common>\nuniform float uChill;\n${WINTER_FIELD}\n${SUN_FIELD}`)
+      .replace("#include <lights_fragment_begin>", LIGHTS)
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
@@ -200,6 +208,7 @@ export function createAir(scene) {
     winterUniforms.uThaw.value = winter.thaw;
     time.value = now % 3600;
     cold.value = chill;
+    winterUniforms.uChill.value = chill;
     eye.value.copy(camera.position);
     flakes.visible = chill > 0.01;
   };

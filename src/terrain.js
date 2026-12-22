@@ -7,8 +7,10 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CLEARING, COTTAGE as HOUSE, EDGE, HUB as CENTRE, PATHS, SHRINE } from "./layout.js";
+import { CLEARING, COTTAGE as HOUSE, EDGE, HUB as CENTRE, PATHS, SHRINE, TERRITORY } from "./layout.js";
+import { pebbleGeometry, tuftGeometry, tuftMaterial, twigGeometry } from "./blades.js";
 import { PROPS } from "./props.js";
+import { castForest } from "./sunlight.js";
 import { cutOut } from "./trees.js";
 import { wintry } from "./winter.js";
 
@@ -100,6 +102,14 @@ function pathDistance(x, z) {
   }
   return best - PATH_WIDTH;
 }
+
+/** The ground beside the path is a hand's breadth higher and uneven. Only for the eye: she walks on groundHeight. */
+function relief(x, z) {
+  const free = Math.min(smoothstep(pathDistance(x, z), -0.35, 0.95), smoothstep(cottageDistance(x, z), 0.2, 1.6));
+  const level = smoothstep(Math.hypot(x - SHRINE.x, z - SHRINE.z), TERRITORY + 1, TERRITORY + 5); // the fight needs level ground
+  return free * level * (0.075 + 0.05 * noise(x * 0.55 + 7, z * 0.55) + 0.025 * noise(x * 1.4, z * 1.4 + 3));
+}
+const seenHeight = (x, z) => groundHeight(x, z) + relief(x, z);
 
 function cottageDistance(x, z) {
   const cos = Math.cos(COTTAGE.turn);
@@ -247,7 +257,10 @@ function groundMaterial(t, mask) {
         gShare /= dot(gShare, vec4(1.0));
         grass.rgb *= mix(vec3(0.80, 0.88, 0.86), vec3(0.98, 0.98, 0.98), smoothstep(0.45, 0.8, broad.a));
         grass.rgb = mix(vec3(dot(grass.rgb, vec3(0.3, 0.6, 0.1))), grass.rgb, 0.82);
-        diffuseColor.rgb = (grass.rgb * gShare.x + moss.rgb * gShare.y + path.rgb * gShare.z + litter.rgb * gShare.w) * 1.42 * area.b;`,
+        diffuseColor.rgb = (grass.rgb * gShare.x + moss.rgb * gShare.y + path.rgb * gShare.z + litter.rgb * gShare.w) * 1.30 * area.b;
+        // Hollows lie in shade, whatever stands out catches the light.
+        float stands = dot(vec4(grass.a, moss.a, path.a, litter.a), gShare);
+        diffuseColor.rgb *= mix(0.68, 1.30, smoothstep(0.34, 0.76, stands));`,
       )
       .replace(
         "#include <normal_fragment_maps>",
@@ -259,7 +272,7 @@ function groundMaterial(t, mask) {
         vec2 fallen = (texture2D(uPathLitter, TURN * level * ${(1 / METRES.litter).toFixed(4)}).zw * 2.0 - 1.0) * TURN;
         vec2 bump = mix(slopes.xy, turned, gOther) * gShare.x * 0.6 + soft * gShare.y * 0.8 + trodden * gShare.z + fallen * gShare.w * 0.8;
         // The ground is nearly level: texture x is world x, texture y is world -z.
-        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 0.6);`,
+        normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 1.05);`,
       );
   };
   wintry(m, { ground: true });
@@ -267,9 +280,9 @@ function groundMaterial(t, mask) {
 }
 
 function groundGeometry() {
-  const AROUND = 160;
+  const AROUND = 256;
   const OUT = [0.4, 1.5, 3, 5, 7.5, 10.5, 14, 19, 26, 36, 52]; // m beyond the edge
-  const INSIDE = 8;
+  const INSIDE = 36;
   const position = [];
   const index = [];
   const w = INSIDE + 1 + OUT.length;
@@ -279,7 +292,7 @@ function groundGeometry() {
     const put = (r) => {
       const x = CENTRE.x + Math.cos(a) * r;
       const z = CENTRE.z + Math.sin(a) * r;
-      position.push(x, groundHeight(x, z), z);
+      position.push(x, seenHeight(x, z), z);
     };
     for (let k = 0; k <= INSIDE; k++) put((edge * k) / INSIDE);
     for (const out of OUT) put(edge + out);
@@ -299,19 +312,19 @@ function groundGeometry() {
   g.setIndex(index);
   g.computeVertexNormals();
   const n = g.attributes.normal;
-  // First and last column are the same place; the walkable part is lit as level ground.
+  // First and last column are the same place.
   for (let k = 0; k < w; k++) n.setXYZ(AROUND * w + k, n.getX(k), n.getY(k), n.getZ(k));
-  for (let s = 0; s <= AROUND; s++) for (let k = 0; k <= INSIDE; k++) n.setXYZ(s * w + k, 0, 1, 0);
   return g;
 }
 
 // --- grass, leaves and stones --------------------------------------------------------
 
 export const TINT = { grass: [1.04, 0.9, 0.68], fern: [1.05, 0.92, 0.8] };
+const BLADES = 8; // m from the camera up to which grass has real blades
 const RANGE = { grass: 22, fern: 20, mushrooms: 11, leaves: 17 }; // m from which they are not drawn
 
-/** Prepares the material of a plant: wind, shrinks away in the distance, lit like the ground it grows from. */
-export function plantMaterial(material, { range, high, time, tint = [1, 1, 1] }) {
+/** Prepares the material of a plant: wind, shrinks away in the distance (range) and up close (from), lit like the ground it grows from. */
+export function plantMaterial(material, { range, from = 0, high, time, tint = [1, 1, 1] }) {
   material.side = THREE.DoubleSide;
   material.roughness = 1;
   const cut = material.alphaTest > 0;
@@ -328,6 +341,7 @@ export function plantMaterial(material, { range, high, time, tint = [1, 1, 1] })
       vec3 up = (instanceMatrix * vec4(transformed, 0.0)).xyz;
       vHigh = clamp(up.y / ${high.toFixed(2)}, 0.0, 1.0);
       transformed *= 1.0 - smoothstep(${(range * 0.7).toFixed(1)}, ${range.toFixed(1)}, distance(spot, cameraPosition.xz));
+      ${from ? `transformed *= smoothstep(${(from * 0.72).toFixed(1)}, ${(from * 0.86).toFixed(1)}, distance(spot, cameraPosition.xz));` : ""}
       float gust = sin(uTime * 1.3 + spot.x * 0.5 + spot.y * 0.3) + 0.5 * sin(uTime * 3.1 + spot.x * 1.7);
       transformed.x += gust * 0.06 * vHigh * vHigh;
       #include <project_vertex>`,
@@ -409,7 +423,7 @@ function spread(items) {
   const near = (list, x, z) => list.reduce((best, it) => Math.min(best, Math.hypot(it.x - x, it.z - z)), Infinity);
   const clear = (x, z) => solid.every((it) => Math.hypot(it.x - x, it.z - z) > (it.wall ? 0.45 : /^(rock|log|stump)/.test(it.kind) ? 0.75 * it.s : 0.55 * it.s));
   const golem = (x, z) => Math.hypot(x - SHRINE.x, z - SHRINE.z) < CLEARING - 2;
-  const put = (x, z, s, more) => ({ x, y: groundHeight(x, z) - 0.02 * s, z, turn: rnd() * 6.3, s, ...more });
+  const put = (x, z, s, more) => ({ x, y: seenHeight(x, z) - 0.02 * s, z, turn: rnd() * 6.3, s, ...more });
 
   const grass = [];
   for (let tries = 0; grass.length < 5200 && tries < 90000; tries++) {
@@ -452,7 +466,24 @@ function spread(items) {
     if (rnd() > 0.10 + 0.9 * (1 - smoothstep(under, 2, 6.5)) + (Math.abs(pathDistance(x, z)) < 0.5 ? 0.25 : 0)) continue;
     leaves.push(put(x, z, 0.65 + rnd() * 0.55, { tilt: (rnd() - 0.5) * 0.4, color: tint(0.55, 0.95) }));
   }
-  return { grass, fern, mushrooms, leaves };
+  // Pebbles and twigs, mostly along the path.
+  const pebbles = [];
+  const twigs = [];
+  for (let tries = 0; pebbles.length < 900 && tries < 60000; tries++) {
+    const [x, z] = spot(1);
+    const beside = Math.abs(pathDistance(x, z) - 0.1);
+    if (cottageDistance(x, z) < 0.3 || !clear(x, z) || rnd() > 0.05 + 0.8 * (1 - smoothstep(beside, 0.1, 0.9))) continue;
+    const s = 0.014 + 0.045 * rnd() ** 2.5;
+    const l = 0.5 + rnd() * 0.5;
+    pebbles.push({ x, y: seenHeight(x, z) + s * 0.1, z, turn: rnd() * 6.3, s, color: new THREE.Color(0.13 * l, 0.115 * l, 0.095 * l) });
+  }
+  for (let tries = 0; twigs.length < 420 && tries < 60000; tries++) {
+    const [x, z] = spot(3);
+    if (cottageDistance(x, z) < 0.3 || rnd() > 0.06 + 0.9 * (1 - smoothstep(near(trees, x, z), 1.5, 5))) continue;
+    const l = 0.6 + rnd() * 0.6;
+    twigs.push({ x, y: seenHeight(x, z), z, turn: rnd() * 6.3, s: 0.6 + rnd() * 0.9, color: new THREE.Color(0.13 * l, 0.085 * l, 0.05 * l) });
+  }
+  return { grass, fern, mushrooms, leaves, pebbles, twigs };
 }
 
 /** Returns plant(kind): { geometry in metres, material, high } of "grass", "fern" or "mushrooms". */
@@ -495,10 +526,20 @@ export async function createTerrain(scene, items) {
   const t = Object.fromEntries(pictures);
   const spots = spread(items);
   const areas = scatter(scene, leafGeometry(), leafMaterial(t.leaves), spots.leaves, RANGE.leaves);
+  const stony = wintry(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { settle: 0.9 });
+  areas.push(...scatter(scene, pebbleGeometry(), stony, spots.pebbles, 11, 5), ...scatter(scene, twigGeometry(), stony, spots.twigs, 14, 8));
+  const { high: tall } = plants("grass");
+  areas.push(...scatter(scene, tuftGeometry(tall), plantMaterial(tuftMaterial(), { range: BLADES, high: tall, time }), spots.grass, BLADES, 5));
   for (const kind of ["grass", "fern", "mushrooms"]) {
     const { geometry, material, high } = plants(kind);
-    areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], high, time, tint: TINT[kind] }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
+    areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], from: kind === "grass" ? BLADES : 0, high, time, tint: TINT[kind] }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
   }
+  castForest(
+    items.filter((it) => /^(oak|pine)/.test(it.kind)).map((it) => ({ x: it.x, z: it.z, s: it.s, oak: it.kind.startsWith("oak") })),
+    noise,
+    // Shafts of light fall on the path and into the clearing.
+    (x, z) => Math.max(1 - smoothstep(pathDistance(x, z), 2, 7), (1 - smoothstep(Math.hypot(x - SHRINE.x, z - SHRINE.z), 7, 14)) * 1.2),
+  );
   const mesh = new THREE.Mesh(groundGeometry(), groundMaterial(t, groundMask(items)));
   mesh.receiveShadow = true;
   scene.add(mesh);

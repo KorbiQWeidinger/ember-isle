@@ -383,7 +383,8 @@ def pack(out):
         h = 90 + 165 * d["height"]
         Image.fromarray(np.dstack([c, h]).clip(0, 255).round().astype(np.uint8)).save(out / f"{name}.webp", quality=76, alpha_quality=60, method=6, exact=True)
         n = d["normal"].reshape(512, 2, 512, 2, 3).mean((1, 3))
-        slopes[name] = np.stack([n[..., 0], n[..., 1]], -1) * 127 + 128
+        # The picture runs down towards +z, its second slope counts upwards.
+        slopes[name] = np.stack([n[..., 0], -n[..., 2]], -1) * 127 + 128
     # Both slopes of one tile side by side in red and green, the other tile's in blue and alpha.
     for a, b in (("grass", "moss"), ("path", "litter")):
         n = np.dstack([slopes[a], slopes[b]]).clip(0, 255).round().astype(np.uint8)

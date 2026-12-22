@@ -159,9 +159,10 @@ function iceLight(material) {
       "#include <emissivemap_fragment>",
       /* glsl */ `#include <emissivemap_fragment>
       diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.02, 0.12, 0.22)); // no black in its cracks
+      diffuseColor.rgb = mix(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.72) * vec3(1.02, 0.86, 0.80), diffuseColor.rgb, uChill); // the evening colours it too
       // Light travels through ice: it never turns quite dark, and its edges shine.
       float through = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
-      totalEmissiveRadiance += diffuseColor.rgb * 0.16 + vec3(0.10, 0.28, 0.42) * through * 0.4;`,
+      totalEmissiveRadiance += diffuseColor.rgb * mix(0.08, 0.16, uChill) + vec3(0.10, 0.28, 0.42) * through * 0.4;`,
     );
   };
 }
