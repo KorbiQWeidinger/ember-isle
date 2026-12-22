@@ -95,8 +95,10 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
 - `src/chapter.js`: chapter one, moment by moment.
 - `src/winter.js`: snow, rime and ice on everything, spreading from the crystal and thawing again; falling snow.
 - `src/sky.js`: sky, mountains, fog and sun, from golden evening to deep winter.
-- `src/terrain.js`: the ground, its paths and grass, and the edge of the walkable land. `src/shadowEdge.js` softens shadows at their border.
-- `src/scenery.js`: trees, rocks, ice, gate and walls from `public/world.glb` (prepared by `tools/world/`), drawn in levels of detail.
+- `src/terrain.js`: the ground, its paths, grass, ferns, mushrooms and leaves (prepared by `tools/ground/`), and the edge of the walkable land. `src/shadowEdge.js` softens shadows at their border.
+- `src/scenery.js`: where trees, rocks, ice, gate and walls stand (`public/world.glb`, prepared by `tools/world/`), drawn in levels of detail.
+- `src/trees.js`: the material of the trees: wind, light, snow (`public/trees.glb`, prepared by `tools/trees/`).
+- Most of these models are free ones (CC0) from Meshy's community; the READMEs in `tools/` list every source and author.
 - `src/loading.js`, `src/loading.css`: downloads models; the crystal on the loading screen lights up as they arrive.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.

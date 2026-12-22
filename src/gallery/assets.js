@@ -16,10 +16,13 @@ import { loadGolem } from "../golem.js";
 import { loadInnkeeper } from "../innkeeper.js";
 import { LINES, lineFile } from "../innkeeper-lines.js";
 import { loadProp, PROPS } from "../props.js";
-import { GOLD, loadPieces, NEEDLES } from "../scenery.js";
+import { loadPieces } from "../scenery.js";
+import { loadShards } from "../slam.js";
 import { createSpeech } from "../speech.js";
 import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
+import { tuftGeometry, tuftMaterial } from "../blades.js";
+import { loadPlants, plantMaterial, TINT } from "../terrain.js";
 import { CATALOGUE } from "./catalogue.js";
 
 let audio; // made with the first voice
@@ -282,9 +285,9 @@ async function prop({ file }) {
   return performer({ root, box }, moves, (dt, speed, now) => update(dt, now));
 }
 
-function blade() {
+async function blade() {
   const uniforms = { time: { value: 0 }, lit: { value: 1 } };
-  const sword = createBlade(uniforms);
+  const sword = await createBlade(uniforms);
   sword.traverse((o) => (o.castShadow = true));
   // Stuck in the ground.
   sword.rotation.set(0.1, 0, Math.PI - 0.12);
@@ -320,11 +323,9 @@ function unpackPieces() {
 
 async function piece({ file }) {
   const { geometry, material, base } = (await unpackPieces())(`${file}_0`);
-  // One copy, because the leaves take their colour from the copy.
+  // One copy, because the wind asks where the copy stands.
   const mesh = new THREE.InstancedMesh(geometry, material, 1);
   mesh.setMatrixAt(0, base);
-  const wood = file.split("_")[0];
-  if (wood === "oak" || wood === "pine") mesh.setColorAt(0, new THREE.Color((wood === "oak" ? GOLD : NEEDLES)[0]));
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   const root = new THREE.Group();
@@ -334,11 +335,41 @@ async function piece({ file }) {
   return { root, box: geometry.boundingBox.clone().applyMatrix4(base) };
 }
 
+/** A plant of the ground, or a shard of the golem's slam: one plain copy. */
+async function single(find, { file }) {
+  const { geometry, material, base } = await find(file);
+  const mesh = new THREE.InstancedMesh(geometry, material, 1);
+  mesh.setMatrixAt(0, base ?? new THREE.Matrix4());
+  mesh.frustumCulled = false;
+  mesh.castShadow = mesh.receiveShadow = true;
+  const root = new THREE.Group();
+  root.add(mesh);
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox.clone();
+  return { root, box: base ? box.applyMatrix4(base) : box };
+}
+
+let plants;
+async function plant(entry) {
+  plants ??= loadPlants().catch((err) => {
+    plants = null;
+    throw err;
+  });
+  const find = await plants;
+  return single((kind) => {
+    const { geometry, material, high } = find(kind);
+    if (kind === "grass") return { geometry: tuftGeometry(high), material: plantMaterial(tuftMaterial(), { range: 1000, high, time: { value: 0 } }) };
+    return { geometry, material: plantMaterial(material, { range: 1000, high, time: { value: 0 }, tint: TINT[kind] }) };
+  }, entry);
+}
+
+const shard = (entry) => single(async (name) => (await loadShards())[name === "slam_spike" ? 0 : 1], entry);
+
 // The story guide's own parts are only downloaded by who looks at them.
 async function lectern() {
-  const [{ createLectern }, get] = await Promise.all([import("../story/lectern.js"), unpackPieces()]);
+  const { createLectern } = await import("../story/lectern.js");
   const root = new THREE.Group();
-  root.add(createLectern(get("ice_block_0").material.map).root);
+  root.add((await createLectern()).root);
   return { root, box: new THREE.Box3().setFromObject(root) };
 }
 
@@ -352,7 +383,7 @@ async function book(entry, renderer) {
   const pages = await createPages(renderer, { width: 1024 });
   await pages.ready([1, 2, 3]);
   const sounds = createSounds((audio ??= createAudio()));
-  const it = createBook({ pages, count: pages.count, art: createBinding(), onLift: () => sounds.page() });
+  const it = createBook({ pages, count: pages.count, art: await createBinding(), onLift: () => sounds.page() });
   it.light = 1;
 
   // It hovers a little above the ground and leans back, so that one can read it.
@@ -415,12 +446,14 @@ const KINDS = {
   fox: { file: () => "./fox.glb", load: fox },
   golem: { file: () => "./golem.glb", load: golem },
   prop: { file: (entry) => `./props/${entry.file}.glb`, load: prop },
-  blade: { load: blade },
+  blade: { file: () => "./props/blade.glb", load: blade },
   elder: { file: () => ["./elder.glb", "./props/staff.glb"], load: elder },
   innkeeper: { file: () => ["./innkeeper.glb", "./props/innkeeper-tools.glb"], load: innkeeper },
   staff: { file: () => "./props/staff.glb", load: staff },
-  piece: { file: () => "./world.glb", load: piece },
-  lectern: { file: () => "./world.glb", load: lectern },
+  piece: { file: () => ["./world.glb", "./trees.glb"], load: piece },
+  plant: { file: () => "./plants.glb", load: plant },
+  shard: { file: () => "./props/slam.glb", load: shard },
+  lectern: { file: () => "./props/guide.glb", load: lectern },
   book: { load: book },
 };
 

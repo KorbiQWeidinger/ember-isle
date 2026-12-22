@@ -1,10 +1,14 @@
 // The golem's ground slam: the frost warning on the ground, the wave that runs outwards,
 // ice bursting out of the ground along its cracks, and the dust. One slam at a time.
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { winter } from "./winter.js";
 
 export const REACH = 4.6; // metres from the fist to where the wave dies
 export const WAVE_SPEED = 8; // m/s
-const SPIKES = 54;
+const RAYS = 8; // cracks along which the ice breaks out
+const STEPS = 4; // shards along each of them
 const PUFFS = 90;
 const LINGER = 3.2; // s until the last crack has faded
 
@@ -65,7 +69,7 @@ function createGround() {
         void main() {
           float d = length(vP);
           float n = vnoise(vP * 2.3 + seed) * 0.65 + vnoise(vP * 7.0 - seed) * 0.35;
-          float edge = d + (n - 0.5) * 0.7;
+          float edge = d + (n - 0.5) * 0.7 + (vnoise(vP * 3.7 + 11.0) - 0.5) * 0.5;
           vec4 c = vec4(0.0);
           if (warn > 0.0) {
             // Frost creeps outwards while the fist goes up, as far as the wave will reach.
@@ -76,20 +80,24 @@ function createGround() {
             c = mix(c, vec4(0.80, 0.94, 1.0, 0.95), rime * 1.6 * step(0.05, warn));
           }
           if (front >= 0.0) {
-            float reached = 1.0 - smoothstep(front - 0.15, front, edge);
+            float reached = 1.0 - smoothstep(front - 0.5, front + 0.1, edge);
             float away = 1.0 - smoothstep(reach * 0.55, reach, edge);
             float old = 1.0 - smoothstep(1.2, ${LINGER.toFixed(1)}, age + d * 0.15);
-            float k = cracks(vP * 0.95 + (n - 0.5) * 0.5);
-            float width = (0.03 + 0.075 * away) * reached * away;
-            float dark = 1.0 - smoothstep(width * 0.8, width * 1.5 + 0.012, k);
-            float core = 1.0 - smoothstep(0.0, width * 0.75 + 0.004, k);
-            vec3 col = mix(vec3(0.10, 0.12, 0.14), vec3(0.30, 0.86, 1.0) * 1.5, core * (1.0 - smoothstep(0.3, 1.8, age)));
+            // Wide cracks that split up into fine ones, jagged like broken earth.
+            vec2 jag = vec2(vnoise(vP * 5.0 + 3.0), vnoise(vP * 5.0 + 41.0)) - 0.5;
+            float k = cracks(vP * 0.85 + jag * 0.09);
+            float fine = cracks(vP * 2.3 + jag * 0.12 + 17.0);
+            float width = (0.012 + 0.034 * away) * (0.45 + 1.1 * vnoise(vP * 3.1 + 9.0)) * reached * away;
+            float dark = 1.0 - smoothstep(width * 0.8, width * 1.6 + 0.008, k);
+            dark = max(dark, 0.6 * (1.0 - smoothstep(0.012, 0.045, fine)) * smoothstep(0.42, 0.62, n) * reached * away);
+            float core = 1.0 - smoothstep(0.0, width * 0.6 + 0.002, k);
+            vec3 col = mix(vec3(0.07, 0.09, 0.12), vec3(0.26, 0.62, 0.82), core * 0.8 * (1.0 - smoothstep(0.3, 1.8, age)));
             float frost = reached * away * (0.25 + 0.55 * smoothstep(0.35, 0.8, n));
-            c = vec4(mix(vec3(0.62, 0.82, 0.90), col, dark * step(0.001, width)), max(frost * 0.75, dark * reached * away) * old);
+            c = vec4(mix(vec3(0.66, 0.78, 0.86), col, dark * step(0.001, width)), max(frost * 0.5, dark * reached * away) * old);
             // the wave itself
-            float crest = smoothstep(front - 0.75, front - 0.05, edge) * (1.0 - smoothstep(front, front + 0.10, edge));
+            float crest = smoothstep(front - 1.3, front - 0.2, edge) * (1.0 - smoothstep(front - 0.2, front + 0.35, edge)) * (0.35 + 0.65 * smoothstep(0.3, 0.6, vnoise(vP * 9.0)));
             crest *= 1.0 - smoothstep(reach - 0.4, reach + 0.4, front);
-            c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.9);
+            c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.65);
           }
           gl_FragColor = c;
           #include <colorspace_fragment>
@@ -175,78 +183,123 @@ function createPuffs() {
   };
 }
 
-// Leaning ice crystals: a six-sided shaft with a slanted point.
-function crystalGeometry() {
-  const geo = new THREE.CylinderGeometry(0.62, 1, 1, 6, 1).toNonIndexed();
-  const tip = new THREE.ConeGeometry(0.62, 0.62, 6, 1, true).toNonIndexed();
-  tip.translate(0, 0.81, 0);
-  const pos = [...geo.attributes.position.array, ...tip.attributes.position.array];
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  const p = out.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.1) p.setX(i, 0.24);
-  out.translate(0, 0.5, 0).scale(1, 1 / 1.62, 1);
-  out.computeVertexNormals();
-  return out;
+// The shards of ice: public/props/slam.glb (tools/world/README.md). Each stands on the origin, 1 m high.
+let shards;
+export function loadShards() {
+  shards ??= new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .loadAsync("./props/slam.glb")
+    .then(({ scene }) => {
+      scene.updateMatrixWorld(true);
+      return ["slam_spike_0", "slam_needles_0"].map((name) => {
+        const mesh = scene.getObjectByName(name);
+        // The single spike leans over to -x by itself; turned so that it leans towards +z.
+        const base = new THREE.Matrix4().makeRotationY(name === "slam_spike_0" ? Math.PI / 2 : 0).multiply(mesh.matrixWorld);
+        const material = mesh.material;
+        material.roughness = 0.3;
+        material.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying float vUp;")
+            .replace("#include <project_vertex>", `#include <project_vertex>\nvUp = (instanceMatrix * vec4(transformed, 1.0)).y;`);
+          shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vUp;").replace(
+            "#include <emissivemap_fragment>",
+            /* glsl */ `#include <emissivemap_fragment>
+            // Rimed white where it broke out of the ground, clear and glowing from inside towards the point.
+            float rime = 1.0 - smoothstep(0.02, 0.24, vUp);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.74, 0.84), rime * 0.7);
+            float through = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);
+            totalEmissiveRadiance += (diffuseColor.rgb * 0.16 + vec3(0.06, 0.24, 0.40) * through * 0.7) * (1.0 - rime);`,
+          );
+        };
+        return { geometry: mesh.geometry, material, base };
+      });
+    })
+    .catch((err) => {
+      shards = null;
+      throw err;
+    });
+  return shards;
 }
 
-function createSpikes() {
-  const mesh = new THREE.InstancedMesh(
-    crystalGeometry(),
-    new THREE.MeshStandardMaterial({ color: 0x9fd9ee, emissive: 0x2a9cc8, emissiveIntensity: 0.55, roughness: 0.25, flatShading: true }),
-    SPIKES,
-  );
-  mesh.castShadow = true;
-  mesh.frustumCulled = false;
-  mesh.visible = false;
+async function createSpikes() {
+  const kinds = await loadShards();
+  const group = new THREE.Group();
+  group.visible = false;
+  const count = RAYS * STEPS;
+  const meshes = kinds.map(({ geometry, material }) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  });
   const list = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
-  const lean = new THREE.Vector3();
+  const e = new THREE.Euler();
   const at = new THREE.Vector3();
   const size = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
   return {
-    mesh,
-    list,
-    // They stand along crooked cracks that run away from the fist.
+    mesh: group,
+    // They stand along crooked cracks that run away from the fist, and lean the way the wave runs.
     scatter(x, z, rnd) {
       list.length = 0;
-      const rays = 9;
       const turn = rnd() * 6.28;
-      for (let i = 0; i < SPIKES; i++) {
-        const ray = i % rays;
-        const step = Math.floor(i / rays);
-        const r = 1.0 + step * 0.62 + rnd() * 0.4;
-        const a = turn + (ray / rays) * 6.283 + (rnd() - 0.5) * 0.3 + Math.sin(step * 1.7 + ray * 2.1) * 0.13;
-        const h = (0.85 - 0.11 * step) * (0.65 + rnd() * 0.7);
-        list.push({ x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, r, a, h, w: h * (0.15 + rnd() * 0.08), lean: 0.35 + rnd() * 0.4, spin: rnd() * 6 });
+      for (let i = 0; i < count; i++) {
+        const ray = i % RAYS;
+        const step = Math.floor(i / RAYS);
+        const r = 1.05 + step * 0.92 + rnd() * 0.5;
+        const a = turn + (ray / RAYS) * 6.283 + (rnd() - 0.5) * 0.34 + Math.sin(step * 1.7 + ray * 2.1) * 0.13;
+        const needles = rnd() < 0.45;
+        const h = (needles ? 0.95 : 1.3) * (1 - 0.17 * step) * (0.6 + rnd() * 0.65);
+        list.push({
+          kind: needles ? 1 : 0, x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, r, h, w: h * (0.8 + rnd() * 0.35),
+          turn: a + (rnd() - 0.5) * (needles ? 6.28 : 0.8), lean: (rnd() - 0.4) * 0.35, stays: rnd() * 0.35,
+        });
       }
     },
     update(age) {
       let any = false;
-      list.forEach((s, i) => {
+      const n = [0, 0];
+      for (const s of list) {
         const t = age - s.r / WAVE_SPEED;
-        const pop = t <= 0 ? 0 : t < 0.09 ? (t / 0.09) * 1.15 : 1 + 0.15 * Math.exp(-(t - 0.09) * 18);
-        const k = pop * (1 - smoothstep(t, 0.75 + s.lean * 0.6, 1.4 + s.lean * 0.6));
-        any ||= k > 0 || t <= 0;
-        lean.set(Math.sin(s.a) * s.lean, 1, Math.cos(s.a) * s.lean).normalize();
-        q.setFromUnitVectors(up, lean);
-        m.compose(at.set(s.x, -0.05, s.z), q, size.set(s.w * Math.min(k * 1.5, 1), Math.max(s.h * k, 1e-4), s.w * Math.min(k * 1.5, 1)));
-        mesh.setMatrixAt(i, m);
+        any ||= t <= 0;
+        if (t <= 0) continue;
+        const pop = t < 0.09 ? (t / 0.09) * 1.12 : 1 + 0.12 * Math.exp(-(t - 0.09) * 18);
+        const k = pop * (1 - smoothstep(t, 0.85 + s.stays, 1.5 + s.stays));
+        if (k <= 0) continue;
+        any = true;
+        const w = s.w * Math.min(k * 1.5, 1);
+        m.compose(at.set(s.x, -0.03, s.z), q.setFromEuler(e.set(s.lean, s.turn, 0, "YXZ")), size.set(w, s.h * k, w));
+        meshes[s.kind].setMatrixAt(n[s.kind]++, m.multiply(kinds[s.kind].base));
+      }
+      meshes.forEach((mesh, i) => {
+        mesh.count = n[i];
+        mesh.visible = n[i] > 0;
+        mesh.instanceMatrix.needsUpdate = true;
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.visible = any;
+      group.visible = any;
     },
   };
+}
+
+/** An uneven splinter with sharp ends. */
+function splinterGeometry() {
+  const g = new THREE.OctahedronGeometry(1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    p.setXYZ(i, x * (x > 0 ? 0.75 : 0.45) + y * 0.2, y * (y > 0 ? 1.15 : 0.7), z * (z > 0 ? 0.4 : 0.6));
+  }
+  return g;
 }
 
 // Chips of ice and stone that fly off him, bounce once and vanish.
 const CHIPS = 64;
 function createChips() {
   const mesh = new THREE.InstancedMesh(
-    new THREE.TetrahedronGeometry(1),
-    new THREE.MeshStandardMaterial({ roughness: 0.4, flatShading: true }),
+    splinterGeometry(),
+    new THREE.MeshStandardMaterial({ roughness: 0.35, flatShading: true }),
     CHIPS,
   );
   mesh.frustumCulled = false;
@@ -305,18 +358,20 @@ function createChips() {
   };
 }
 
-export function createSlam(scene) {
+export async function createSlam(scene) {
   const rnd = randomizer(11);
   const ground = createGround();
   const puffs = createPuffs();
-  const spikes = createSpikes();
+  const spikes = await createSpikes();
   const chips = createChips();
   scene.add(ground.mesh, puffs.mesh, spikes.mesh, chips.mesh);
   const u = ground.uniforms;
   const centre = new THREE.Vector3();
   let age = Infinity;
 
+  /** frost: the share of the lumps that is frost instead of earth; over snow all of them are. */
   function dust(x, z, count, spread, size, frost) {
+    if (winter.frost > 0 && winter.thaw < 0) frost = 1;
     for (let i = 0; i < count; i++) {
       const a = rnd() * 6.283;
       const v = spread * (0.5 + rnd());
@@ -345,7 +400,7 @@ export function createSlam(scene) {
       u.warn.value = 0;
       u.seed.value = Math.floor(rnd() * 90);
       spikes.scatter(x, z, rnd);
-      dust(x, z, 26, 4.2, 0.55, 0.45);
+      dust(x, z, 26, 4.2, 0.55, 0.75);
     },
     /** A little dust under a heavy step. */
     step(x, z) {

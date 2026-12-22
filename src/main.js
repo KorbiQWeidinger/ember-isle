@@ -14,12 +14,14 @@ import { createLoading } from "./loading.js";
 import { createMusic } from "./music.js";
 import { createPlayer } from "./player.js";
 import { loadProps } from "./props.js";
-import { loadScenery, SOLIDS } from "./scenery.js";
+import { ITEMS, loadScenery, SOLIDS } from "./scenery.js";
+import { blow } from "./trees.js";
 import { createSky } from "./sky.js";
 import { createTerrain } from "./terrain.js";
 import { createShapeshifter } from "./transform.js";
 import { createWings } from "./wings.js";
 import { createAir } from "./winter.js";
+import { createFootprints } from "./footprints.js";
 
 const params = new URLSearchParams(location.search);
 
@@ -37,6 +39,7 @@ const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.15, 2
 
 const lightWorld = createSky(scene);
 const moveAir = createAir(scene);
+const prints = createFootprints(scene);
 
 // Everything the first chapter needs is here before the game starts, behind the loading screen.
 const loading = createLoading();
@@ -57,7 +60,7 @@ const golemOptions = {
 const [hero, fox, terrain, scenery, golem] = await Promise.all([
   loadElf(),
   loadFox(),
-  createTerrain(scene),
+  createTerrain(scene, ITEMS),
   loadScenery(scene),
   params.get("golem") === "off" || params.has("pose")
     ? null
@@ -207,6 +210,11 @@ function drawWorld(dt) {
   lightWorld(camera, player.pos, chill);
   moveAir(dt, clock.elapsedTime, camera, chill);
   terrain.update(clock.elapsedTime, camera);
+  const fox = shifter.form > 0.5;
+  prints.walk("player", player.pos, player.heading, { long: fox ? 0.13 : 0.27, wide: fox ? 0.13 : 0.2, stride: fox ? 0.3 : 0.62, airborne: player.airborne });
+  if (golem) prints.walk("golem", golem.root.position, golem.root.rotation.y, { long: 0.7, wide: 0.75, stride: 1.25 });
+  prints.update(clock.elapsedTime);
+  blow(clock.elapsedTime);
   scenery.update(camera, player.pos);
   renderer.render(scene, camera);
 }

@@ -11,7 +11,8 @@ import * as THREE from "three";
 
 export const PAGE = { w: 0.42, h: 0.56 };
 const THICK = 0.072; // of all pages together
-export const BOARD = { over: 0.012, thick: 0.007 }; // the covers, below y = 0
+export const BOARD = { over: 0.012, thick: 0.007, relief: 0.011 }; // the covers, below y = 0; relief: how far their ornaments stand out
+const SEAL = 0.0092; // height of the seal over the middle of the board
 const SPREAD_OUT = 0.05; // rad, extra lean of the outer edges of the lower pages
 const NU = 40; // steps from the gutter to the outer edge
 const NV = 8;
@@ -207,7 +208,7 @@ function shapeBlock(geometry, sheet, side, foot) {
 
 /**
  * pages.texture(n) gives the picture of page n, pages.want([...]) says which will be needed soon.
- * art: { cover, spine, lining }, textures. onLift(speed) is called whenever a leaf leaves its side.
+ * art: { cover, spine, seal, lining } from cover.js. onLift(speed) is called whenever a leaf leaves its side.
  */
 export function createBook({ pages, count, art, onLift }) {
   const root = new THREE.Group();
@@ -242,24 +243,39 @@ export function createBook({ pages, count, art, onLift }) {
   });
 
   // Covers: two boards and the spine, each turning around its left edge.
-  const leather = (map) => new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.62 });
-  const plain = new THREE.MeshStandardMaterial({ color: 0x2c1a14, roughness: 0.7 });
   const lining = new THREE.MeshStandardMaterial({ map: art.lining, roughness: 0.85 });
+  const inner = new THREE.MeshStandardMaterial({ color: 0x2c1a14, roughness: 0.7 });
   const width = PAGE.w + BOARD.over;
-  // Where two boards meet their thin sides are only drawn while the book is mostly closed: seen edge-on they flicker through the pages.
-  const seam = plain.clone();
-  const board = (w, outside, inside, [far, near] = [plain, seam]) => {
-    const g = new THREE.BoxGeometry(w, BOARD.thick, PAGE.h + 2 * BOARD.over).translate(w / 2, 0, 0);
-    const m = new THREE.Mesh(g, [far, near, outside, inside, plain, plain]); // +x -x +y -y +z -z
-    m.castShadow = m.receiveShadow = true;
+  const hide = ({ material }) => {
+    const m = material.clone();
+    m.roughness = 0.5;
+    m.metalness = 0.15;
+    return m;
+  };
+  // Each part hangs on its hinge with its ornaments to the outside (y), and has a sheet of paper on its inner side.
+  const part = (from, material, w, paper, upsideDown = false) => {
     const hinge = new THREE.Group();
-    hinge.add(m);
+    const outside = new THREE.Mesh(from.geometry, material);
+    outside.applyMatrix4(from.matrixWorld);
+    outside.castShadow = outside.receiveShadow = true;
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(w, PAGE.h + 2 * BOARD.over - 0.004).rotateX(Math.PI / 2).translate(w / 2, -BOARD.thick / 2, 0), paper);
+    inside.receiveShadow = true;
+    const turned = new THREE.Group();
+    turned.scale.y = upsideDown ? -1 : 1;
+    turned.add(outside, inside);
+    hinge.add(turned);
     root.add(hinge);
     return hinge;
   };
-  const front = board(width, leather(art.cover), lining);
-  const spine = board(THICK, leather(art.spine), plain, [seam, seam]);
-  const back = board(width, lining, plain);
+  const leather = hide(art.cover);
+  const front = part(art.cover, leather, width - 0.003, lining);
+  const back = part(art.cover, leather, width - 0.003, lining, true);
+  const spine = part(art.spine, hide(art.spine), THICK, inner);
+  const seal = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.196, 0.196).rotateX(-Math.PI / 2).translate(0.2006, SEAL, -0.003),
+    new THREE.MeshStandardMaterial({ map: art.seal, bumpMap: art.seal, bumpScale: 1.2, roughness: 0.5, metalness: 0.15, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }),
+  );
+  front.children[0].add(seal);
 
   function shape() {
     const turned = way.reduce((a, b) => a + b, 0);
@@ -279,7 +295,6 @@ export function createBook({ pages, count, art, onLift }) {
       shapeBlock(block.geometry, sheet.geometry, side, last + height * SPREAD_OUT + wide * height * 0.42);
     }
 
-    seam.visible = open < 0.7;
     const hinge = (THICK / 2) * wide;
     const swing = Math.PI * open;
     const lean = Math.PI / 2 + swing / 2;
