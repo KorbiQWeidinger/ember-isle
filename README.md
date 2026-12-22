@@ -10,6 +10,7 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Controller (Xbox and similar):** left stick to walk, push further to run; right stick turns and tilts the camera.
   Pair it with the computer or phone, open the game and press any button so the browser notices it.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
+  `?wolf=howl` (or `idle`, `alert`, `walk`, `trot`, `run`, `leap`) keeps the ice wolf in place, playing one clip.
   `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
 
 ## Develop
@@ -30,9 +31,11 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
+- `src/wolf.js`: the ice wolf: its clips, roaming and watching the player, dark wisps and ice flecks.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
-  `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender.
+  `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender,
+  and `tools/wolf/` the ice wolf.
 
 ## Temporary character
 

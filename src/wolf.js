@@ -241,7 +241,7 @@ export async function loadWolfModel(url = "./wolf.glb") {
  */
 export async function loadWolf(scene, props, { home = [-3, -9], range = 3.5, ground = props.floorHeight, show = null } = {}) {
   const wolf = await loadWolfModel();
-  const pos = wolf.root.position.set(home[0] + 0.8, 0, home[1] + 1.5);
+  const pos = wolf.root.position.set(home[0] - 1.6, 0, home[1] + 1.5);
   let heading = 0.9;
   wolf.root.rotation.y = heading;
   scene.add(wolf.root);
