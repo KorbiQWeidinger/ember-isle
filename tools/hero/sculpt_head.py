@@ -19,9 +19,9 @@ def tab(rows):
 
 # z -> halfwidth (front view), front profile without nose and lips (side view), back
 SKULL = tab([(1.3555, .010, .0880, .060), (1.3568, .0190, .0965, .048), (1.3592, .0265, .1010, .040), (1.364, .0345, .1030, .030), (1.3715, .0420, .1035, .018), (1.385, .0560, .1035, -.002),
-             (1.40, .0675, .1060, -.018), (1.415, .0728, .1080, -.030), (1.43, .0755, .1085, -.042), (1.455, .0780, .1080, -.062), (1.47, .0780, .1085, -.075),
-             (1.485, .0785, .1135, -.085), (1.50, .0790, .1155, -.092), (1.52, .0790, .1140, -.098), (1.545, .0780, .1060, -.095), (1.565, .0715, .0930, -.090),
-             (1.585, .0580, .0720, -.080), (1.597, .0400, .0500, -.062), (1.603, .020, .030, -.040), (1.606, .004, .0, -.01)])
+             (1.40, .0675, .1060, -.018), (1.415, .0745, .1080, -.030), (1.43, .0782, .1085, -.042), (1.455, .0798, .1080, -.062), (1.47, .0795, .1085, -.075),
+             (1.485, .0790, .1135, -.079), (1.50, .0790, .1155, -.084), (1.52, .0790, .1140, -.086), (1.545, .0780, .1060, -.084), (1.565, .0715, .0930, -.080),
+             (1.585, .0580, .0720, -.070), (1.597, .0400, .0500, -.062), (1.603, .020, .030, -.040), (1.606, .004, .0, -.01)])
 NECK = tab([(1.27, .056, .040, -.062), (1.31, .049, .036, -.056), (1.34, .0455, .038, -.052), (1.37, .0455, .036, -.050), (1.42, .046, .030, -.050)])
 
 
@@ -48,6 +48,16 @@ class Field:
         d, e = s.D[sl], -f(*P).astype(np.float32)
         t = np.clip(.5 - .5 * (d - e) / k, 0, 1)
         s.D[sl] = d * (1 - t) + e * t + k * t * (1 - t)
+
+    def soften(s, lo, hi, r):
+        sl, P = s.box(lo, hi)
+        d = s.D[sl]
+        m = 1.
+        for k in range(3):   # fade at the borders of the box, except at the midline
+            a, b = lo[k], hi[k]
+            q = np.clip((P[k] - a) / .006, 0, 1) if k or a > 0 else 1.
+            m = m * q * np.clip((b - P[k]) / .006, 0, 1)
+        s.D[sl] = d * (1 - m) + gaussian_filter(d, r / s.h, mode='nearest') * m
 
     def push(s, lo, hi, f):
         """Raise (positive) or carve the surface by a smooth amount."""
@@ -98,8 +108,8 @@ def g(d, s):
 
 
 # eyelid opening, front view: x -> z of upper and lower edge
-UP = PchipInterpolator([.0210, .0240, .030, .037, .045, .053, .060, .0650], [1.4612, 1.4660, 1.4731, 1.4768, 1.4776, 1.4757, 1.4722, 1.4680])
-LO = PchipInterpolator([.0210, .0250, .032, .040, .048, .056, .0650], [1.4612, 1.4592, 1.4578, 1.4572, 1.4578, 1.4607, 1.4680])
+UP = PchipInterpolator([.0210, .0240, .030, .037, .045, .053, .060, .0650], [1.4612, 1.4654, 1.4716, 1.4749, 1.4758, 1.4744, 1.4715, 1.4682])
+LO = PchipInterpolator([.0210, .0250, .032, .040, .048, .056, .0650], [1.4612, 1.4596, 1.4586, 1.4582, 1.4588, 1.4614, 1.4682])
 
 
 def body(T, p):
@@ -125,8 +135,8 @@ def sculpt(h):
     s.D = gaussian_filter(s.D, .0022 / h)
     s.add(*all_, body(NECK, 2.0), .005)
     # planes of the face
-    s.add(*ell((.0520, .0780, 1.4440), (.0220, .0160, .0145), (0, 0, -.55)), .026)       # cheekbone, high and set outwards
-    s.push((.0, .0, 1.36), (.10, .14, 1.46), lambda x, y, z: -.0009 * g(x - .0560, .0180) * g(z - 1.4080 - .35 * (x - .056), .0140) * np.clip((y - .01) / .03, 0, 1))  # the face draws in below it
+    s.add(*ell((.0500, .0785, 1.4400), (.0230, .0155, .0170), (0, 0, -.55)), .028)       # cheekbone, high and set outwards
+    s.add(*ell((.0400, .0805, 1.4090), (.0180, .0145, .0190), (0, 0, -.5)), .024)       # soft fullness beside the mouth
     s.add(*ell((.0, .0855, 1.3700), (.0135, .0165, .0118)), .012)                        # chin
     s.push((-.01, .05, 1.40), (.09, .14, 1.52), lambda x, y, z: .0024 * g(x - .040 - .1 * (z - 1.49), .021) * g(z - 1.4905 + 1.2 * np.maximum(x - .045, 0) ** 1.3, .0085))  # brow
     s.cut(*ell((.0425, .1080, 1.4665), (.0225, .0185, .0128), (0, 0, -.42)), .013)       # eye socket
@@ -145,26 +155,26 @@ def sculpt(h):
     s.cut(lo, hi, slit, .0012)
     s.cut(*ell(EYE, (R + .0003,) * 3), .0002)                                           # room for the eyeball
     s.add(*ell((.0225, .0905, 1.4618), (.0021, .0022, .0016)), .0022)                    # tear corner
-    # nose
-    s.add(*tube([(0, .1010, 1.4830), (0, .1040, 1.4680), (0, .1078, 1.4500), (0, .1152, 1.4370)], [.0070, .0062, .0070, .0078]), .012)
-    s.add(*ell((0, .1206, 1.4305), (.0102, .0104, .0084)), .008)
-    s.add(*ell((.0035, .1240, 1.4295), (.0062, .0064, .0060)), .005)
-    s.add(*tube([(0, .1200, 1.4232), (0, .1080, 1.4190)], [.0046, .0040]), .0050)       # between the nostrils
-    s.add(*ell((.0128, .1100, 1.4256), (.0062, .0098, .0062), (.25, 0, .22)), .0060)     # wing
-    s.push((.0, .09, 1.41), (.03, .14, 1.45), lambda x, y, z: -.0007 * g(np.sqrt(((x - .0115) / .0092) ** 2 + ((z - 1.4245) / .0082) ** 2) - 1, .20) * np.clip((x - .008) / .006, 0, 1) * np.clip((z - 1.4225) / .006, 0, 1))
-    s.cut(*ell((.0070, .1155, 1.4186), (.0030, .0062, .0046), (-.35, .25, -.28)), .0024)  # nostril
+    # nose: short and soft, round tip, small nostrils
+    s.add(*tube([(0, .0985, 1.4860), (0, .1010, 1.4680), (0, .1050, 1.4500), (0, .1120, 1.4380)], [.0085, .0082, .0092, .0100]), .016)
+    s.add(*ell((0, .1188, 1.4308), (.0116, .0120, .0092)), .010)
+    s.add(*tube([(0, .1170, 1.4246), (0, .1070, 1.4205)], [.0050, .0046]), .0060)       # between the nostrils
+    s.add(*ell((.0118, .1090, 1.4262), (.0064, .0098, .0064), (.20, 0, .22)), .0085)     # wing
+    s.soften((-.004, .092, 1.405), (.032, .140, 1.470), .0014)
+    s.push((.0, .09, 1.41), (.03, .14, 1.45), lambda x, y, z: -.0006 * g(np.sqrt(((x - .0110) / .0092) ** 2 + ((z - 1.4245) / .0084) ** 2) - 1, .26) * np.clip((x - .011) / .005, 0, 1) * np.clip((z - 1.4205) / .006, 0, 1))
+    s.cut(*ell((.0070, .1130, 1.4186), (.0023, .0046, .0030), (-.35, .25, -.28)), .0024)  # nostril
     # mouth: the lips are soft rolls laid along the bend of the face
     s.add(*ell((0, .0950, 1.3965), (.0255, .0162, .0140)), .012)
     s.push((-.01, .09, 1.40), (.03, .14, 1.425), lambda x, y, z: (.0005 * g(x - .0050, .0024) - .0009 * g(x, .0026)) * g(z - 1.4100, .0052))  # groove under the nose
     f = lambda x: .1118 - 14 * x ** 2 - 5000 * x ** 4
-    line = lambda x: 1.3956 - .0008 * g(x, .004) + .0004 * g(x - .009, .005) + .45 * np.maximum(x - .020, 0) ** 1.6
-    X = np.linspace(-.004, .0274, 16)
+    line = lambda x: 1.3956 - .0008 * g(x, .004) + .0004 * g(x - .009, .005) + 1.0 * np.maximum(x - .017, 0) ** 1.6
+    X = np.linspace(-.004, .0264, 16)
     q = np.abs(X)
-    s.add(*tube(np.stack([X, f(q) - .0010, line(q) + .0038 - .0006 * g(q, .003) - .0026 * (q / .026) ** 2], 1), np.interp(q, [0, .005, .014, .0215, .0274], [.0056, .0062, .0049, .0028, .0008]), .80), .0018)
-    s.add(*tube(np.stack([X, f(q * 1.04) - .0032, line(q) - .0060 + .0050 * (q / .0274) ** 2], 1), np.interp(q, [0, .006, .015, .0215, .0274], [.0064, .0062, .0047, .0027, .0008]), .86), .0020)
-    s.push((-.01, .085, 1.38), (.035, .14, 1.41), lambda x, y, z: -.0024 * g(z - line(np.abs(x)), .0009) * np.clip((.0300 - x) / .005, 0, 1))  # parting
+    s.add(*tube(np.stack([X, f(q) - .0010, line(q) + .0038 - .0006 * g(q, .003) - .0026 * (q / .026) ** 2], 1), np.interp(q, [0, .005, .014, .0215, .0264], [.0056, .0062, .0049, .0028, .0008]), .80), .0018)
+    s.add(*tube(np.stack([X, f(q * 1.04) - .0040, line(q) - .0060 + .0050 * (q / .0264) ** 2], 1), np.interp(q, [0, .006, .015, .0215, .0264], [.0064, .0062, .0047, .0027, .0008]), .92), .0042)
+    s.push((-.01, .085, 1.38), (.035, .14, 1.41), lambda x, y, z: -.0020 * g(z - line(np.abs(x)), .0008) * np.clip((.0300 - x) / .005, 0, 1))  # parting
     s.push((.015, .06, 1.38), (.045, .12, 1.41), lambda x, y, z: -.0013 * g(x - .0302, .0036) * g(z - 1.3972, .0040))           # corners tucked in
-    s.push((-.01, .08, 1.365), (.03, .13, 1.392), lambda x, y, z: -.0015 * g(z - 1.3815, .0040) * g(x, .015))                  # under the lower lip
+    s.push((-.01, .08, 1.365), (.03, .13, 1.392), lambda x, y, z: -.0003 * g(z - 1.3815, .0040) * g(x, .015))                  # under the lower lip
     ear(s)
     return s
 
@@ -191,12 +201,12 @@ def ear(s):
     sd = (distance_transform_edt(~ins) - distance_transform_edt(ins)) * px
     U, V = np.meshgrid(u0 + np.arange(N[0]) * px, v0 + np.arange(N[1]) * px, indexing='ij')
     e = np.maximum(-sd, 0)
-    rimh = .0030 * g(e - .0022, .0018)                                                   # rolled edge
-    groove = -.0022 * g(e - .0062, .0022) * np.clip((.055 - U) / .02, 0, 1)
-    bowl = -.0105 * np.exp(-(((U - .006) / .0125) ** 2 + ((V + .0045) / .0115) ** 2) ** 1.3)
-    fold = .0026 * g(V - (.0050 + .10 * (U - .01)) - .0, .0028) * np.clip((U - .002) / .01, 0, 1) * np.clip((.040 - U) / .014, 0, 1)
-    fold += .0030 * g(np.hypot(U + .0060, V + .006) - .0, .0040)                          # small flap in front of the canal
-    H = gaussian_filter(rimh + groove + bowl + fold, 3) - .0065 * np.clip(U / L, 0, 1) * (1 - np.clip(U / L, 0, 1)) * 2
+    rimh = .0036 * g(e - .0030, .0026)                                                   # rolled edge
+    groove = -.0016 * g(e - .0078, .0028) * np.clip((.055 - U) / .02, 0, 1)
+    bowl = -.0068 * np.exp(-(((U - .006) / .0125) ** 2 + ((V + .0045) / .0115) ** 2) ** 1.3)
+    fold = .0014 * g(V - (.0050 + .10 * (U - .01)) - .0, .0028) * np.clip((U - .002) / .01, 0, 1) * np.clip((.040 - U) / .014, 0, 1)
+    fold += .0018 * g(np.hypot(U + .0060, V + .006) - .0, .0040)                          # small flap in front of the canal
+    H = gaussian_filter(rimh + groove + bowl + fold, 6) - .0065 * np.clip(U / L, 0, 1) * (1 - np.clip(U / L, 0, 1)) * 2
     from scipy.ndimage import map_coordinates
 
     def f(x, y, z):
@@ -205,9 +215,9 @@ def ear(s):
         ij = np.stack([((u - u0) / px).ravel(), ((v - v0) / px).ravel()])
         a = map_coordinates(sd, ij, order=1, mode='nearest').reshape(u.shape)
         hh = map_coordinates(H, ij, order=1, mode='nearest').reshape(u.shape)
-        th = .0025 + .0012 * np.clip(1 - u / L, 0, 1)
-        q = np.stack([np.maximum(a + .0012, 0), np.maximum(np.abs(w - hh + .0006) - th + .0012, 0)])
-        return np.maximum(np.hypot(*q) - .0012, np.minimum(np.maximum(a, np.abs(w - hh) - th), 1)) * .8
+        th = .0033 + .0012 * np.clip(1 - u / L, 0, 1)
+        q = np.stack([np.maximum(a + .0022, 0), np.maximum(np.abs(w - hh + .0006) - th + .0022, 0)])
+        return np.maximum(np.hypot(*q) - .0022, np.minimum(np.maximum(a, np.abs(w - hh) - th), 1)) * .8
     s.add(np.array([.060, -.062, 1.418]), np.array([.142, .030, 1.507]), f, .0045)
 
 
