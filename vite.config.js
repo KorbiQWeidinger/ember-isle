@@ -1,12 +1,14 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { CATALOGUE } from "./src/gallery/catalogue.js";
+import { CHAPTERS } from "./src/story/content.js";
 
 // Pages with an address of their own. Each is <name>/index.html, shown at /<name>, and the same page is also
 // shown at /<name>/1 up to /<name>/<numbered>; it reads the number from location.pathname.
 // Give the page's html <base href="/"> so that files like ./elf.glb are found from every address.
 const PAGES = {
   assets: { numbered: CATALOGUE.length },
+  story: { numbered: CHAPTERS },
 };
 
 // GitHub Pages only serves files that exist, so every address gets a copy of its page.
