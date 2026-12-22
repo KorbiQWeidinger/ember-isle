@@ -320,11 +320,35 @@ function groundGeometry() {
 // --- grass, leaves and stones --------------------------------------------------------
 
 export const TINT = { grass: [1.04, 0.9, 0.68], fern: [1.05, 0.92, 0.8] };
-const BLADES = 8; // m from the camera up to which grass has real blades
-const RANGE = { grass: 22, fern: 20, mushrooms: 11, leaves: 17 }; // m from which they are not drawn
+const BLADES = 12; // m from the camera up to which grass has real blades
+const SWAP = 2.5; // m over which one model of a plant turns into the other
+const RANGE = { grass: 22, fern: 20, mushrooms: 11, leaves: 17, stones: 14 }; // m from which they are not drawn
 
-/** Prepares the material of a plant: wind, shrinks away in the distance (range) and up close (from), lit like the ground it grows from. */
-export function plantMaterial(material, { range, from = 0, high, time, tint = [1, 1, 1] }) {
+/**
+ * Lets copies dissolve into fine grain instead of popping up: gone beyond `range`, and nearer than `from` or beyond `to`,
+ * where a finer or a coarser model stands in the same place. m from the camera.
+ */
+function dissolve(shader, { range, from = 0, to = 0 }) {
+  const f = (n) => n.toFixed(2);
+  shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vShow;").replace(
+    "#include <project_vertex>",
+    /* glsl */ `
+    float away = distance(instanceMatrix[3].xz, cameraPosition.xz);
+    vShow = vec2(${from ? `smoothstep(${f(from - SWAP)}, ${f(from)}, away)` : "1.0"}, 1.0 - ${to ? `smoothstep(${f(to - SWAP)}, ${f(to)}, away)` : `smoothstep(${f(range * 0.8)}, ${f(range)}, away)`});
+    if (min(vShow.x, vShow.y) <= 0.0) transformed *= 0.0;
+    #include <project_vertex>`,
+  );
+  shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vShow;").replace(
+    "#include <clipping_planes_fragment>",
+    /* glsl */ `
+    float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (speck >= vShow.x || 1.0 - speck > vShow.y) discard;
+    #include <clipping_planes_fragment>`,
+  );
+}
+
+/** Prepares the material of a plant: wind, dissolves in the distance (see above), lit like the ground it grows from. */
+export function plantMaterial(material, { range, from = 0, to = 0, high, time, tint = [1, 1, 1] }) {
   material.side = THREE.DoubleSide;
   material.roughness = 1;
   const cut = material.alphaTest > 0;
@@ -340,13 +364,12 @@ export function plantMaterial(material, { range, from = 0, high, time, tint = [1
       vec2 spot = instanceMatrix[3].xz;
       vec3 up = (instanceMatrix * vec4(transformed, 0.0)).xyz;
       vHigh = clamp(up.y / ${high.toFixed(2)}, 0.0, 1.0);
-      transformed *= 1.0 - smoothstep(${(range * 0.7).toFixed(1)}, ${range.toFixed(1)}, distance(spot, cameraPosition.xz));
-      ${from ? `transformed *= smoothstep(${(from * 0.72).toFixed(1)}, ${(from * 0.86).toFixed(1)}, distance(spot, cameraPosition.xz));` : ""}
       float gust = sin(uTime * 1.3 + spot.x * 0.5 + spot.y * 0.3) + 0.5 * sin(uTime * 3.1 + spot.x * 1.7);
       transformed.x += gust * 0.06 * vHigh * vHigh;
       #include <project_vertex>`,
     );
-    if (cut) cutOut(shader);
+    dissolve(shader, { range, from, to });
+    if (cut) cutOut(shader, "false", "0.02, 0.14");
     else shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(0.0, 1.2, 0.0, 0.0)).xyz);");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHigh;").replace(
       "#include <color_fragment>",
@@ -354,6 +377,8 @@ export function plantMaterial(material, { range, from = 0, high, time, tint = [1
       diffuseColor.rgb *= mix(0.4, 1.05, smoothstep(0.0, 0.6, vHigh)) * vec3(${tint.map((c) => c.toFixed(2)).join(", ")}); // dark between the stems`,
     );
   };
+  // three.js compares only the text of the function above. Without this, ferns got the shader of the grass.
+  material.customProgramCacheKey = () => `plant ${range} ${from} ${to} ${high} ${tint} ${cut}`;
   return wintry(material, { settle: 0.4, foot: "vHigh" });
 }
 
@@ -375,6 +400,7 @@ function leafMaterial(map) {
       float which = floor(fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 3.17) * 4.0);
       vMapUv = (vMapUv + vec2(mod(which, 2.0), floor(which / 2.0))) * 0.5;`,
     );
+    dissolve(shader, { range: RANGE.leaves });
     cutOut(shader);
   };
   return wintry(m, { settle: 0.95 });
@@ -526,12 +552,14 @@ export async function createTerrain(scene, items) {
   const t = Object.fromEntries(pictures);
   const spots = spread(items);
   const areas = scatter(scene, leafGeometry(), leafMaterial(t.leaves), spots.leaves, RANGE.leaves);
-  const stony = wintry(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { settle: 0.9, foot: "0.0" }); // snowed under in winter
-  areas.push(...scatter(scene, pebbleGeometry(), stony, spots.pebbles, 11, 5), ...scatter(scene, twigGeometry(), stony, spots.twigs, 14, 8));
+  const stone = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  stone.onBeforeCompile = (shader) => dissolve(shader, { range: RANGE.stones });
+  const stony = wintry(stone, { settle: 0.9, foot: "0.0" }); // snowed under in winter
+  areas.push(...scatter(scene, pebbleGeometry(), stony, spots.pebbles, RANGE.stones, 5), ...scatter(scene, twigGeometry(), stony, spots.twigs, RANGE.stones, 8));
   const { high: tall } = plants("grass");
-  const blade = plantMaterial(tuftMaterial(), { range: BLADES, high: tall, time });
+  const blade = plantMaterial(tuftMaterial(), { range: BLADES, to: BLADES, high: tall, time });
   areas.push(...scatter(scene, tuftGeometry(tall), blade, spots.grass.filter((g) => g.s >= 0.5), BLADES, 5));
-  areas.push(...scatter(scene, tuftGeometry(tall, 18), blade, spots.grass.filter((g) => g.s < 0.5), BLADES, 7));
+  areas.push(...scatter(scene, tuftGeometry(tall, 26), blade, spots.grass.filter((g) => g.s < 0.5), BLADES, 7));
   for (const kind of ["grass", "fern", "mushrooms"]) {
     const { geometry, material, high } = plants(kind);
     areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], from: kind === "grass" ? BLADES : 0, high, time, tint: TINT[kind] }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
