@@ -110,7 +110,7 @@ export function createViewer(renderer, { onBack, onTurn, onOpen }) {
     const loading = createLoading(crystal);
     try {
       await loading.fetch(filesOf(nr));
-      const next = await loadAsset(nr);
+      const next = await loadAsset(nr, renderer);
       if (mine !== visit) return;
       loading.step(0.5);
       next.root.rotation.y = 0;

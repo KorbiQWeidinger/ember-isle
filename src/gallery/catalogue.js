@@ -34,6 +34,8 @@ export const CATALOGUE = [
   { name: "Village Elder", kind: "elder", group: "characters", play: true, words: "character wizard magic staff old man npc" },
   { name: "Fox Staff", kind: "staff", group: "props", words: "elder magic wizard weapon wood ember glow" },
   { name: "Ferenc the Innkeeper", kind: "innkeeper", group: "characters", play: true, fight: true, words: "character friend man cook chef tavern inn hammer spoon ladle beer npc" },
+  { name: "Ice Lectern", kind: "lectern", group: "props", words: "altar stand table pedestal winter frost crystal book story guide" },
+  { name: "Story Book", kind: "book", group: "props", words: "guide pages chapters leather gold read" },
   { name: "Dry Grass", kind: "plant", file: "grass", group: "trees", words: "plant forest ground meadow" },
   { name: "Slam Shard", kind: "shard", file: "slam_spike", group: "stones", words: "ice spike golem attack" },
   { name: "Slam Needles", kind: "shard", file: "slam_needles", group: "stones", words: "ice spike golem attack" },

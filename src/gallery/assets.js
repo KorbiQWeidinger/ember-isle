@@ -312,12 +312,16 @@ async function blade() {
 }
 
 let pieces; // the file with all of them is unpacked once
-async function piece({ file }) {
+function unpackPieces() {
   pieces ??= loadPieces().catch((err) => {
     pieces = null;
     throw err;
   });
-  const { geometry, material, base } = (await pieces)(`${file}_0`);
+  return pieces;
+}
+
+async function piece({ file }) {
+  const { geometry, material, base } = (await unpackPieces())(`${file}_0`);
   // One copy, because the wind asks where the copy stands.
   const mesh = new THREE.InstancedMesh(geometry, material, 1);
   mesh.setMatrixAt(0, base);
@@ -359,6 +363,82 @@ async function plant(entry) {
 
 const shard = (entry) => single(async (name) => (await loadShards())[name === "slam_spike" ? 0 : 1], entry);
 
+// The story guide's own parts are only downloaded by who looks at them.
+async function lectern() {
+  const [{ createLectern }, get] = await Promise.all([import("../story/lectern.js"), unpackPieces()]);
+  const root = new THREE.Group();
+  root.add(createLectern(get("ice_block_0").material.map).root);
+  return { root, box: new THREE.Box3().setFromObject(root) };
+}
+
+async function book(entry, renderer) {
+  const [{ BOARD, createBook, PAGE }, { createBinding }, { createPages }, { createSounds }] = await Promise.all([
+    import("../story/book.js"),
+    import("../story/cover.js"),
+    import("../story/pages.js"),
+    import("../story/sounds.js"),
+  ]);
+  const pages = await createPages(renderer, { width: 1024 });
+  await pages.ready([1, 2, 3]);
+  const sounds = createSounds((audio ??= createAudio()));
+  const it = createBook({ pages, count: pages.count, art: createBinding(), onLift: () => sounds.page() });
+  it.light = 1;
+
+  // It hovers a little above the ground and leans back, so that one can read it.
+  const LEAN = 1.12;
+  const [w, h] = [PAGE.w + BOARD.over, PAGE.h + 2 * BOARD.over];
+  const height = (h / 2) * Math.sin(LEAN) + 0.06;
+  const desk = new THREE.Group();
+  desk.rotation.x = LEAN;
+  desk.position.y = height;
+  desk.add(it.root);
+  const root = new THREE.Group();
+  root.add(desk);
+  const box = new THREE.Box3(new THREE.Vector3(-w, 0, -0.16), new THREE.Vector3(w, height * 2, 0.16));
+
+  const OPENING = 1.9; // s
+  let to = 0; // 0 closed, 1 open
+  let at = 0;
+  const last = it.spreads - 1;
+  const read = (spread) => () => {
+    to = 1;
+    it.turnTo(spread);
+  };
+  const close = () => (to = 0);
+  const turns = (by, wait) => () => {
+    if (at < 1) return 0.1;
+    const next = it.spread + by;
+    it.turnTo(next > last ? 0 : next < 0 ? last : next);
+    return wait;
+  };
+  const moves = [
+    { name: "Closed", start: () => (close(), it.turnTo(0)) },
+    {
+      name: "Open and close",
+      fire() {
+        if (to) close();
+        else {
+          to = 1;
+          sounds.open();
+        }
+        return OPENING + (to ? 2 : 0.8);
+      },
+    },
+    { name: "Turn the pages", start: read(0), fire: turns(1, 3.2) },
+    { name: "Turn back", start: read(last), fire: turns(-1, 3.2) },
+    { name: "From cover to cover", start: read(0), fire: () => (at < 1 ? 0.1 : (it.turnTo(it.spread ? 0 : last), 5)) },
+  ];
+  const step = (dt, speed, now = 0) => {
+    at = to ? Math.min(1, at + dt / OPENING) : Math.max(0, at - dt / OPENING);
+    it.open = THREE.MathUtils.smootherstep(at, 0, 1);
+    it.root.position.x = -it.middle;
+    desk.position.y = height + 0.012 * Math.sin(now * 1.3);
+    it.update(dt, now);
+  };
+  step(0, 0);
+  return performer({ root, box }, moves, step);
+}
+
 const KINDS = {
   hero: { file: () => "./elf.glb", load: hero },
   fox: { file: () => "./fox.glb", load: fox },
@@ -371,6 +451,8 @@ const KINDS = {
   piece: { file: () => ["./world.glb", "./trees.glb"], load: piece },
   plant: { file: () => "./plants.glb", load: plant },
   shard: { file: () => "./props/slam.glb", load: shard },
+  lectern: { file: () => "./world.glb", load: lectern },
+  book: { load: book },
 };
 
 /** The files number nr needs, for the loading animation. */
@@ -382,11 +464,11 @@ export function filesOf(nr) {
 
 const loaded = new Map();
 
-/** Number nr of the catalogue. Loaded once; whoever shows it takes `root` into its own scene. */
-export function loadAsset(nr) {
+/** Number nr of the catalogue. Loaded once; whoever shows it takes `root` into its own scene. renderer: draws it. */
+export function loadAsset(nr, renderer) {
   if (!loaded.has(nr)) {
     const entry = CATALOGUE[nr - 1];
-    const asset = Promise.resolve(KINDS[entry.kind].load(entry));
+    const asset = Promise.resolve(KINDS[entry.kind].load(entry, renderer));
     loaded.set(nr, asset);
     asset.catch(() => loaded.delete(nr)); // so that it can be tried again
   }
