@@ -39,6 +39,15 @@ the hero to run around it; it is the place to try out and refine models and figh
 - **Add a model:** put it at the end of `src/gallery/catalogue.js`. A new kind of character or enemy also needs a loader in
   `src/gallery/assets.js`, and its file a line in `SIZES` in `src/loading.js`.
 
+## The story guide
+
+`/story` is the whole story and `/story/1` chapter one as a walkthrough, in a book on a lectern of ice. It is where story and chapters
+are written and refined: every word is in `src/story/content.js`, and `tools/story/README.md` says how to add chapters, characters and pictures.
+
+- **Turn pages:** pull a page over, tap its outer edge, use the arrow keys, or A and LB, the stick or the D-pad on a controller.
+- **Jump:** tap a line of the contents or a ribbon at the edge; up and down go from chapter to chapter.
+- **Look closer:** pinch, two taps, the mouse wheel, Enter or Y.
+
 ## Develop
 
 ```sh
@@ -47,7 +56,7 @@ npm run dev      # open the printed network URL on your phone (same Wi-Fi)
 npm run build    # output in dist/; pushing to main deploys GitHub Pages
 ```
 
-Pages with an address of their own, such as `/assets`, are listed in `vite.config.js`.
+Pages with an address of their own, such as `/assets` and `/story`, are listed in `vite.config.js`.
 
 ## Code
 
@@ -70,6 +79,7 @@ Pages with an address of their own, such as `/assets`, are listed in `vite.confi
   being knocked down and starting again. The game and the gallery share all three.
 - `src/gallery/`: the gallery: `catalogue.js` (what it shows), `assets.js` (how each kind is loaded), `grid.js`, `viewer.js`.
   Its page is `assets/index.html`. `src/studio.js` is the gray floor and its light.
+- `src/story/`: the story guide, see `tools/story/README.md`. Its page is `story/index.html`.
 - `src/controls.js`: floating thumb joystick, camera drag, touch gestures and keyboard, combined with the controller.
 - `src/controls-screen.js`, `src/controls-screen.css`: the controls screen; pictures in `src/ui/`, made by `tools/controls-screen/`.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
@@ -90,6 +100,7 @@ Pages with an address of their own, such as `/assets`, are listed in `vite.confi
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
   `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender;
   `tools/music/` cuts songs into loops;
+  `tools/story/` takes the pictures for the guide;
   `tools/controls-screen/` carves the pictures for the controls screen.
 
 The first scout (`src/scout.js`, `public/scout.glb`) is kept but not loaded.

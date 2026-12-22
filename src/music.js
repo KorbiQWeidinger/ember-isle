@@ -11,6 +11,7 @@ const MOODS = {
   frost: { loop: 27.429, lap: 1.714, fade: 4, next: ["fight"] },
   fight: { loop: 54.857, lap: 0.429, fade: 0.4, next: ["warm", "calm"] },
   warm: { loop: 34.286, lap: 1.714, fade: 4, next: ["calm"] },
+  story: { lap: 2, fade: 3, next: [] }, // the guide at /story
 };
 const AHEAD = 3; // s before a round ends in which the next one is lined up, longer than the game may hang
 // Together these two always sound equally loud.
