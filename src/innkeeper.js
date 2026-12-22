@@ -1,9 +1,14 @@
 // Ferenc the innkeeper: public/innkeeper.glb, made on Meshy and prepared by tools/innkeeper/. His hammer and his fighting
 // spoon (public/props/innkeeper-tools.glb) and an iron ladle hang in loops on his belt; he takes one into his right hand.
-// { root, update(dt, speed), play(name), show(name), take(tool), nextTool(), attack(step), knockDown(forGood), standUp(), tool, busy }
+// His mouth follows `voice`, the loudness of what he says (src/voice.js); while he has none, his gestures move it.
+// { root, update(dt, speed, { voice }), play(name), show(name), take(tool), nextTool(), attack(step), knockDown(forGood), standUp(), tool, busy }
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { murmur } from "./voice.js";
+
+const MOUTH = 0.17; // rad, his jaw at the loudest
+const GESTURES = ["talkhands", "talkright", "talklong"];
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -134,6 +139,9 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   });
   const bone = (name) => model.getObjectByName(name);
   const hips = bone("mixamorigHips");
+  const jaw = bone("jaw");
+  const jawClosed = jaw.quaternion.clone();
+  const hinge = new THREE.Vector3(1, 0, 0);
 
   // Everything below is measured on the skeleton as it was modelled: standing, with open hands.
   root.updateMatrixWorld(true);
@@ -222,6 +230,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   let held = null; // the tool in his hand
   const drawn = { hammer: 0, spoon: 0, ladle: 0 }; // 0 on his belt, 1 in his hand
   let grip = 0;
+  let mouth = 0;
   let idleTime = 0;
   let phase = 0;
   let move = 0;
@@ -274,7 +283,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
   const UP = new THREE.Vector3(0, 1, 0);
   const hipsUp = UP.clone().applyQuaternion(turn(hips).invert());
 
-  function update(dt, speed = 0) {
+  function update(dt, speed = 0, { voice = null } = {}) {
     if (shot) {
       shot.time += dt * shot.pace;
       if (shot.time >= shot.to) {
@@ -315,6 +324,12 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     actions.walk.setEffectiveWeight(rest * move * (1 - gait));
     actions.run.setEffectiveWeight(rest * move * gait);
     mixer.update(0);
+
+    // It opens faster than it closes. A gesture ends with his mouth in its grin.
+    const talking = GESTURES.includes(shot?.name) && shot.time > 0.25 && shot.time < length(shot.name) - 2 * FADE;
+    const wanted = voice ?? (talking ? murmur(shot.time) : shot?.name === "cheer" ? 0.7 : 0);
+    mouth = damp(mouth, wanted, wanted > mouth ? 28 : 16, dt);
+    jaw.quaternion.copy(jawClosed).multiply(qa.setFromAxisAngle(hinge, mouth * MOUTH));
 
     grip = damp(grip, held ? 1 : 0, 14, dt);
     if (grip > 0.01) for (const [o, shape] of right.closed) o.quaternion.slerp(shape, grip);

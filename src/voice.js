@@ -1,4 +1,6 @@
 // How loud a voice is, for the mouth of whoever speaks. Works for a recorded line and for a live voice alike.
+import * as THREE from "three";
+
 const QUIET = -44; // dB: below this the mouth stays closed
 const LOUD = -13; // dB: here it is wide open
 
@@ -20,4 +22,11 @@ export function listen(node) {
     analyser.getFloatTimeDomainData(samples);
     return loudness(samples);
   };
+}
+
+/** The loudness of someone talking, without the words: syllables, stressed ones, and pauses between the phrases. */
+export function murmur(t) {
+  const phrase = THREE.MathUtils.smoothstep(Math.sin(t * 1.9) + 0.45 * Math.sin(t * 0.83 + 1), -0.55, -0.2);
+  const syllable = 0.5 - 0.5 * Math.cos(t * 26 + 2.2 * Math.sin(t * 3.1));
+  return phrase * syllable * (0.62 + 0.38 * Math.sin(t * 7.3 + Math.sin(t * 2.3)));
 }
