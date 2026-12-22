@@ -8,7 +8,7 @@ const FILES = {
   "./elf.glb": 3.8,
   "./fox.glb": 2.5,
   "./golem.glb": 3.4,
-  "./world.glb": 10.2,
+  "./world.glb": 10.8,
   "./props/cottage.glb": 3.3,
   "./props/lantern.glb": 2.5,
   "./props/crystal.glb": 0.9,

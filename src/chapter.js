@@ -54,10 +54,6 @@ export function createChapter({ crown, props, golem, onShake, onRumble }) {
     get chill() {
       return chill;
     },
-    /** She has not found the fox in her yet. */
-    get foxAsleep() {
-      return moment === "evening" || moment === "dying" || moment === "frost";
-    },
     /** Where she comes to after a defeat; null = at the start. */
     get checkpoint() {
       return moment === "evening" ? null : AGAIN;

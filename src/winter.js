@@ -78,6 +78,8 @@ export function wintry(material, { settle = 1, ice = false } = {}) {
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(grey), diffuseColor.rgb, 0.45) * vec3(0.86, 1.0, 1.16) + vec3(0.02, 0.035, 0.05), winterHere.x * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.57, 0.71) * (0.86 + 0.12 * grain + 0.14 * wNoise(vWinterPos.xz * 0.6)), snow);
+        // Snow all around throws light into the shade below branches and ledges.
+        totalEmissiveRadiance += winterHere.x * (1.0 - snow) * smoothstep(0.7, -0.5, facingUp) * (diffuseColor.rgb * 0.22 + vec3(0.012, 0.018, 0.028));
         ${rough ? "roughnessFactor = mix(roughnessFactor, 0.7, snow);" : ""}`
         }
         totalEmissiveRadiance += vec3(0.16, 0.55, 0.85) * winterHere.y * 0.55 + vec3(1.0, 0.30, 0.05) * winterHere.z * 0.8;`,
