@@ -3,15 +3,17 @@ import "./shadowEdge.js";
 import { createAudio } from "./audio.js";
 import { createChapter } from "./chapter.js";
 import { createControls } from "./controls.js";
-import { createControlsScreen } from "./controls-screen.js";
 import { createDuel } from "./duel.js";
 import { loadElf } from "./elf.js";
+import { HEALTH } from "./fight.js";
 import { createFollowCamera } from "./followCamera.js";
 import { loadFox } from "./fox.js";
 import { loadGolem } from "./golem.js";
 import { GOLEM, START, TERRITORY } from "./layout.js";
 import { createLoading } from "./loading.js";
+import { createMenu } from "./menu/menu.js";
 import { createMusic } from "./music.js";
+import { leaveAt } from "./place.js";
 import { createPlayer } from "./player.js";
 import { loadProps } from "./props.js";
 import { ITEMS, loadScenery, SOLIDS } from "./scenery.js";
@@ -72,7 +74,13 @@ const shifter = createShapeshifter(scene, hero, fox);
 // She starts as the elf; ?form=fox starts in the other form.
 if (params.get("form") === "fox") shifter.settle("fox");
 const controls = createControls(renderer.domElement);
-const controlsScreen = createControlsScreen();
+const menu = createMenu(renderer, {
+  looks: () => ({ form: shifter.form, root: shifter.current.root }),
+  // Nothing tires her yet, so her stamina is always full.
+  state: () => ({ health: duel.fight.health, full: HEALTH, stamina: 1 }),
+  picture: { scene, camera, hide: () => [shifter.current.root] },
+  onLeave: keepPlace,
+});
 const audio = createAudio();
 const music = createMusic(audio);
 music.play("calm");
@@ -123,6 +131,18 @@ if (burn !== null) {
   }
 }
 
+// The story book and the browser's back button lead back to where she stands now, as an address with the parameters above.
+function keepPlace() {
+  const here = duel.down || ["frost", "fight"].includes(chapter.moment) ? (chapter.checkpoint ?? start) : { x: player.pos.x, z: player.pos.z, heading: player.heading };
+  const degrees = THREE.MathUtils.radToDeg(here.heading);
+  const kept = new URLSearchParams({ moment: chapter.moment, at: [here.x, here.z, degrees].map((n) => +n.toFixed(2)).join() });
+  if (shifter.form === "fox") kept.set("form", "fox");
+  if (params.has("golem")) kept.set("golem", params.get("golem"));
+  const address = `/?${decodeURIComponent(kept)}`;
+  history.replaceState(null, "", address);
+  leaveAt(address);
+}
+
 const start = { x: player.pos.x, z: player.pos.z, heading: player.heading };
 const duel = createDuel({
   player,
@@ -152,13 +172,13 @@ const clock = new THREE.Clock();
 function frame() {
   const realDt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
   const input = controls.read(realDt);
-  // The world waits while the controls screen is open.
-  const waiting = controlsScreen.update(input);
+  // The world waits while the menu is open. It does not open in the middle of the burning leap between her forms.
+  if (shifter.busy) input.menu = false;
+  const waiting = menu.update(realDt, input);
   audio.hush(waiting);
   if (input.device === "pad" && (input.jump || input.transform)) audio.wake(); // counts as a key press in some browsers
   music.update();
   if (waiting) {
-    renderer.render(scene, camera);
     requestAnimationFrame(frame);
     return;
   }
@@ -241,4 +261,5 @@ clock.getDelta();
 requestAnimationFrame((now) => {
   frame(now);
   loading.finish();
+  menu.load();
 });

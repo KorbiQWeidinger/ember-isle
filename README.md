@@ -21,8 +21,10 @@ and the ice in him turns to amber. At the very end something with wings passes o
   Nothing is shown in numbers: ember cracks spread over him, and frost creeps up on you with each slam you take. Five are too many.
   `?golem=off` leaves him out.
 - **Jump into the story:** `?moment=evening`, `dying`, `frost`, `fight`, `thaw` or `free`.
-- **Controls screen:** Menu on a controller, Esc, or a tap with three fingers. The game waits while it is open.
-  Nothing else is ever drawn over the picture: no buttons, bars or hints while playing.
+- **Menu:** Menu on a controller, Esc, or a tap with three fingers. The game waits while it is open. It shows her health as ember crystals,
+  her stamina (nothing uses it up yet) and four carved stones: push the stick or an arrow key towards one, then A, Enter or Space, or just tap it.
+  Down are the controls, left the story; the map and her things are frozen until they exist. B or Esc goes back.
+  Nothing is ever drawn over the picture while playing: no buttons, bars or hints.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
   `?at=x,z,facing` starts somewhere else, for example `?at=-4.2,-30,172` in front of the crystal,
   `?form=fox` to start in the other form, `?clip=sit` to repeat one of that form's clips or `?burn=0.45` to freeze the change.
@@ -47,6 +49,7 @@ The place to look at, try out and refine every model and every fight, on a plain
 `/story` is the whole story and `/story/1` chapter one as a walkthrough, in a book on a lectern of ice. It is where story and chapters
 are written and refined: every word is in `src/story/content.js`, and `tools/story/README.md` says how to add chapters, characters and pictures.
 
+- **Leave:** Esc or B leads back to where she stood in the game (`src/place.js`).
 - **Turn pages:** pull a page over, tap its outer edge, use the arrow keys, or A and LB, the stick or the D-pad on a controller.
 - **Jump:** tap a line of the contents or a ribbon at the edge; up and down go from chapter to chapter.
 - **Look closer:** pinch, two taps, the mouse wheel, Enter or Y.
@@ -88,7 +91,9 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
   Its page is `assets/index.html`. `src/studio.js` is the gray floor and its light.
 - `src/story/`: the story guide, see `tools/story/README.md`. Its page is `story/index.html`.
 - `src/controls.js`: floating thumb joystick, camera drag, touch gestures and keyboard, combined with the controller.
-- `src/controls-screen.js`, `src/controls-screen.css`: the controls screen; pictures in `src/ui/`, made by `tools/controls-screen/`.
+- `src/menu/`: the menu. `menu.js` opens it and moves through it, `stage.js` is its 3D scene, `backdrop.js` the blurred world behind it,
+  `controls-page.js` the page with the controls. The things on the stones are prepared by `tools/menu/`.
+- `src/look.css`: colours and type of everything around the game. `src/keys.js`: pictures of keys, buttons and gestures, made by `tools/controls-screen/`.
 - `src/gamepad.js`: reads a game controller's sticks and buttons.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
 - `src/layout.js`: where everything is: start, gate, paths, clearing, crystal, golem.
@@ -110,6 +115,7 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
   `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender;
   `tools/music/` cuts songs into loops;
   `tools/story/` takes the pictures for the guide;
-  `tools/controls-screen/` carves the pictures for the controls screen.
+  `tools/controls-screen/` carves the pictures of the controls;
+  `tools/menu/` prepares the things in the menu.
 
 The first scout (`src/scout.js`, `public/scout.glb`) is kept but not loaded.

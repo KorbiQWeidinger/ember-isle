@@ -43,7 +43,7 @@ def key(lit):
 def letters():  # Pillow cannot read woff2 files
     from fontTools.ttLib import TTFont
     ttf = OUT/'almendra-bold.ttf'
-    if not ttf.exists(): f = TTFont(UI/'almendra-bold.woff2'); f.flavor = None; f.save(ttf)
+    if not ttf.exists(): f = TTFont(ROOT/'src/story/fonts/almendra-latin-700-normal.woff2'); f.flavor = None; f.save(ttf)
     return str(ttf)
 def text(p, s, x, y, size):
     im = Image.new('L', (p.w, p.h)); f = ImageFont.truetype(letters(), size); ImageDraw.Draw(im).text((x, y), s, font=f, fill=255, anchor='mm'); return np.asarray(im, 'f4')/255

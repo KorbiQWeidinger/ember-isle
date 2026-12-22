@@ -1,6 +1,6 @@
 // /play/<nr>: control someone on the gray pane. /fight/<nr>/vs/<nr>: the same, with an opponent who fights back.
 import * as THREE from "three";
-import { img, key } from "../controls-screen.js";
+import { img, key } from "../keys.js";
 import { createDuel } from "../duel.js";
 import { createFollowCamera } from "../followCamera.js";
 import { createLoading, placeCrystal } from "../loading.js";

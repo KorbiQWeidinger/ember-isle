@@ -51,6 +51,8 @@ export function createSway(model) {
     if (!o.userData.tail) return;
     const kind = KINDS.find((k) => k.name.test(o.name));
     if (!kind) return;
+    if (o.userData.still) o.quaternion.fromArray(o.userData.still); // a copy of a model that has already moved
+    else o.userData.still = o.quaternion.toArray();
     const tail = new THREE.Vector3(...o.userData.tail);
     const parent = joints.find((j) => j.bone === o.parent);
     const depth = parent ? parent.depth + 1 : 0;

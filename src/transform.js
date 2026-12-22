@@ -36,13 +36,20 @@ function burnable(material, uniforms, box) {
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         if (frost > 0.0) {
-          float fine = bNoise(vRest * 70.0);
-          float n = bNoise(vRest * 13.0) * 0.6 + bNoise(vRest * 31.0) * 0.3 + fine * 0.1;
-          float grown = min(frost * 4.0, 0.16 + frost * 0.72) - (n * 0.42 + vRest.y * 0.58); // from the feet upwards, the face last
-          float ice = smoothstep(0.0, 0.07, grown);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.62, 0.78), vec3(0.86, 0.95, 1.0), fine * 0.6 + 0.4 * n), ice * (0.40 + 0.35 * fine + 0.2 * smoothstep(0.05, 0.3, grown)));
-          roughnessFactor = mix(roughnessFactor, 0.35, ice);
-          totalEmissiveRadiance += vec3(0.10, 0.42, 0.60) * smoothstep(0.0, 0.02, grown) * (1.0 - smoothstep(0.02, 0.09, grown)) * 0.5;
+          float fine = bNoise(vRest * 90.0);
+          float needles = 1.0 - abs(2.0 * bNoise(vRest * vec3(120.0, 44.0, 120.0)) - 1.0);
+          float n = bNoise(vRest * 13.0) * 0.3 + bNoise(vRest * 38.0) * 0.3 + needles * 0.1 + fine * 0.3;
+          float grown = min(frost * 4.0, 0.25 + frost * 0.61) - (n * 0.34 + vRest.y * 0.64); // from the feet upwards, the face last
+          // Needles run ahead of the ice; what it covers stays to be seen through it.
+          float ice = max(smoothstep(0.0, 0.09, grown), smoothstep(0.7, 0.95, needles) * smoothstep(-0.05, 0.02, grown) * 0.4);
+          float under = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          vec3 rime = mix(vec3(0.07, 0.24, 0.38), vec3(0.78, 0.92, 1.0), clamp(sqrt(under) * 0.85 + needles * needles * 0.35 + fine * 0.25 - 0.18, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rime, ice * 0.88);
+          roughnessFactor = mix(roughnessFactor, 0.28 + 0.4 * fine, ice);
+          metalnessFactor *= 1.0 - ice;
+          float turned = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+          totalEmissiveRadiance += vec3(0.10, 0.38, 0.55) * ice * (turned * turned * 0.7 + smoothstep(0.10, 0.0, abs(grown)) * 0.25)
+            + vec3(0.7, 0.9, 1.0) * ice * smoothstep(0.86, 0.95, bNoise(vRest * 460.0)) * 0.6;
         }
         if (burnSide != 0.0 || burnHeat > 0.0) {
           vec3 rel = vBurnPos - burnOrigin;

@@ -1,11 +1,11 @@
 // Nothing is drawn while playing. All inputs work side by side.
 // Touch: a thumb on the left half walks: drag from where it lands, further to run.
 // One on the right half looks around by dragging, strikes with a tap, jumps by
-// flicking up and changes form by holding still. Three fingers open the controls screen.
+// flicking up and changes form by holding still. Three fingers open the menu.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
 // (left-drag walks like the left thumb), left click or J to strike, Space to jump,
-// F to change form, Esc for the controls screen.
-// On a controller A jumps, X strikes, Y changes form and Menu opens the controls screen, see gamepad.js.
+// F to change form, Esc for the menu, where Enter or Space opens what is chosen.
+// On a controller A jumps, X strikes, Y changes form and Menu opens the menu, see gamepad.js.
 import { createGamepad } from "./gamepad.js";
 
 const RADIUS = 56; // px from where the thumb landed to full speed
@@ -28,7 +28,8 @@ export function createControls(el) {
   let transform = false;
   let attack = false;
   let menu = false;
-  let tab = 0; // -1 or 1: the controls screen turns to the page before or after
+  let accept = false;
+  let tab = 0; // -1 or 1: the controls page turns to the one before or after
   // What the player used last: "touch", "keyboard" (with the mouse) or "pad"
   let device = matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
 
@@ -127,6 +128,7 @@ export function createControls(el) {
     if (!e.repeat && e.code === "KeyF") transform = true;
     if (!e.repeat && e.code === "KeyJ") attack = true;
     if (!e.repeat && e.code === "Escape") menu = true;
+    if (!e.repeat && (e.code === "Enter" || e.code === "Space")) accept = true;
     if (e.code === "ArrowLeft") tab = -1;
     if (e.code === "ArrowRight") tab = 1;
     keys.add(e.code);
@@ -175,11 +177,12 @@ export function createControls(el) {
         attack: attack || pad.pressed.has("X"),
         menu: menu || pad.pressed.has("Menu"),
         back: pad.pressed.has("B"),
+        accept: accept || pad.pressed.has("A"),
         tab,
       };
-      jump = transform = attack = menu = false;
+      jump = transform = attack = menu = accept = false;
       tab = 0;
-      return { x, y, run, look, tilt, ...press, device, looking: look !== null || pad.looking };
+      return { x, y, run, look, tilt, ...press, held: pad.held, right: pad.right, device, looking: look !== null || pad.looking };
     },
   };
 }
