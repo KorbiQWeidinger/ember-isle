@@ -144,8 +144,8 @@ def paint():
     """Masks drawn from the front: brows, freckles, lips, lid line."""
     R = np.random.RandomState(4)
     brow, freck, lip, line = canvas(), canvas(), canvas(), canvas()
-    top = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4915, 1.4938, 1.4958, 1.4975, 1.4950, 1.4865])
-    bot = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4842, 1.4840, 1.4866, 1.4903, 1.4903, 1.4862])
+    top = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4905, 1.4930, 1.4957, 1.4988, 1.4955, 1.4862])
+    bot = lambda x: np.interp(x, [.0140, .020, .034, .052, .062, .0715], [1.4842, 1.4842, 1.4870, 1.4920, 1.4918, 1.4858])
     for s in (1, -1):
         for i in range(620):
             x = .0142 + (R.uniform() ** .95) * .0555
@@ -153,7 +153,7 @@ def paint():
             z = bot(x) + (top(x) - bot(x)) * f
             k = np.clip((x - .014) / .014, 0, 1)
             a = np.interp(x, [.014, .022, .040, .060, .072], [1.30, .85, .42, -.15, -.45]) - (f - .5) * .8 * k + R.normal() * .10
-            L = R.uniform(.0040, .0072) * np.interp(x, [.014, .03, .072], [.8, 1, .75])
+            L = R.uniform(.0040, .0072) * np.interp(x, [.014, .03, .072], [.8, 1, .38])
             t = np.linspace(0, 1, 5)[:, None]
             P = np.array([x, z]) + t * L * np.array([np.cos(a), np.sin(a)]) + t ** 2 * L * .22 * np.array([.3, -1 if f > .5 else .4])
             P[:, 1] = np.minimum(P[:, 1], top(np.clip(P[:, 0], .014, .0715)) + .0006)
@@ -173,7 +173,7 @@ def paint():
         n += 1
     # lips
     x = np.linspace(-.0250, .0250, 60); q = np.abs(x)
-    par = 1.3956 - .0008 * np.exp(-(q / .004) ** 2) + 1.5 * np.maximum(q - .015, 0) ** 1.6
+    par = 1.3956 - .0008 * np.exp(-(q / .004) ** 2) + 3.0 * np.maximum(q - .012, 0) ** 1.6
     up = par + (.0062 + .0008 * np.exp(-((q - .0058) / .004) ** 2) - .0010 * np.exp(-(q / .0028) ** 2)) * np.clip(1 - (q / .0250) ** 2.2, 0, 1) ** .8
     dn = par - .0117 * np.clip(1 - (q / .0248) ** 2.3, 0, 1) ** .72
     pts = np.concatenate([np.stack([cx(x), cz(up)], 1), np.stack([cx(x[::-1]), cz(dn[::-1])], 1)])
@@ -197,7 +197,7 @@ def paint():
         x = np.linspace(.0150, .0690, 40)
         P = np.concatenate([np.stack([cx(s * x), cz(top(x) - .0007)], 1), np.stack([cx(s * x[::-1]), cz(bot(x[::-1]) + .0007)], 1)])
         cv2.fillPoly(body, [(P * 16).astype(np.int32)], 1.0, cv2.LINE_AA, 4)
-    return dict(brow=np.clip(B(brow, 1.2) + .42 * B(body, 14), 0, 1) * np.clip((np.abs(np.arange(CW) / PX + X0) - .0130) / .016, .0, 1)[None] ** .6, freck=B(freck, 2.0), lip=B(lip, 11), part=B(part, 4), line=B(line, 2.2))
+    return dict(brow=np.clip(B(brow, 1.2) + .42 * B(body, 14), 0, 1) * np.clip((np.abs(np.arange(CW) / PX + X0) - .0125) / .024, .0, 1)[None] ** .7, freck=B(freck, 2.0), lip=B(lip, 17), part=B(part, 4), line=B(line, 2.2))
 
 
 def srgb(c):
@@ -215,8 +215,8 @@ def colour(P, N, ao, M):
     c = mix(c, [236, 188, 164], .8 * np.clip((z - 1.497) / .02, 0, 1) * front)           # forehead, a little lighter
     c = mix(c, [226, 140, 116], (.78 * G(.045, 1.4370, .024, .0165) + .72 * G(0, 1.4310, .012, .0095) + .28 * G(.018, 1.440, .014, .011)) * front)
     c = mix(c, [226, 150, 126], .35 * G(0, 1.3700, .016, .010) * front)
-    c = mix(c, [196, 128, 108], .42 * np.maximum(G(.044, 1.4815, .024, .0060), .8 * G(.043, 1.4535, .020, .0040)) * front)   # thin skin round the eyes
-    c = mix(c, [218, 168, 140], .7 * np.clip((1.40 - z) / .03, 0, 1) * np.clip((ax - .03) / .03, 0, 1))
+    c = mix(c, [178, 108, 88], .62 * np.maximum(G(.044, 1.4815, .024, .0060), .8 * G(.043, 1.4535, .020, .0040)) * front)   # thin skin round the eyes
+    c = mix(c, [228, 158, 134], .8 * np.clip((1.40 - z) / .03, 0, 1) * np.clip((ax - .03) / .03, 0, 1))
     ear = np.clip((ax - .083) / .012, 0, 1) * (y < .02)
     c = mix(c, [226, 142, 120], .85 * ear)
     c = mix(c, [214, 112, 92], .65 * np.clip((ax - .100) / .02, 0, 1))
@@ -239,8 +239,8 @@ def colour(P, N, ao, M):
     q = P - HC
     az, el = np.degrees(np.arctan2(q[:, 0], q[:, 1])), np.degrees(np.arctan2(q[:, 2], np.hypot(q[:, 0], q[:, 1])))
     edge = np.where(np.abs(az) > 58, np.interp(np.abs(az), [58, 70, 82, 100, 112, 126], [6, 9, 9, 6, -10, -45]), hairline(az))
-    w = np.clip((el - edge + 3.5 + 1.2 * np.sin(az * 1.7) * np.sin(az * .61)) / 5, 0, 1) * (ax < .083)
-    c = mix(c, [112, 58, 42], .92 * w * w * (3 - 2 * w))
+    w = np.clip((el - edge + 5) / 9, 0, 1) * (ax < .083)
+    c = mix(c, [150, 84, 62], .80 * w * w * (3 - 2 * w))
     # closeness darkens skin towards red, not grey
     k = np.clip(1 - ao, 0, 1)[:, None]
     c = c * (1 - k * [.32, .54, .60])
@@ -331,7 +331,7 @@ def build(h=.0007, tris=15000):
     img[E0[1]:E0[1] + 420, E0[0]:E0[0] + 420] = ey
     nm[E0[1] - 6:, E0[0] - 6:E0[0] + 440] = [0, 0, 1]
     rg[E0[1] - 6:, E0[0] - 6:E0[0] + 440] = .10
-    img[E0[1] + 422:, E0[0]:] = srgb([15, 8, 7])                  # plain dark strip for the lashes
+    img[E0[1] + 422:, E0[0]:] = srgb([30, 15, 12])                  # plain dark strip for the lashes
     rg[E0[1] + 422:, E0[0]:] = .7
     parts = [dict(V=lv, F=lf, uv=uv / T, N=N)]
     parts += [eyeball(k, E0) for k in (1, -1)] + [lashes(k, E0) for k in (1, -1)]
@@ -376,7 +376,7 @@ def lashes(k, E0):
             t = np.linspace(0, 1, 5)[:, None]
             C = np.array([x, y, z]) + L * (d0 * (t - .5 * t ** 2) + d1 * .62 * t ** 2)
             s = np.cross(d0 + d1, [0, 1, 0]); s = s / np.linalg.norm(s)
-            w = np.array([.0009, .0007, .00045, .00022, .00003])[:, None] * (1 if up else .6)
+            w = np.array([.00062, .00050, .00034, .00018, .00003])[:, None] * (1 if up else .6)
             V += [C - s * w, C + s * w]
             for i in range(4):
                 a, b, c, e = o + i, o + i + 1, o + 6 + i, o + 5 + i
@@ -388,7 +388,7 @@ def lashes(k, E0):
     z = sh.UP(np.minimum(x, .065)) - np.maximum(x - .065, 0) * .2
     q = np.stack([x - sh.EYE[0], z - sh.EYE[2]], 1)
     on = lambda e, dz: np.stack([x, sh.EYE[1] + np.sqrt(np.maximum((sh.R + e) ** 2 - q[:, 0] ** 2 - (q[:, 1] + dz) ** 2, 1e-8)), z + dz], 1)
-    w = np.interp(x, [.0235, .034, .056, .0672], [.0008, .0020, .0030, .0010])
+    w = np.interp(x, [.0235, .034, .056, .0672], [.0006, .0012, .0018, .0006])
     A_, B_, C_ = on(.0008, -.0002), on(.0036, 0) + np.stack([w * 0, w * 0, w * .15], 1), on(.0032, 0) + np.stack([w * 0, w * 0, w], 1)
     V += [A_, B_, C_]
     for r in range(2):

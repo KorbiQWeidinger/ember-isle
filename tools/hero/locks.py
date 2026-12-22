@@ -30,12 +30,15 @@ def texture():
             edge = .5 + (R.uniform(-1, 1) * (.98 if t == 7 else .90)) * .5
             v = np.linspace(0, 1, 40)
             end = 1 if t == 7 else np.clip(1.02 - .42 * abs(edge - .5) * 2 * R.uniform(.5, 1) - R.uniform(0, .16), .4, 1)
-            pull = np.interp(v, [0, .5, 1], [0, .12, .62]) if t < 7 else v * 0
+            pull = np.interp(v, [0, .5, 1], [0, .10, .45]) if t < 7 else v * 0
             x = edge * (1 - pull) + (g[j] * .5 + .25) * pull + .022 * np.sin(v * R.uniform(2, 6) + R.uniform(0, 6)) * (0 if t == 7 else 1)
             x = np.clip(x, .03, .97)
             b = np.clip(.64 + .10 * order[i] + gb[j] * .42 + R.normal() * .06, .2, 1)
             ww = wid * R.uniform(.6, 1.15)
+            v0 = 0 if t == 7 else R.uniform(0, .07)      # roots start unevenly, so a lock grows out of the hair below it
             for q in range(39):
+                if v[q] < v0:
+                    continue
                 if v[q] >= end:
                     break
                 k = np.clip((end - v[q]) / .22, 0.45, 1)
@@ -91,7 +94,7 @@ def lock(pts, w, bone='head', tile=0, n=12, wave=0., cycles=1.2, phase=None, lif
     if (fn * nrm.reshape(-1, 3)[F[:, 0]]).sum() < 0:
         F = F[:, ::-1]
     b = np.interp(k, [0, .30, 1], [light[0], (light[0] + light[1]) / 2 + .08, light[1]])
-    q = tone + np.interp(k, [0, .5, 1], [-.45, .02, .60])
+    q = tone + np.interp(k, [0, .5, 1], [-.85, -.05, .75])
     OUT.setdefault(bone, []).append(dict(V=V, F=F, N=nrm.reshape(-1, 3), uv=uv.reshape(-1, 2), T=np.repeat(T, C, 0), k=np.repeat(k, C), b=np.repeat(b, C), q=np.repeat(q, C)))
 
 
