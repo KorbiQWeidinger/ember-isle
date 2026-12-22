@@ -40,6 +40,11 @@ def scale(p):
     return np.minimum(h, np.interp(eye, [30, 60, 90], [3.6, 7, 20]))
 
 
+def groove(num, far, lat):
+    """0 in a groove, 1 on the ridges between them; about three run along each large lock."""
+    return .5 + .5 * np.cos(2 * np.pi * (1.45 * lat + .30 * np.sin(num * 7.) + .16 * np.sin(5 * far + num)))
+
+
 def groom(v, n, seed=3):
     s = np.where(v[:, :1] < 0, -1., 1.)
     p, n = v * np.hstack([s, s * 0 + 1, s * 0 + 1]), n * np.hstack([s, s * 0 + 1, s * 0 + 1])
@@ -86,4 +91,9 @@ def groom(v, n, seed=3):
     amp = np.interp(f, [-70, 0, 40], [.06, .10, .15]) * h * ss(3, 15, np.where(ball < 50, eye, 99))
     amp *= ss(3, 9, np.where(f > 48, np.abs(z - head.mouth_line(f)), 99)) * ss(158, 135, f)
     amp *= 1 - .9 * ss(94, 106, z) * (x > 36) * (n[:, 1] > .1)
-    return H, amp * (H - .55), rp[top], tint[top]
+    # Broad grooves along the large locks
+    near, num, far, lat = head.big_locks(p)
+    wide_ = np.array([r[3] for r, _ in head.ALL])[num]
+    out = amp * (H - .55) * (1 - .6 * ss(3, 1, near))
+    out += .075 * wide_ * (groove(num, far, lat) - .6) * ss(2.5, .5, near) * ss(.08, .35, far) * ss(1, .9, far)
+    return H, out, rp[top], tint[top]

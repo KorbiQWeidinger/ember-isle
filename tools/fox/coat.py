@@ -5,10 +5,11 @@ The oranges are greyer here than in the art because the light in the game makes 
 """
 import numpy as np
 import head
+import fur as fur_module
 
 C = {k: np.array(v) / 255. for k, v in dict(
     orange=(210, 122, 70), light=(222, 148, 92), deep=(178, 88, 50), white=(255, 247, 233), shade=(196, 180, 166),
-    black=(40, 29, 27), brown=(104, 56, 34), cream=(244, 224, 196)).items()}
+    black=(46, 31, 26), brown=(104, 56, 34), cream=(244, 224, 196)).items()}
 
 def ss(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
@@ -81,9 +82,11 @@ def paint(p, n, fur=None):
     saw = lambda t: np.where(t % 1 < .75, t % 1 / .75, (1 - t % 1) / .25)
     points = (saw(-f / 25 + .3 * np.sin(f / 13)) - .4) * (2 + 11 * ss(110, 20, f))
     border = pale_at(p, points, (saw((p - top) @ axis / 34) - .45) * 12)
-    near_lock, number, far, mid = head.big_locks(p)
+    near_lock, number, far, across_lock = head.big_locks(p)
+    mid = np.array([(np.array(a) + 2 * np.array(c) + np.array(b)) / 4. for (a, c, b, w, _), _ in head.ALL])
     own = np.where(pale_at(mid) > 0, 6., -6.)[number]
-    border = border + (own - border) * ss(2.6, .8, near_lock) * ss(.28, .52, far + .07 * tint)
+    first = len(head.ALL) - len(head.CHEEK) - len(head.TEMPLE)                         # only these grow out of the face
+    border = border + (own - border) * ss(3.5, 1.5, near_lock) * np.where(number >= first, ss(.24, .48, far + .07 * tint), 1)
     mix("light", .6 * ss(-9, -2, border))                                              # pale orange next to it
     white = ss(-1.8, 1.8, border)
     mix("white", white)
@@ -93,7 +96,7 @@ def paint(p, n, fur=None):
     tear = head.BALL + head.BALL_R * (np.cos(b) * (np.cos(a) * head.GAZE + np.sin(a) * out) + np.sin(b) * up)
     mix("black", .9 * ss(1.4, -1.4, line([tear, tear + [-1, 9, -7], tear + [0, 20, -16]], [3.0, 1.8, .2])))
     lids = head.lid_opening(p)
-    rim = 1.3 + 3.7 * ss(-9, 5, q @ up + .25 * (q @ out))                                             # thick upper lid, fine lower rim
+    rim = 1.3 + 3.9 * ss(-9, 5, q @ up + .35 * (q @ out)) * ss(-26, 2, q @ out)                                             # thick upper lid, fine lower rim
     mix("black", ss(rim, rim - 1.6, lids) * ss(head.BALL_R + 12, head.BALL_R + 8, ball))
     # Mouth and the parting under the nose
     lip = np.interp(f, [52, 90, 130], [1.0, 2.0, 2.6])                                  # thins out towards the corner
@@ -121,27 +124,32 @@ def paint(p, n, fur=None):
     near = (up > 0) & (z > 60)
     q = p[near].astype(np.float32)
     if len(q):
-        tuft[near] = np.min([head.lock(q, *row, thin=.34) for row in head.EAR_TUFT], 0)
+        tuft[near] = np.min([head.lock(q, *row, thin=.5) for row in head.EAR_TUFT], 0)
     deep = np.maximum(on * ss(-34, -30, v), cup) * ss(-1, -9, v) * ss(-.1, .3, nm @ face)
-    mix("black", on * ss(.42, .66, u + tint * .05))                                    # dark tip
+    mix("brown", on * ss(.36, .58, u + tint * .03))
+    mix("black", on * ss(.48, .70, u + tint * .03))                                    # dark tip
     mix("black", on * ss(.88, .98, across) * ss(-8, -3, v) * ss(10, 5, v) * ss(.25, .4, u))            # and edge
     mix("brown", deep)
     mix("black", deep * ss(-2, -14, v) * .85)
     mix("cream", ss(2.2, .8, tuft))
     # Large locks: dark at the root, bright at the point; and shade under the jaw
     pale = ss(.35, .75, c.min(1))[:, None]
-    root = (ss(3, 1, near_lock) * ss(.62, .12, far))[:, None]
-    c = c * (1 - root * (1 - (np.array([.72, .56, .48]) * (1 - pale) + np.array([.87, .80, .74]) * pale)))
+    root = (ss(3, 1, near_lock) * ss(.62, .12, far) * np.where(number >= first, ss(.05, .30, far), 1))[:, None]
+    c = c * (1 - root * (1 - (np.array([.72, .56, .48]) * (1 - pale) + np.array([.87, .82, .79]) * pale)))
+    g = fur_module.groove(number, far, across_lock)
+    fine = .5 + .5 * np.sin(2 * np.pi * (4.3 * across_lock + number * .37 + .3 * np.sin(4 * far)))
+    on_lock = (ss(2.5, .5, near_lock) * ss(.05, .3, far))[:, None]
+    c = c * (1 - on_lock * ((1 - g) * .8 + (1 - fine) * .3)[:, None] * (np.array([.20, .28, .30]) * (1 - pale) + np.array([.09, .12, .14]) * pale))
     glow = (ss(2, .5, near_lock) * ss(.55, 1, far))[:, None] * (1 - pale) * .35
     c = c + (np.array([240, 172, 112]) / 255 - c) * glow
     c = c * (1 - (ss(.1, -.8, n[:, 2]) * ss(-60, -76, z) * ss(-60, 10, f))[:, None] * np.array([.16, .20, .23]))
     # Strokes: lighter towards their points, darker where they part; deep hollows get a soft shade
     pale = ss(.35, .75, c.min(1))[:, None]                              # white fur has warm, light shadows
     bare = ss(.16, .28, c.max(1))[:, None]                              # nothing on black
-    part = np.array([.70, .58, .54]) * (1 - pale) + np.array([.90, .82, .75]) * pale
+    part = np.array([.70, .58, .54]) * (1 - pale) + np.array([.88, .83, .80]) * pale
     c = c * (1 - bare * (1 - part) * ((.75 - .2 * pale[:, 0]) * ss(.62, .22, H))[:, None])
     c = c + (np.array([255, 226, 180]) / 255 - c) * (bare * (1 - pale) * (.20 * ss(.62, .95, H))[:, None])
     c = c * (1 + bare * (1 - .6 * pale) * .055 * tint[:, None])
-    dark = np.array([.74, .66, .62]) * (1 - pale) + np.array([.84, .74, .67]) * pale
+    dark = np.array([.74, .66, .62]) * (1 - pale) + np.array([.82, .76, .73]) * pale
     c = c * (1 - (1 - dark) * np.clip(hollow(p, n) * 1.25, 0, 1)[:, None])
     return np.clip(c, 0, 1)
