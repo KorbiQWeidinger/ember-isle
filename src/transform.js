@@ -338,7 +338,7 @@ export function createShapeshifter(scene, hero, fox) {
     if (!on) return;
     // Upright body and level body have to meet: she dives forward, the fox comes out at chest height.
     const meet = bump(t, 0.12, 0.78);
-    hero.root.rotation.x = 0.62 * meet;
+    hero.root.rotation.x = 0.4 * bump(t, 0.12, 0.7);
     hero.root.position.addScaledVector(fwd, -0.38 * meet);
     fox.root.position.y += 0.36 * meet;
     shared.burnOrigin.value.set(pos.x, pos.y + y + 0.55, pos.z);

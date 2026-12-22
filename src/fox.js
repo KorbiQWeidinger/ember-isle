@@ -1,5 +1,5 @@
 // The hero's fox form: public/fox.glb, Korbi's Meshy fox prepared by tools/fox/build.py.
-// Same interface as character.js: { root, update(dt, speed, turnRate), play(name) },
+// Same interface as elf.js: { root, update(dt, speed, turnRate), play(name), show(name) },
 // plus jump() when she leaves the ground and land() when she touches it again.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
