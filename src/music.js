@@ -8,9 +8,9 @@
 // next: moods that may follow, loaded ahead so they can start at once.
 const MOODS = {
   calm: { loop: 82.286, lap: 1.714, fade: 5, next: ["frost", "fight"] },
-  frost: { loop: 68.571, fade: 4, next: ["fight"] },
-  fight: { loop: 60.952, fade: 0.8, next: ["warm", "calm"] },
-  warm: { loop: 51.892, fade: 4, next: ["calm"] },
+  frost: { loop: 27.429, lap: 1.714, fade: 4, next: ["fight"] },
+  fight: { loop: 54.857, lap: 0.429, fade: 0.4, next: ["warm", "calm"] },
+  warm: { loop: 34.286, lap: 1.714, fade: 4, next: ["calm"] },
 };
 const AHEAD = 3; // s before a round ends in which the next one is lined up, longer than the game may hang
 // Together these two always sound equally loud.
