@@ -1,0 +1,17 @@
+// node pose.cjs model.glb out.jpg S cols "clip,t,az,el,dx,dy,dz,size" ... : poses, camera aimed at the hips (or head if size<1)
+const { chromium } = require("playwright"); const http=require("http"),fs=require("fs"),path=require("path");
+const [glb,out,S,cols,...views]=process.argv.slice(2);const R="/home/user/ember-isle";
+const html=`<!doctype html><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">
+import * as THREE from "three";import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+window.run=async(S,cols,views)=>{const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(S,S);r.shadowMap.enabled=true;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
+const s=new THREE.Scene();s.background=new THREE.Color(0xbab2a7);s.add(new THREE.HemisphereLight(0xf3ebe0,0x7d7368,1.6));const k=new THREE.DirectionalLight(0xfff1dc,2.4);k.position.set(5,10,6);k.castShadow=true;k.shadow.mapSize.set(2048,2048);Object.assign(k.shadow.camera,{left:-2,right:2,top:2.5,bottom:-2,near:.5,far:20});k.shadow.bias=-.0005;k.shadow.normalBias=.02;s.add(k);
+const f=new THREE.Mesh(new THREE.PlaneGeometry(99,99),new THREE.MeshStandardMaterial({color:0xc3bbb0}));f.rotation.x=-Math.PI/2;f.receiveShadow=true;s.add(f);
+const g=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/model.glb");s.add(g.scene);g.scene.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false}});const mx=new THREE.AnimationMixer(g.scene);
+const c=document.createElement("canvas");c.width=S*cols;c.height=S*Math.ceil(views.length/cols);const x=c.getContext("2d");x.font="16px sans-serif";let i=0;
+for(const v of views){const [n,t,a,e,dx,dy,dz,z]=v.split(",").map((q,i)=>i?+q:q);mx.stopAllAction();const cl=g.animations.find(q=>q.name==n);if(cl){mx.clipAction(cl).reset().play();mx.setTime(t)}g.scene.updateMatrixWorld(true);
+const b=g.scene.getObjectByName(z<1?"mixamorigHead":"mixamorigHips");const p=b.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(dx,dy,dz));if(z>=1)p.y=.85+dy;const cam=new THREE.PerspectiveCamera(20,1,.02,99),d=z/2/Math.tan(Math.PI/18),A=a*Math.PI/180,E=e*Math.PI/180;cam.position.set(p.x+Math.sin(A)*Math.cos(E)*d,p.y+Math.sin(E)*d,p.z+Math.cos(A)*Math.cos(E)*d);cam.lookAt(p);r.render(s,cam);const X=i%cols*S,Y=Math.floor(i/cols)*S;x.drawImage(r.domElement,X,Y);x.fillText(v,X+6,Y+18);i++}
+return c.toDataURL("image/jpeg",.9)};window.ok=1</script>`;
+(async()=>{const srv=http.createServer((q,p)=>{const u=q.url;if(u=="/"){p.setHeader("content-type","text/html");return p.end(html)}
+const f=u=="/model.glb"?glb:u.startsWith("/node_modules/")?path.join(R,u):null;if(!f||!fs.existsSync(f)){p.statusCode=404;return p.end()}if(f.endsWith(".js"))p.setHeader("content-type","text/javascript");fs.createReadStream(f).pipe(p)}).listen(0);
+const b=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});const p=await b.newPage();p.on("console",m=>m.type()=="error"&&console.log(m.text()));p.on("pageerror",e=>console.log(String(e)));p.setDefaultTimeout(200000);await p.goto("http://localhost:"+srv.address().port);await p.waitForFunction("window.ok");
+const d=await p.evaluate(([S,m,v])=>run(S,m,v),[+S,+cols,views]);fs.writeFileSync(out,Buffer.from(d.split(",")[1],"base64"));await b.close();srv.close()})();

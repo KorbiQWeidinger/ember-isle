@@ -1,5 +1,7 @@
 # Elf
 
+The hero before the present one. Still used: her clips are carried over to the new hero, see `tools/hero/`.
+
 `public/elf.glb` is Korbi's own Meshy model "Emberleaf Wanderer", downloaded from meshy.ai with its rig and 19 clips.
 The untouched download (20.7 MB) is not in the repository; it is in the project files as
 `meshy/emberleaf-wanderer-19-clips.glb`.

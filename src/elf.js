@@ -1,15 +1,16 @@
-// The hero: public/elf.glb, Korbi's Meshy "Emberleaf Wanderer" prepared by tools/elf/build.py.
+// The hero: public/elf.glb, made with Meshy from Korbi's concept art and put together by tools/hero/.
 // Same interface as fox.js: { root, update(dt, speed), play(name), show(name), jump(), land(), attack(step), walkSpeed, runSpeed }.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createSway } from "./sway.js";
 import { createSword } from "./sword.js";
 import { createTumble } from "./tumble.js";
 
-// Ground speeds the clips were made for (tools/elf/build.py prints them), so her feet do not slide.
+// Ground speeds the clips were made for (tools/hero/rig/clips.py prints them), so her feet do not slide.
 // Her left foot lands at the same point of both loops, so they stay in step while blending.
-const WALK_PACE = 1.31;
-const RUN_PACE = 4.4;
+const WALK_PACE = 1.28;
+const RUN_PACE = 3.75;
 const TOUCHDOWN = 0.7; // s into both jump clips where she lands; the rest is her straightening up
 const RUN_JUMP = 2; // m/s from which she jumps with a running stride instead of from both feet
 // Her blows, as parts of the clips `combo` and `slash`. Seconds in the clip: from where a blow starts when it does not
@@ -32,11 +33,11 @@ export async function loadElf(url = "./elf.glb") {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
-    o.material.color.setScalar(1.15); // a little lift against the pale floor; more washes out her face
     if (o.material.map) o.material.map.anisotropy = 4;
   });
 
-  const sword = createSword(gltf.scene);
+  const sway = createSway(gltf.scene);
+  const sword = await createSword(gltf.scene);
 
   // This file moves every clip itself, so the mixer only blends.
   const mixer = new THREE.AnimationMixer(gltf.scene);
@@ -189,6 +190,7 @@ export async function loadElf(url = "./elf.glb") {
     run.setEffectiveWeight(move * r * share);
     sword.release();
     mixer.update(0);
+    sway(dt);
     if (!sword.trail.parent && root.parent) root.parent.add(sword.trail);
     sword.update(dt, cutting);
   }
