@@ -1,5 +1,5 @@
 // The hero: public/elf.glb, Korbi's Meshy elf prepared by tools/elf/build.py.
-// Same interface as fox.js: { root, update(dt, speed), play(name), show(name), walkSpeed, runSpeed }.
+// Same interface as fox.js: { root, update(dt, speed), play(name), show(name), jump(), land(), walkSpeed, runSpeed }.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -8,6 +8,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 // Her left foot lands at the same point of both loops, so they stay in step while blending.
 const WALK_PACE = 1.31;
 const RUN_PACE = 4.51;
+const TOUCHDOWN = 0.7; // s into the jump clip where she lands; the rest is her straightening up
 
 export async function loadElf(url = "./elf.glb") {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
@@ -37,7 +38,7 @@ export async function loadElf(url = "./elf.glb") {
   let phase = 0;
   let idleTime = 0;
   let move = 0; // 0 standing, 1 walking or faster
-  let shot = null; // the clip that plays over the others: { name, a, time, loop }
+  let shot = null; // the clip that plays over the others: { name, a, time, loop, air, w }
 
   function play(name, loop = false) {
     const a = actions[name];
@@ -45,7 +46,19 @@ export async function loadElf(url = "./elf.glb") {
     shot?.a.stop();
     a.reset().play();
     a.timeScale = 0;
-    shot = { name, a, time: 0, loop };
+    shot = { name, a, time: 0, loop, air: false, w: 0 };
+  }
+
+  // Off the ground: she holds the last airborne pose until land().
+  function jump() {
+    const w = shot?.name === "jump" ? shot.w : 0; // jumping again out of a landing
+    play("jump");
+    shot.air = true;
+    shot.w = w;
+  }
+
+  function land() {
+    if (shot?.air) shot.air = false;
   }
 
   // Model check: repeats one clip for as long as this is called every frame.
@@ -65,12 +78,19 @@ export async function loadElf(url = "./elf.glb") {
     if (shot) {
       shot.time += dt;
       const len = length(shot.a);
-      if (shot.time >= len && !shot.loop) {
+      const jumping = shot.name === "jump" && !shot.loop;
+      if (jumping && shot.air) shot.time = Math.min(shot.time, TOUCHDOWN);
+      else if (jumping) shot.time = Math.max(shot.time, TOUCHDOWN);
+      // Landing on the move goes straight back into the steps.
+      const hurry = jumping && !shot.air && v > 0.4;
+      if ((shot.time >= len && !shot.loop) || (hurry && shot.w <= dt / 0.16)) {
         shot.a.stop();
         shot = null;
       } else {
         shot.a.time = shot.time % len;
-        const w = shot.loop ? 1 : THREE.MathUtils.smoothstep(shot.time, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(shot.time, len - 0.22, len));
+        const fade = jumping ? 0.07 : 0.12;
+        shot.w = THREE.MathUtils.clamp(shot.w + (hurry ? -dt / 0.16 : dt / fade), 0, 1);
+        const w = shot.loop ? 1 : THREE.MathUtils.smoothstep(shot.w, 0, 1) * (1 - THREE.MathUtils.smoothstep(shot.time, len - 0.3, len));
         shot.a.setEffectiveWeight(w);
         share = 1 - w;
       }
@@ -84,5 +104,5 @@ export async function loadElf(url = "./elf.glb") {
     mixer.update(0);
   }
 
-  return { root, update, play, show, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
+  return { root, update, play, show, jump, land, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
 }
