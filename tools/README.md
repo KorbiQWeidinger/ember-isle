@@ -40,3 +40,7 @@ The walk, run and idle motion is not baked into the file: `src/scout.js` turns t
 in code, so speed and turning blend smoothly.
 
 Hunyuan3D-2 was considered and not used: its licence does not apply in the EU, UK or South Korea.
+
+Her head and hair (`tools/hero/`): `sculpt_head.py` is the fine sculpt, `skin.py` the game mesh with its
+painted skin and eyes, `locks.py` and `hairdo.py` the hair, laid out lock by lock. `headbuild.py` hands them to `rig.py`;
+run on its own (`python headbuild.py OUT_DIR .0008`) it writes `head.glb` for close-up review.

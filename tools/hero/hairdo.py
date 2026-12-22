@@ -1,6 +1,7 @@
 """Her hair laid out lock by lock: combed back into a high ponytail, long waves behind, braids and loose
 strands round the face. Positions are read off the three views of the sheet."""
 import numpy as np
+import locks
 from geo import frames, spline
 from locks import OUT, lock, solid, unit, TILES
 from hair import surf, dirv, slerp_path, C, TIE
@@ -176,7 +177,7 @@ def behind_ears():
 
 
 def braid(pts, r, w, turns, bone='head', cen=C, tone=.1):
-    n = int(turns * 12)
+    n = int(turns * (9 if locks.LEAN else 12)); sides = 6 if locks.LEAN else 10
     P = spline(np.asarray(pts, float), n)[:, :3]
     up = unit(P - cen); T, S, U = frames(P, up)
     k = np.linspace(0, turns * 2 * pi, n)
@@ -185,7 +186,7 @@ def braid(pts, r, w, turns, bone='head', cen=C, tone=.1):
         a = k + j * 2 * pi / 3
         Q = P + S * (w * np.sin(a) * tp)[:, None] + U * (w * .60 * np.sin(2 * a) * tp)[:, None]
         b = np.interp(np.sin(2 * a), [-1, .1, 1], [.55, .84, 1.0])
-        tube(Q, r * tp * (1 + .10 * np.sin(k * .37 + j * 2)), U, b, bone, tone + [-.08, .06, 0][j])
+        tube(Q, r * tp * (1 + .10 * np.sin(k * .37 + j * 2)), U, b, bone, tone + [-.08, .06, 0][j], sides)
     for i in range(int(turns * 2.2)):   # little hairs that escape the weave
         c = R.uniform(.05, .9); p = P[int(c * (n - 1))]; u = U[int(c * (n - 1))]; t = T[int(c * (n - 1))]; s = S[int(c * (n - 1))] * R.choice([-1, 1])
         lock([p + s * w * .6, p + t * .010 + s * (w + r) * 1.05 + u * .002, p + t * .024 + s * (w + r) * R.uniform(.9, 1.35) + u * .003], .0035, bone, tile=6, n=6, cols=2, cen=cen, root=.6, tip=.4, light=(.7, .95), R=R, tone=.5)

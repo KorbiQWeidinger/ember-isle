@@ -22,7 +22,7 @@ const SKIN = /* glsl */ `
 `;
 
 const HAIR = /* glsl */ `
-  vec3 strand = vTangent;
+  vec3 strand = vBitangent; // the texture runs root to tip
   float len = length(strand);
   if (len > 1e-4) {
     strand /= len;

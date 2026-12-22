@@ -84,8 +84,11 @@ def skirt(V):
     return w
 
 
+TIE_D = lambda V: np.linalg.norm(V - [0, -.080, 1.594], axis=1)     # distance from the hair tie
+
+
 def weights(p):
-    V, b, n = p['V'], p['bone'], p['name']
+    V, b, n = p['V'], p['bone'], p.get('name', '')
     s = '.L' if V[:, 0].mean() > 0 else '.R'
     if b == 'torso':
         return torso(V)
@@ -111,8 +114,12 @@ def weights(p):
     if b == 'pauldron':
         o = np.ones(len(V))
         return {'chest': o * .35, 'shoulder.R': o * .45, 'upperarm.R': o * .20}
-    if b == 'hair_pony':
-        k = p['k']
+    if b == 'skin':   # her face follows the head, the column under it bends with the neck
+        k = ss((1.390 - V[:, 2]) / .05) * ss((1 - np.hypot(V[:, 0] / .062, (V[:, 1] + .010) / .066)) / .25)
+        c = ss((1.330 - V[:, 2]) / .05)
+        return {'head': 1 - k, 'neck': k * (1 - c), 'chest': k * c}
+    if b in ('pony', 'hair_pony'):
+        k = ss((TIE_D(V) - .02) / .24) if b == 'pony' else p['k']
         a, c = ss((k - .08) / .25), ss((k - .42) / .35)
         return {'head': 1 - a, 'pony1': a * (1 - c), 'pony2': a * c}
     if b in ('hair_back', 'back'):
@@ -253,23 +260,95 @@ for n, (h0, t0_, par) in BONES.items():
         e.parent = arm.edit_bones[par]
 bpy.ops.object.mode_set(mode='OBJECT')
 
-W = {n: np.zeros(len(V)) for n in BONES}
-for p, o in zip(parts, off):
-    for n, w in weights(p).items():
-        W[n][o:o + len(p['V'])] += w
-M = np.stack(list(W.values()), 1)
-M[M < .02] = 0
-cut = np.sort(M, 1)[:, -4][:, None]
-M[M < cut] = 0
-print('unweighted', int((M.sum(1) < .5).sum()))
-M /= M.sum(1, keepdims=True)
-for j, n in enumerate(W):
-    g = ob.vertex_groups.new(name=n)
-    nz = np.flatnonzero(M[:, j])
-    for lv in np.unique(np.round(M[nz, j], 3)):
-        g.add(nz[np.round(M[nz, j], 3) == lv].tolist(), float(lv), 'REPLACE')
-ob.parent = rig
-ob.modifiers.new('Armature', 'ARMATURE').object = rig
+
+def bind(ob, parts):
+    off = np.cumsum([0] + [len(p['V']) for p in parts])
+    W = {n: np.zeros(off[-1]) for n in BONES}
+    for p, o in zip(parts, off):
+        for n, w in weights(p).items():
+            W[n][o:o + len(p['V'])] += w
+    M = np.stack(list(W.values()), 1)
+    M[M < .02] = 0
+    cut = np.sort(M, 1)[:, -4][:, None]
+    M[M < cut] = 0
+    print(ob.name, 'unweighted', int((M.sum(1) < .5).sum()))
+    M /= M.sum(1, keepdims=True)
+    for j, n in enumerate(W):
+        g = ob.vertex_groups.new(name=n)
+        nz = np.flatnonzero(M[:, j])
+        for lv in np.unique(np.round(M[nz, j], 3)):
+            g.add(nz[np.round(M[nz, j], 3) == lv].tolist(), float(lv), 'REPLACE')
+    ob.parent = rig
+    ob.modifiers.new('Armature', 'ARMATURE').object = rig
+
+
+def material(name, base=None, normal=None, orm=None, cut=None, tinted=False, rough=.6, metal=0., two_sided=False):
+    m = bpy.data.materials.new(name)
+    nt = m.node_tree
+    bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    bs.inputs['Roughness'].default_value, bs.inputs['Metallic'].default_value = rough, metal
+    new, L = nt.nodes.new, nt.links.new
+
+    def img(f, space):
+        t = new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(f'{SRC}/{f}.png')
+        t.image.colorspace_settings.name = space
+        return t
+    c = None
+    if base:
+        t = img(base, 'sRGB'); c = t.outputs[0]
+        if cut:                                                    # exported as an alpha test
+            g = new('ShaderNodeMath'); g.operation = 'GREATER_THAN'; g.inputs[1].default_value = cut
+            L(t.outputs[1], g.inputs[0]); L(g.outputs[0], bs.inputs['Alpha'])
+    if tinted:
+        v = new('ShaderNodeVertexColor'); v.layer_name = 'Color'
+        if c:
+            x = new('ShaderNodeMix'); x.data_type, x.blend_type = 'RGBA', 'MULTIPLY'; x.inputs[0].default_value = 1
+            L(c, x.inputs[6]); L(v.outputs[0], x.inputs[7]); c = x.outputs[2]
+        else:
+            c = v.outputs[0]
+    L(c, bs.inputs['Base Color'])
+    if normal:
+        n = new('ShaderNodeNormalMap'); L(img(normal, 'Non-Color').outputs[0], n.inputs[1]); L(n.outputs[0], bs.inputs['Normal'])
+    if orm:
+        s = new('ShaderNodeSeparateColor'); L(img(orm, 'Non-Color').outputs[0], s.inputs[0]); L(s.outputs[1], bs.inputs['Roughness']); L(s.outputs[2], bs.inputs['Metallic'])
+    m.use_backface_culling = not (cut or two_sided)
+    return m
+
+
+def add_mesh(name, parts, mat):
+    """Triangles with their own normals: head, hair and hair trims from headbuild.py."""
+    off = np.cumsum([0] + [len(p['V']) for p in parts])
+    V, N, uv = (np.concatenate([p[k] for p in parts]) for k in ('V', 'N', 'uv'))
+    F = np.concatenate([np.asarray(p['F']) + o for p, o in zip(parts, off)])[:, ::-1]      # B mirrors
+    # Blender drops one of two faces that share their corners, and flat ones upset the tangents
+    area = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
+    F = F[area > 1e-12]
+    F = F[np.sort(np.unique(np.sort(F, 1), axis=0, return_index=True)[1])]
+    N = N * [1, -1, 1] / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-9)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([B(v) for v in V], [], F.tolist())
+    assert len(me.polygons) == len(F)
+    li = np.zeros(len(me.loops), int); me.loops.foreach_get('vertex_index', li)
+    q = uv[li].copy(); q[:, 1] = 1 - q[:, 1]
+    me.uv_layers.new(name='UVMap').data.foreach_set('uv', q.ravel())
+    if 'color' in parts[0]:
+        col = np.concatenate([p['color'] for p in parts])
+        me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.concatenate([col, np.ones((len(V), 1))], 1).ravel())
+        me.color_attributes.active_color = me.color_attributes['Color']
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    me.normals_split_custom_set_from_vertices([tuple(n) for n in N])
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    bind(ob, parts)
+
+
+bind(ob, parts)
+H = pickle.load(open(f'{SRC}/head.pkl', 'rb'))
+add_mesh('Head', H['skin'], material('skin', 'skin_base', 'skin_normal', 'skin_orm', two_sided=True))   # the lashes are single sheets
+add_mesh('Hair', H['hair'], material('hair', 'hair_base', 'hair_normal', cut=.36, tinted=True, rough=.9))
+add_mesh('Trim', H['trim'], material('trim', tinted=True, rough=.5, metal=.45))
 
 # clips: motion.py gives turns about the character axes, converted into each bone's own frame
 rest = {n: arm.bones[n].matrix_local.to_quaternion() for n in BONES}
@@ -312,6 +391,6 @@ for name, act in tracks:
     t.strips.new(name, 0, act)
 bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(f'{SRC}/hero.blend'))
-bpy.ops.export_scene.gltf(filepath=os.path.abspath(GLB), export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_image_format='JPEG', export_jpeg_quality=90,
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(GLB), export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS', export_image_format='AUTO', export_tangents=True,
                           export_vertex_color='MATERIAL', export_yup=True, export_force_sampling=False, export_optimize_animation_size=True)
 print('exported', os.path.getsize(GLB) // 1024, 'KB')

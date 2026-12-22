@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { dressMaterial } from "./heroLook.js";
 
 // Speeds (m/s) the clips are made for: at these the planted foot does not slide.
 const WALK_SPEED = 1.5;
@@ -104,6 +105,7 @@ export async function loadCharacter(url = "./hero.glb") {
       o.castShadow = true;
       o.receiveShadow = true;
       o.frustumCulled = false;
+      dressMaterial(o.material);
       if (o.material.map) o.material.map.anisotropy = 4;
     }
   });

@@ -34,8 +34,8 @@ def write_glb(path, meshes, materials, images):
         at = {'POSITION': add(Y(m['V']), 'VEC3', 5126, 34962), 'NORMAL': add(Y(N), 'VEC3', 5126, 34962), 'TEXCOORD_0': add(m['uv'].astype('<f4'), 'VEC2', 5126, 34962)}
         if m.get('color') is not None:
             at['COLOR_0'] = add(np.concatenate([m['color'], np.ones((len(m['V']), 1))], 1).astype('<f4'), 'VEC4', 5126, 34962)
-        if m.get('T') is not None:                                        # which way the strands run, for the hair shine
-            t = m['T'] - N * (m['T'] * N).sum(1, keepdims=True); t = t / (np.linalg.norm(t, axis=1, keepdims=True) + 1e-9)
+        if m.get('T') is not None:                                        # across the strands, as Blender derives it from the uvs
+            t = np.cross(m['T'], N); t = t / (np.linalg.norm(t, axis=1, keepdims=True) + 1e-9)
             at['TANGENT'] = add(np.concatenate([Y(t), np.ones((len(t), 1), '<f4')], 1).astype('<f4'), 'VEC4', 5126, 34962)
         ms.append({'primitives': [{'attributes': at, 'indices': add(F.astype('<u4').ravel(), 'SCALAR', 5125, 34963), 'material': m['mat']}]})
         nodes.append({'mesh': len(ms) - 1, 'name': m['name']})
@@ -64,6 +64,31 @@ def grid_tris(G):
         np.add.at(N, F[:, k], fn)
     N = N.reshape(n, m, 3); N[:, 0] = N[:, -1] = N[:, 0] + N[:, -1]
     return V, F, N.reshape(-1, 3)
+
+
+def game(out):
+    """Lighter version for the game: head.pkl and its textures, read by rig.py."""
+    import hairdo
+    import locks
+    import skin
+    locks.LEAN = True
+    parts, tex = skin.build(.0008, 15000)
+    trims = hairdo.build()
+    a8 = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
+    hc, ha, hn = locks.texture()
+    for k, v in tex.items():
+        Image.fromarray(v).save(f'{out}/skin_{k}.png')
+    g = a8(hc)
+    Image.fromarray(np.dstack([g, g, g, a8(ha)])).save(f'{out}/hair_base.png')
+    Image.fromarray(a8(hn * .5 + .5)).save(f'{out}/hair_normal.png')
+    hair = [dict(p, bone=b, color=locks.tint(p['b'], p['q'])) for b, p in locks.collect().items()]
+    tr = []
+    for c, b, G in trims:
+        V, F, N = grid_tris(G)
+        rgb = {'cord': (128, 92, 62), 'steel': (116, 106, 94), 'brass': (158, 122, 74)}[c]
+        tr.append(dict(V=V, F=F, N=N, uv=np.zeros((len(V), 2)), bone=b, color=np.tile((np.array(rgb) / 255) ** 2.2, (len(V), 1))))
+    pickle.dump(dict(skin=[dict(p, bone='skin' if i == 0 else 'head') for i, p in enumerate(parts)], hair=hair, trim=tr), open(f'{out}/head.pkl', 'wb'))
+    print('hair', sum(len(p['F']) for p in hair), 'triangles')
 
 
 if __name__ == '__main__':

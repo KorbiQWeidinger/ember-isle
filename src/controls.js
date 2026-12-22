@@ -2,12 +2,14 @@
 // a second finger drags to swing the camera.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
 // (left-drag also works as the joystick).
+// Controller: see gamepad.js. All of them work side by side.
+import { createGamepad } from "./gamepad.js";
+
 const RADIUS = 56;
 
 export function createControls(el) {
   const ui = document.getElementById("stick");
   const knob = document.getElementById("knob");
-  const hint = document.getElementById("hint");
   let stick = null; // { id, x0, y0, x, y }
   let lookId = null;
   let lookX = 0;
@@ -15,6 +17,7 @@ export function createControls(el) {
   let lookDelta = 0;
   let tiltDelta = 0;
   const keys = new Set();
+  const gamepad = createGamepad();
 
   function showStick(x, y) {
     ui.style.left = x + "px";
@@ -25,7 +28,6 @@ export function createControls(el) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("pointerdown", (e) => {
     el.setPointerCapture(e.pointerId);
-    hint.classList.add("gone");
     const wantsLook = e.button === 2 || (stick && e.pointerType === "touch");
     if (!wantsLook && !stick) {
       stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
@@ -72,13 +74,13 @@ export function createControls(el) {
 
   addEventListener("keydown", (e) => {
     keys.add(e.code);
-    hint.classList.add("gone");
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
 
   return {
-    read() {
+    read(dt) {
+      const pad = gamepad.read(dt);
       let x = 0;
       let y = 0;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
@@ -99,12 +101,15 @@ export function createControls(el) {
         const k = m > 1 ? 1 / m : 1;
         x = stick.x * k;
         y = stick.y * k;
+      } else {
+        x = pad.x;
+        y = pad.y;
       }
-      const look = lookDelta;
+      const look = lookDelta + pad.look;
       lookDelta = 0;
-      const tilt = tiltDelta;
+      const tilt = tiltDelta + pad.tilt;
       tiltDelta = 0;
-      return { x, y, run, look, tilt, looking: lookId !== null };
+      return { x, y, run, look, tilt, looking: lookId !== null || pad.looking };
     },
   };
 }

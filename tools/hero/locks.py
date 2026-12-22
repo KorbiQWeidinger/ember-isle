@@ -7,6 +7,7 @@ from geo import frames, spline
 
 TW, TH, TILES = 2048, 1024, 8   # tiles 0-3 full locks, 4-5 loose locks, 6 thin wisps, 7 solid (cap, braids)
 OUT = {}
+LEAN = False     # game version: fewer rows and columns per lock
 
 
 def unit(v):
@@ -67,6 +68,8 @@ def lock(pts, w, bone='head', tile=0, n=12, wave=0., cycles=1.2, phase=None, lif
          root=.6, tip=.45, light=(.55, 1.0), R=np.random, tone=0., soft=.6, k0=0.):
     """pts: centre line from root to tip. wave: size of the S-bends (m), growing towards the tip.
     light: brightness at root and tip. tone: -1 darker and redder .. 1 golden copper."""
+    if LEAN:
+        n, cols = max(5, int(round(n * .62))), max(2, cols - 1)
     k = np.linspace(0, 1, n)
     P = spline(np.asarray(pts, float), n)[:, :3]
     c = np.asarray(cen, float)

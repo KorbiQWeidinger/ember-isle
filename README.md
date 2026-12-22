@@ -7,6 +7,8 @@ A free browser game, built for phones first (Three.js + Vite).
 - **Phone:** drag anywhere to walk, push further to run. A second finger turns and tilts the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
 - **Desktop:** WASD or the arrow keys, Shift to run, right-drag to turn the camera.
+- **Controller (Xbox and similar):** left stick to walk, push further to run; right stick turns and tilts the camera.
+  Pair it with the computer or phone, open the game and press any button so the browser notices it.
 - **Model check views:** `?pose=front`, `?pose=side`, `?pose=back`, `?pose=three`. Add `?walk` to make her walk in a circle.
   `?at=x,z,facing` starts somewhere else, for example `?at=6,-10.8,197` in front of the cottage.
 
@@ -20,9 +22,11 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 
 ## Code
 
-- `src/character.js`: loads `public/hero.glb` (the elf hero, about 2.6 MB), blends her idle, walk and
+- `src/character.js`: loads `public/hero.glb` (the elf hero, about 4 MB), blends her idle, walk and
   run clips by speed, plays one-shot clips (`play("leap")`) and swings her hair, braids and scarf.
-- `src/controls.js`: floating thumb joystick, camera drag and keyboard.
+- `src/heroLook.js`: how light falls on her skin and hair.
+- `src/controls.js`: floating thumb joystick, camera drag and keyboard, combined with the controller.
+- `src/gamepad.js`: reads a game controller's sticks and buttons.
 - `src/props.js`: list of scenery models with their position and colliders; add new props here.
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
