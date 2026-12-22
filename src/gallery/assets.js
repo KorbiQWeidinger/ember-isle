@@ -12,6 +12,7 @@ import { loadElder } from "../elder.js";
 import { loadElf } from "../elf.js";
 import { loadFox } from "../fox.js";
 import { loadGolem } from "../golem.js";
+import { loadInnkeeper } from "../innkeeper.js";
 import { loadProp, PROPS } from "../props.js";
 import { GOLD, loadPieces, NEEDLES } from "../scenery.js";
 import { loadStaff } from "../staff.js";
@@ -193,6 +194,37 @@ async function elder() {
   return performer({ root, box }, moves, (dt, speed, now, eye) => him.update(dt, speed, { watch: watches ? eye : null }));
 }
 
+async function innkeeper() {
+  const him = await loadInnkeeper();
+  let blow = 0;
+  const strikes = (tool, label) => ({
+    name: label,
+    start() {
+      him.take(tool);
+      blow = 0;
+    },
+    fire() {
+      const { next, length } = him.attack(blow);
+      blow = (blow + 1) % 3;
+      return blow ? next : length + 1;
+    },
+    stop: () => him.take(null),
+  });
+  return character(him, (clip) => [
+    { name: "Stand" },
+    { name: "Walk", speed: him.walkSpeed },
+    { name: "Run", speed: him.runSpeed },
+    strikes("hammer", "Hammer"),
+    strikes("spoon", "Fighting spoon"),
+    strikes("ladle", "Ladle"),
+    ...[
+      ["wave", "Wave"], ["talkhands", "Talk with his hands"], ["talkright", "Welcome"], ["talklong", "Tell a story"], ["shrug", "Shrug"], ["drink", "Drink"], ["dance", "Dance"],
+      ["cheer", "Cheer"], ["bow", "Bow"], ["taunt", "Taunt"], ["block", "Block"], ["guard", "On guard"], ["hit", "Take a hit"],
+    ].map((c) => clip(c)),
+    { name: "Knocked down", fire: () => him.knockDown(false) + PAUSE, stop: () => him.standUp() },
+  ]);
+}
+
 async function staff() {
   const it = await loadStaff();
   const root = new THREE.Group();
@@ -278,6 +310,7 @@ const KINDS = {
   prop: { file: (entry) => `./props/${entry.file}.glb`, load: prop },
   blade: { load: blade },
   elder: { file: () => ["./elder.glb", "./props/staff.glb"], load: elder },
+  innkeeper: { file: () => ["./innkeeper.glb", "./props/innkeeper-tools.glb"], load: innkeeper },
   staff: { file: () => "./props/staff.glb", load: staff },
   piece: { file: () => "./world.glb", load: piece },
 };

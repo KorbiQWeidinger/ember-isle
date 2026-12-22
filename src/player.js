@@ -3,7 +3,7 @@
 import * as THREE from "three";
 
 // m, by form; the fox is longer than wide, so keep the nose out of walls
-export const RADIUS = { hero: 0.28, fox: 0.4, golem: 0.85, elder: 0.3 };
+export const RADIUS = { hero: 0.28, fox: 0.4, golem: 0.85, elder: 0.3, innkeeper: 0.32 };
 // The jump: about 0.95 m high and 0.7 s long; she falls faster than she rises.
 const JUMP_SPEED = 5.3;
 const GRAVITY = 14.8;

@@ -7,6 +7,7 @@ const FRAMES = {
   fox: [0.55, 0.8, 0.45, 0.6],
   golem: [1.75, 1.75, 0, 0.1],
   elder: [0.95, 1, 0.3, 0.4],
+  innkeeper: [0.95, 1, 0.3, 0.4],
 };
 const WALK = 1.5; // m/s from which it drifts behind her at full speed
 
