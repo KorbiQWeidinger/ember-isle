@@ -87,17 +87,25 @@ export async function loadFox(url = "./fox.glb") {
     shot.w = 0;
   }
 
+  // A quick leap forward with a bite; see fight.js for the numbers.
+  function attack() {
+    play("attack");
+    shot.w = 1;
+    return { hit: 0.2, length: 0.5, next: 0.46, reach: 1.2, damage: 1, speed: 6, until: 0.26 };
+  }
+
   function land() {
     if (shot?.air) shot.leaving = true;
   }
 
-  // Thrown onto her side; returns the seconds until she is on her feet again.
+  // Thrown onto her side; returns the seconds until she is on her feet again,
+  // or stays down until standUp().
   const tumble = createTumble({ fall: actions.dead, flat: 1.35, end: 1.95 });
-  function knockDown() {
+  function knockDown(forGood) {
     shot?.a.stop();
     shot = null;
     still = 0;
-    tumble.start();
+    tumble.start(forGood);
     return tumble.end;
   }
 
@@ -141,6 +149,8 @@ export async function loadFox(url = "./fox.glb") {
         shot.w = THREE.MathUtils.clamp(shot.w + (shot.leaving ? -dt / 0.16 : dt / 0.07), 0, 1);
       } else if (shot.name === "leap") {
         shot.w = 1 - THREE.MathUtils.smoothstep(shot.time, shot.len * 0.74, shot.len * 0.98);
+      } else if (shot.name === "attack" && !shot.hold) {
+        shot.w = THREE.MathUtils.smoothstep(shot.time, 0, 0.07) * (1 - THREE.MathUtils.smoothstep(shot.time, shot.len - 0.1, shot.len));
       } else {
         if (v > 0.1 || shot.time > end - 0.35) shot.leaving = true;
         shot.w = THREE.MathUtils.clamp(shot.w + (shot.leaving ? -dt / (v > 0.1 ? 0.15 : 0.35) : dt / 0.35), 0, 1);
@@ -174,5 +184,5 @@ export async function loadFox(url = "./fox.glb") {
     }
   }
 
-  return { root, update, play, show, jump, land, knockDown, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
+  return { root, update, play, show, jump, land, attack, knockDown, standUp: tumble.reset, clips: Object.keys(actions), walkSpeed: 1.2, runSpeed: 4.6 };
 }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createControls } from "./controls.js";
 import { createControlsScreen } from "./controls-screen.js";
 import { loadElf } from "./elf.js";
+import { createFight } from "./fight.js";
 import { loadFox } from "./fox.js";
 import { loadGolem } from "./golem.js";
 import { loadProps } from "./props.js";
@@ -99,7 +100,12 @@ function knockPlayerDown(dx, dz) {
   player.speed = 0;
   player.heading = Math.atan2(-dx, -dz); // she falls backwards, facing him
   thrown.set(dx, 0, dz).multiplyScalar(THROW);
-  down = shifter.current.knockDown();
+  const last = fight.hurt();
+  down = shifter.current.knockDown(last);
+  if (last) {
+    down = Infinity;
+    golem.leave();
+  }
   safe = down + GRACE;
   slowMo = 0.09;
   controls.rumble(1, 350);
@@ -168,6 +174,28 @@ if (burn !== null) {
   }
 }
 
+const start = { x: player.pos.x, z: player.pos.z, heading: player.heading, yaw: cam.yaw };
+const fight = createFight({
+  player,
+  shifter,
+  onLand(where, full) {
+    shifter.burst(where, full ? 22 : 7, full ? 2.2 : 1.2);
+    slowMo = Math.max(slowMo, full ? 0.07 : 0.03);
+    trauma = Math.min(1, trauma + (full ? 0.35 : 0.15));
+    controls.rumble(full ? 0.6 : 0.25, full ? 140 : 70);
+  },
+  onRestart() {
+    down = 0;
+    safe = GRACE;
+    shifter.current.standUp();
+    player.pos.set(start.x, 0, start.z);
+    player.heading = start.heading;
+    player.speed = 0;
+    cam.yaw = start.yaw;
+    cam.target.set(start.x, cam.height, start.z);
+  },
+});
+
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   // Portrait phones need the camera a little further back.
@@ -195,15 +223,19 @@ function frame() {
   slowMo -= realDt;
   down -= dt;
   safe -= dt;
-  if (down > 0) Object.assign(input, { x: 0, y: 0, jump: false, transform: false });
-  if (input.transform && !pose && !airborne) shifter.toggle();
+  if (down > 0) Object.assign(input, { x: 0, y: 0, jump: false, transform: false, attack: false });
+  if (input.transform && !pose && !airborne && !fight.busy) shifter.toggle();
   const isFox = shifter.form === "fox";
   const { walkSpeed, runSpeed } = shifter.current;
   cam.yaw -= input.look;
   if (input.tilt) cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.tilt, -0.12, 0.9);
 
+  // Her wounds show as frost, his as glowing cracks: there are no bars on the screen.
+  shifter.chill = fight.wounds;
+  const lunge = fight.update(dt, input.attack && !pose, down <= 0 && !airborne && !shifter.busy, golem);
   // Joystick is relative to where the camera looks.
   move.set(input.x, 0, input.y);
+  if (lunge !== null) move.set(0, 0, 0);
   if (demoWalk && down <= 0) move.set(Math.sin(clock.elapsedTime * 0.4), 0, -Math.cos(clock.elapsedTime * 0.4)).multiplyScalar(0.7);
   const mag = Math.min(1, move.length());
   let targetSpeed = 0;
@@ -222,7 +254,8 @@ function frame() {
   } else {
     turnRate *= 0.8;
   }
-  player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7);
+  if (lunge !== null) targetSpeed = lunge;
+  player.speed += (targetSpeed - player.speed) * Math.min(1, dt * (lunge === null ? 7 : 22));
   if (burn === null) player.speed = Math.max(player.speed, shifter.minSpeed);
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
@@ -239,7 +272,7 @@ function frame() {
   // Only a form that has a jump() can jump; the change of form is a leap of its own.
   const jumper = shifter.current;
   wantsJump = input.jump && !pose ? JUMP_MEMORY : wantsJump - dt;
-  if (wantsJump > 0 && !airborne && !shifter.busy && jumper.jump) {
+  if (wantsJump > 0 && !airborne && !shifter.busy && !fight.busy && jumper.jump) {
     wantsJump = 0;
     airborne = true;
     rise = JUMP_SPEED;
@@ -273,7 +306,7 @@ function frame() {
   // The fox is lower and closer to the ground.
   if (!pose) {
     // With the golem after her it steps back, because he is twice her height.
-    const wide = golem?.engaged ? 1 : 0;
+    const wide = golem?.engaged || golem?.falling ? 1 : 0;
     cam.height += ((isFox ? 0.55 : 0.85) + wide * (isFox ? 0.45 : 0.3) - cam.height) * Math.min(1, dt * 2);
     cam.zoom += ((isFox ? 0.8 : 1) + wide * (isFox ? 0.6 : 0.4) - cam.zoom) * Math.min(1, dt * 2);
   }

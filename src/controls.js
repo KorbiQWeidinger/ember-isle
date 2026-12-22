@@ -1,11 +1,11 @@
 // Nothing is drawn while playing. All inputs work side by side.
 // Touch: a thumb on the left half walks: drag from where it lands, further to run.
-// One on the right half looks around by dragging, jumps by flicking up and
-// changes form by holding still. Three fingers open the controls screen.
+// One on the right half looks around by dragging, strikes with a tap, jumps by
+// flicking up and changes form by holding still. Three fingers open the controls screen.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
-// (left-drag walks like the left thumb), Space to jump, F to change form,
-// Esc for the controls screen.
-// On a controller A jumps, Y changes form and Menu opens the controls screen, see gamepad.js.
+// (left-drag walks like the left thumb), left click or J to strike, Space to jump,
+// F to change form, Esc for the controls screen.
+// On a controller A jumps, X strikes, Y changes form and Menu opens the controls screen, see gamepad.js.
 import { createGamepad } from "./gamepad.js";
 
 const RADIUS = 56; // px from where the thumb landed to full speed
@@ -26,6 +26,7 @@ export function createControls(el) {
   // Presses since the last read
   let jump = false;
   let transform = false;
+  let attack = false;
   let menu = false;
   let tab = 0; // -1 or 1: the controls screen turns to the page before or after
   // What the player used last: "touch", "keyboard" (with the mouse) or "pad"
@@ -37,7 +38,7 @@ export function createControls(el) {
   const onPress = {
     flick: () => (jump = true),
     hold: () => (transform = true),
-    tap: () => {}, // free
+    tap: () => (attack = true),
   };
 
   function startLook(e) {
@@ -68,7 +69,7 @@ export function createControls(el) {
       return;
     }
     const wantsLook = mouse ? e.button === 2 : stick || e.clientX > innerWidth / 2;
-    if (!wantsLook && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
+    if (!wantsLook && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, click: mouse ? e.timeStamp + TAP : 0 };
     else if (wantsLook && !look) startLook(e);
   });
   el.addEventListener("pointermove", (e) => {
@@ -107,7 +108,10 @@ export function createControls(el) {
   });
   const end = (e) => {
     touches.delete(e.pointerId);
-    if (e.pointerId === stick?.id) stick = null;
+    if (e.pointerId === stick?.id) {
+      if (e.type === "pointerup" && e.timeStamp < stick.click && Math.hypot(stick.x, stick.y) < 0.12) attack = true;
+      stick = null;
+    }
     if (e.pointerId === look?.id) {
       if (e.type === "pointerup" && look.mode === "undecided" && look.moved <= STILL && e.timeStamp - look.t0 < TAP) onPress.tap();
       stopLook();
@@ -121,6 +125,7 @@ export function createControls(el) {
     device = "keyboard";
     if (!e.repeat && e.code === "Space") jump = true;
     if (!e.repeat && e.code === "KeyF") transform = true;
+    if (!e.repeat && e.code === "KeyJ") attack = true;
     if (!e.repeat && e.code === "Escape") menu = true;
     if (e.code === "ArrowLeft") tab = -1;
     if (e.code === "ArrowRight") tab = 1;
@@ -167,11 +172,12 @@ export function createControls(el) {
       const press = {
         jump: jump || pad.pressed.has("A"),
         transform: transform || pad.pressed.has("Y"),
+        attack: attack || pad.pressed.has("X"),
         menu: menu || pad.pressed.has("Menu"),
         back: pad.pressed.has("B"),
         tab,
       };
-      jump = transform = menu = false;
+      jump = transform = attack = menu = false;
       tab = 0;
       return { x, y, run, look, tilt, ...press, device, looking: look !== null || pad.looking };
     },

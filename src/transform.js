@@ -18,21 +18,32 @@ float bNoise(vec3 x) {
              mix(mix(bHash(i + vec3(0,0,1)), bHash(i + vec3(1,0,1)), f.x), mix(bHash(i + vec3(0,1,1)), bHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`;
 
-// Adds the burn line and the inner glow to a standard material, whatever else it does.
-function burnable(material, uniforms) {
+// Adds the burn line, the inner glow and the frost of her wounds to a standard material, whatever else it does.
+// box: bounds of the unposed mesh, so that the frost sticks to her while she moves.
+function burnable(material, uniforms, box) {
+  uniforms = { ...uniforms, frostFrom: { value: box.min }, frostSize: { value: Math.max(box.max.y - box.min.y, 1e-6) } };
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (sh, r) => {
     before.call(material, sh, r);
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vBurnPos;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvBurnPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBurnPos;\nvarying vec3 vRest;\nuniform vec3 frostFrom;\nuniform float frostSize;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvRest = (position - frostFrom) / frostSize;\nvBurnPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vBurnPos;\nuniform vec3 burnOrigin;\nuniform vec3 burnDir;\nuniform float burnEdge;\nuniform float burnSide;\nuniform float burnHeat;\nuniform float burnTime;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vBurnPos;\nvarying vec3 vRest;\nuniform float frost;\nuniform vec3 burnOrigin;\nuniform vec3 burnDir;\nuniform float burnEdge;\nuniform float burnSide;\nuniform float burnHeat;\nuniform float burnTime;\n${NOISE}`)
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
+        if (frost > 0.0) {
+          float fine = bNoise(vRest * 70.0);
+          float n = bNoise(vRest * 13.0) * 0.6 + bNoise(vRest * 31.0) * 0.3 + fine * 0.1;
+          float grown = min(frost * 4.0, 0.16 + frost * 0.72) - (n * 0.42 + vRest.y * 0.58); // from the feet upwards, the face last
+          float ice = smoothstep(0.0, 0.07, grown);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.62, 0.78), vec3(0.86, 0.95, 1.0), fine * 0.6 + 0.4 * n), ice * (0.40 + 0.35 * fine + 0.2 * smoothstep(0.05, 0.3, grown)));
+          roughnessFactor = mix(roughnessFactor, 0.35, ice);
+          totalEmissiveRadiance += vec3(0.10, 0.42, 0.60) * smoothstep(0.0, 0.02, grown) * (1.0 - smoothstep(0.02, 0.09, grown)) * 0.5;
+        }
         if (burnSide != 0.0 || burnHeat > 0.0) {
           vec3 rel = vBurnPos - burnOrigin;
           float n = bNoise(rel * 7.0 + vec3(0.0, -burnTime * 1.5, 0.0)) * 0.65 + bNoise(rel * 23.0) * 0.35;
@@ -246,7 +257,7 @@ const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin((Math.PI * (t - a)) /
 
 export function createShapeshifter(scene, hero, fox) {
   const forms = { hero, fox };
-  const shared = { burnOrigin: { value: new THREE.Vector3() }, burnDir: { value: new THREE.Vector3(0, 0, 1) }, burnEdge: { value: 0 }, burnTime: { value: 0 } };
+  const shared = { burnOrigin: { value: new THREE.Vector3() }, burnDir: { value: new THREE.Vector3(0, 0, 1) }, burnEdge: { value: 0 }, burnTime: { value: 0 }, frost: { value: 0 } };
   const own = {};
   for (const name in forms) {
     const form = forms[name];
@@ -257,7 +268,10 @@ export function createShapeshifter(scene, hero, fox) {
     for (const m of form.all) {
       m.userData.shadow = m.castShadow;
       for (const mat of [m.material].flat()) {
-        if (!seen.has(mat)) burnable(mat, own[name]);
+        if (!seen.has(mat)) {
+          m.geometry.computeBoundingBox();
+          burnable(mat, own[name], m.geometry.boundingBox);
+        }
         seen.add(mat);
       }
     }
@@ -348,6 +362,8 @@ export function createShapeshifter(scene, hero, fox) {
   // ground: height of the floor below, which is lower than pos.y during a jump
   function update(dt, pos, heading, speed, turnRate, ground = pos.y) {
     shared.burnTime.value += dt;
+    shared.frost.value += (this.chill - shared.frost.value) * Math.min(1, dt * (this.chill > shared.frost.value ? 5 : 1.2));
+    if (shared.frost.value < 0.004) shared.frost.value = 0;
     if (t >= 0) {
       t += dt;
       if (t >= DURATION) settle(form);
@@ -386,8 +402,19 @@ export function createShapeshifter(scene, hero, fox) {
     light.intensity = heat * (1.5 + Math.sin(shared.burnTime.value * 41) * 0.3);
   }
 
+  // A shower of embers at a point, where a blow lands.
+  function burst(at, count, speed) {
+    for (let i = 0; i < count; i++) {
+      v.set(sparks.rnd() - 0.5, sparks.rnd() * 0.9 - 0.2, sparks.rnd() - 0.5).multiplyScalar(speed * 2);
+      sparks.emit(at, v, i % 4 === 3 ? 1 : i % 4 === 2 ? 2 : 0);
+    }
+  }
+
   settle("hero");
   return {
+    burst,
+    /** How much frost covers her, 0 to 1. Creeps there over a moment. */
+    chill: 0,
     toggle,
     settle,
     update,

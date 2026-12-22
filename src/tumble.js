@@ -1,16 +1,25 @@
 // Knocked off her feet: plays the falling clip, then the one for getting up, over whatever a form was doing.
 // flat: seconds into the fall when she starts to get up, rate: how fast she gets up, end: seconds until she
-// is back on her feet. A form without a clip for getting up is blended straight into its standing pose.
+// is back on her feet. A form without a clip for getting up is blended straight into its standing pose. start(true) leaves her lying until reset().
 import * as THREE from "three";
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
 export function createTumble({ fall, rise, flat, rate = 1, end }) {
   let time = -1;
+  let stay = false;
+
+  function reset() {
+    time = -1;
+    fall.stop();
+    rise?.stop();
+  }
 
   return {
     end,
-    start() {
+    reset,
+    start(forGood = false) {
+      stay = forGood;
       time = 0;
       for (const a of [fall, rise]) if (a) a.reset().play().timeScale = 0;
     },
@@ -18,10 +27,9 @@ export function createTumble({ fall, rise, flat, rate = 1, end }) {
     update(dt) {
       if (time < 0) return 0;
       time += dt;
+      if (stay) time = Math.min(time, flat);
       if (time >= end) {
-        time = -1;
-        fall.stop();
-        rise?.stop();
+        reset();
         return 0;
       }
       const into = smoothstep(time, 0, 0.08);
