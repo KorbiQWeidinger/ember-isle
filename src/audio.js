@@ -4,6 +4,8 @@ const HUSH = 0.35; // music level while the game waits
 const HUSH_TONE = 700; // Hz, everything above is muffled while the game waits
 
 export function createAudio() {
+  // iPhones play a page's sound like a ringtone: nothing at all in silent mode. This makes it count as music (iOS 17 and later).
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
   const ctx = new AudioContext();
   const master = ctx.createDynamicsCompressor(); // catches peaks when much sounds at once
   master.threshold.value = -8;
@@ -20,7 +22,7 @@ export function createAudio() {
     // "interrupted" is what Safari calls it after a phone call
     if (ctx.state !== "running" && !document.hidden) ctx.resume().catch(() => {});
   };
-  for (const type of ["pointerup", "touchend", "keydown"]) addEventListener(type, wake, true);
+  for (const type of ["pointerup", "touchend", "click", "keydown"]) addEventListener(type, wake, true);
   document.addEventListener("visibilitychange", () => (document.hidden ? ctx.suspend().catch(() => {}) : wake()));
 
   return {
