@@ -7,18 +7,22 @@
 // speed: m/s it walks on the spot. fire(): does it once and returns the s until it is done again.
 // unused: the game does not use it yet.
 import * as THREE from "three";
+import { createAudio } from "../audio.js";
 import { ember } from "../crystal.js";
 import { loadElder } from "../elder.js";
 import { loadElf } from "../elf.js";
 import { loadFox } from "../fox.js";
 import { loadGolem } from "../golem.js";
 import { loadInnkeeper } from "../innkeeper.js";
+import { LINES, lineFile } from "../innkeeper-lines.js";
 import { loadProp, PROPS } from "../props.js";
 import { GOLD, loadPieces, NEEDLES } from "../scenery.js";
+import { createSpeech } from "../speech.js";
 import { loadStaff } from "../staff.js";
 import { createBlade, HILT, LENGTH } from "../sword.js";
 import { CATALOGUE } from "./catalogue.js";
 
+let audio; // made with the first voice
 const PAUSE = 0.7; // s between two rounds of the same movement
 const { clamp } = THREE.MathUtils;
 
@@ -45,12 +49,13 @@ function performer(asset, moves, step) {
   };
 }
 
-function character(form, moves) {
+/** voice(): the loudness of what they are saying, or null while they say nothing (only for who can speak). */
+function character(form, moves, voice) {
   const root = new THREE.Group();
   root.add(form.root);
   form.update(0, 0);
   const clip = ([name, label], unused = false) => ({ name: label, unused, start: () => form.show(name), stop: () => form.show(null) });
-  return performer({ root, box: new THREE.Box3().setFromObject(root) }, moves(clip), (dt, speed) => form.update(dt, speed));
+  return performer({ root, box: new THREE.Box3().setFromObject(root) }, moves(clip), (dt, speed) => form.update(dt, speed, voice && { voice: voice() }));
 }
 
 async function hero() {
@@ -210,8 +215,29 @@ async function innkeeper() {
     },
     stop: () => him.take(null),
   });
-  return character(him, (clip) => [
+  const speech = createSpeech((audio ??= createAudio()));
+  let talks = false;
+  const says = ({ id, name, gesture }) => ({
+    name,
+    start() {
+      talks = true;
+      speech.load(lineFile(id)).catch(() => {});
+    },
+    fire() {
+      const length = speech.say(lineFile(id));
+      if (!length) return 0.1;
+      him.play(gesture);
+      return length + 2;
+    },
+    stop() {
+      talks = false;
+      speech.stop();
+      him.show(null);
+    },
+  });
+  const moves = (clip) => [
     { name: "Stand" },
+    ...LINES.map(says),
     { name: "Walk", speed: him.walkSpeed },
     { name: "Run", speed: him.runSpeed },
     strikes("hammer", "Hammer"),
@@ -222,7 +248,8 @@ async function innkeeper() {
       ["cheer", "Cheer"], ["bow", "Bow"], ["taunt", "Taunt"], ["block", "Block"], ["guard", "On guard"], ["hit", "Take a hit"],
     ].map((c) => clip(c)),
     { name: "Knocked down", fire: () => him.knockDown(false) + PAUSE, stop: () => him.standUp() },
-  ]);
+  ];
+  return character(him, moves, () => (talks ? speech.level() : null));
 }
 
 async function staff() {

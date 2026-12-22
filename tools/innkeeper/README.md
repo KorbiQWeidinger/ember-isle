@@ -23,3 +23,11 @@ npx -y @gltf-transform/cli@4 meshopt b.glb public/innkeeper.glb --level medium
 ```
 
 Getting up is the clip "Arise" from the heroine's file. The brass rings and the arm that brings the mug to his lips are in `src/innkeeper.js`.
+
+## Spoken lines
+
+Recorded with a ready-made ElevenLabs voice. Bring each to the same loudness and list it in `src/innkeeper-lines.js`; his gallery page then shows it as a move, and `src/speech.js` plays it and moves his mouth:
+
+```sh
+ffmpeg -i line.mp3 -af loudnorm=I=-16:TP=-1.5:LRA=9 -ar 44100 -ac 1 -b:a 96k public/voices/ferenc/<id>.mp3
+```

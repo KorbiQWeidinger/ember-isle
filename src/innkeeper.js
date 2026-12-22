@@ -101,6 +101,7 @@ export async function loadInnkeeper(url = "./innkeeper.glb", toolsUrl = "./props
     if (!o.isMesh) return;
     skin ??= o.isSkinnedMesh ? o : undefined;
     o.frustumCulled = false;
+    o.castShadow = o.receiveShadow = true;
     o.material.color.setScalar(1.12);
   });
   const bone = (name) => model.getObjectByName(name);
