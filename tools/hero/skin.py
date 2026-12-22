@@ -86,7 +86,11 @@ def unwrap(V, F):
     key = np.where(ear, 1 + (fm @ en < 0) + 2 * (c[:, 0] < 0), 0)
     under = ~ear & (fn[:, 2] / (np.linalg.norm(fn, axis=1) + 1e-12) < -.60) & (c[:, 2] < 1.425) & (c[:, 1] > .0) & (c[:, 2] > 1.34)
     under &= ~((c[:, 2] > 1.375) & (c[:, 2] < 1.408) & (fn[:, 2] / (np.linalg.norm(fn, axis=1) + 1e-12) > -.88))
+    under &= (c[:, 2] < 1.408) | (np.abs(c[:, 0]) < .024) & (c[:, 1] > .09)                  # the nose only, so its chart stays small
     key = np.where(under, 5 + (c[:, 2] > 1.375) + (c[:, 2] > 1.408), key)
+    # inside of the nostrils: walls that look back at the head would land on top of the wings
+    away = (fn[:, 0] * c[:, 0] + fn[:, 1] * (c[:, 1] - .010)) / (np.linalg.norm(fn, axis=1) * np.hypot(c[:, 0], c[:, 1] - .010) + 1e-12)
+    key = np.where((key == 0) & (away < .10) & (np.abs(c[:, 0]) < .022) & (c[:, 1] > .095) & (c[:, 2] > 1.408) & (c[:, 2] < 1.430), 9, key)
     az = np.arctan2(V[F][..., 0], V[F][..., 1] - .010)
     key = np.where((key == 0) & (np.ptp(az, axis=1) > 2.5), 8, key)                         # strip across the back of the head
     u, F, K = split(V, F, key)
@@ -109,6 +113,8 @@ def unwrap(V, F):
         if q.any():
             P = V[q][:, :2]
             uv[q] = np.stack([x0 + (P[:, 0] - P[:, 0].min()) * [2000, 3500, 5000][i - 5], y0 + (P[:, 1].max() - P[:, 1]) * [2000, 3500, 5000][i - 5]], 1)
+    q = K == 9
+    uv[q] = np.stack([850 + (V[q][:, 0] + .018) * 3500, 1762 + (1.432 - V[q][:, 2]) * 3500], 1)
     q = K == 8
     uv[q] = np.stack([1000 + (V[q][:, 0] + .1) * 1500, 1762 + (1.62 - V[q][:, 2]) * 550], 1)
     return V, F, uv, K
