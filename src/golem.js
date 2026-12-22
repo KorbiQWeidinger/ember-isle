@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { KNEE_DOWN, kneelClip } from "./kneel.js";
 import { createSlam, REACH } from "./slam.js";
 
 export const GOLEM_RADIUS = 0.85;
@@ -48,7 +49,7 @@ function glowing(material, uniforms, box) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vGlowPos;\nvarying vec3 vRest;\nuniform vec3 restFrom;\nuniform float restSize;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvRest = (position - restFrom) / restSize;\nvGlowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", CRACKS + "#include <common>\nvarying vec3 vGlowPos;\nvarying vec3 vRest;\nuniform float wounds;\nuniform float glow;\nuniform vec3 fist;\nuniform float charge;\nuniform float hurt;\nuniform float ember;\nuniform vec3 wound;")
+      .replace("#include <common>", CRACKS + "#include <common>\nvarying vec3 vGlowPos;\nvarying vec3 vRest;\nuniform float wounds;\nuniform float glow;\nuniform vec3 fist;\nuniform float charge;\nuniform float hurt;\nuniform float ember;\nuniform float freed;\nuniform vec3 wound;")
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
@@ -57,7 +58,9 @@ function glowing(material, uniforms, box) {
         float ice = smoothstep(0.25, 0.6, (skin.b - skin.r) / max(light, 0.02)) * smoothstep(0.03, 0.25, light);
         float rune = smoothstep(0.55, 0.85, min(skin.r, skin.b));
         float held = charge * (1.0 - smoothstep(0.15, 0.95, distance(vGlowPos, fist)));
-        totalEmissiveRadiance += vec3(0.10, 0.62, 0.95) * (ice * (0.25 + light) + rune * 0.8) * (glow * (1.0 - 0.75 * wounds) + held * 1.6);
+        // Freed, his ice is amber, the colour of the crystal he guards.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.36, 0.07) * light * 0.8, freed * max(ice, 0.12));
+        totalEmissiveRadiance += mix(vec3(0.10, 0.62, 0.95), vec3(0.9, 0.26, 0.03), freed) * (ice * (0.25 + light) + rune * 0.8) * (glow * (1.0 - 0.75 * wounds) + held * 1.6);
         diffuseColor.rgb *= 1.0 - 0.45 * wounds * ice;
         totalEmissiveRadiance += vec3(0.05, 0.45, 0.80) * held * (0.25 + 2.0 * light);
         if (wounds > 0.0) {
@@ -105,16 +108,17 @@ function softShadow() {
  * onShake(power): 0 to 1, already weakened by distance.
  * home: where he stands guard; the default is left of the cottage, facing the start.
  * territory: m from home; further out he gives up. asleep: he stands dark and still, and nothing can hurt him, until wake().
- * returns: whether he comes back some time after his defeat. onDefeat(): his last health is gone and he begins to fall.
+ * returns: whether he comes back some time after his defeat. kneels: beaten, he goes down on one knee and stays there,
+ * until free() takes the winter out of him, instead of breaking apart. onDefeat(): his last health is gone and he begins to fall.
  */
 export async function loadGolem(scene, {
   props, onHit, onShake, onDefeat, url = "./golem.glb",
-  home = { x: -6.5, z: -15, heading: 0.35 }, territory = 14, asleep = false, returns = true,
+  home = { x: -6.5, z: -15, heading: 0.35 }, territory = 14, asleep = false, returns = true, kneels = false,
 }) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const root = new THREE.Group();
   root.add(gltf.scene);
-  const uniforms = { glow: { value: 0.5 }, fist: { value: new THREE.Vector3() }, charge: { value: 0 }, hurt: { value: 0 }, wounds: { value: 0 }, ember: { value: 1 }, wound: { value: new THREE.Vector3() } };
+  const uniforms = { glow: { value: 0.5 }, fist: { value: new THREE.Vector3() }, charge: { value: 0 }, hurt: { value: 0 }, wounds: { value: 0 }, ember: { value: 1 }, wound: { value: new THREE.Vector3() }, freed: { value: 0 } };
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
@@ -129,7 +133,10 @@ export async function loadGolem(scene, {
   const slam = createSlam(scene);
   const bone = (n) => gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName("mixamorig:" + n));
   const rightHand = bone("RightHand");
+  const spine = bone("Spine1");
   const smoking = [bone("LeftArm"), bone("RightArm"), bone("Spine2")];
+
+  if (kneels) gltf.animations.push(kneelClip(gltf.scene, gltf.animations, bone));
 
   // This file moves every clip itself, so the mixer only blends.
   const mixer = new THREE.AnimationMixer(gltf.scene);
@@ -147,7 +154,7 @@ export async function loadGolem(scene, {
   const pos = new THREE.Vector3(home.x, 0, home.z);
   const p = new THREE.Vector3();
   let heading = home.heading;
-  let state = asleep ? "asleep" : "guard"; // asleep, guard, turn, roar, chase, slam, rest, stagger, home, dead, gone, rise
+  let state = asleep ? "asleep" : "guard"; // asleep, guard, turn, roar, chase, slam, rest, stagger, home, dead, gone, rise, kneel
   let since = 0; // s in this state
   let speed = 0;
   let calm = 0;
@@ -163,6 +170,8 @@ export async function loadGolem(scene, {
   let mist = 0;
   let glow = asleep ? 0 : 0.5;
   let health = GOLEM_HEALTH;
+  let breath = 0;
+  let freed = false; // the winter has left him
   let taken = 0; // damage in this opening
 
   function enter(name) {
@@ -189,7 +198,7 @@ export async function loadGolem(scene, {
   }
   let weak = 0; // 0 unhurt, 1 defeated
   const sleeping = () => state === "asleep";
-  const fallen = () => state === "dead" || state === "gone" || state === "rise";
+  const fallen = () => state === "dead" || state === "gone" || state === "rise" || state === "kneel";
   const open = () => (state === "slam" && since > IMPACT + 0.12) || state === "rest" || state === "stagger";
 
   function turnTo(want, rate, dt) {
@@ -289,6 +298,12 @@ export async function loadGolem(scene, {
         root.visible = false;
         enter("gone");
       }
+    } else if (state === "kneel") {
+      turnTo(towards, since < KNEE_DOWN ? 1.2 : 0, dt);
+      if (since >= KNEE_DOWN && since - dt < KNEE_DOWN) {
+        shake(0.7, player);
+        slam.step(pos.x + Math.sin(heading) * 0.4, pos.z + Math.cos(heading) * 0.4);
+      }
     } else if (state === "gone") {
       if (returns && since > RETURN_AFTER && !inTerritory) {
         pos.set(home.x, 0, home.z);
@@ -366,7 +381,11 @@ export async function loadGolem(scene, {
     idle.setEffectiveWeight((1 - move) * share);
     walk.setEffectiveWeight(move * (1 - r) * share);
     run.setEffectiveWeight(move * r * share);
+    // On his knee he breathes. The mixer leaves a still pose alone, so the last breath is taken back first.
+    spine.rotateX(-breath);
     mixer.update(0);
+    breath = state === "kneel" ? 0.03 * smoothstep(since, KNEE_DOWN, 3) * Math.sin(since * 1.5) : 0;
+    spine.rotateX(breath);
   }
 
   function light(dt, player) {
@@ -377,7 +396,8 @@ export async function loadGolem(scene, {
     uniforms.wounds.value += (weak - uniforms.wounds.value) * Math.min(1, dt * (weak > uniforms.wounds.value ? 8 : 0.7));
     uniforms.ember.value = fallen() ? Math.max(0, 1 - since / 3) : 0.85 + 0.15 * Math.sin(idleTime * 5);
     if (open()) want = 0.06;
-    if (fallen() || sleeping()) want = 0;
+    if (fallen() || sleeping()) want = freed ? 0.5 + 0.12 * Math.sin(since * 1.5) : 0;
+    uniforms.freed.value += ((freed ? 1 : 0) - uniforms.freed.value) * Math.min(1, dt * 0.9);
     uniforms.hurt.value *= Math.exp(-dt * 9);
     glow += (want - glow) * Math.min(1, dt * 5);
     uniforms.glow.value = glow;
@@ -405,7 +425,7 @@ export async function loadGolem(scene, {
     },
     /** He is falling or lies on the ground. */
     get falling() {
-      return state === "dead";
+      return state === "dead" || (state === "kneel" && since < 3.5);
     },
     /** Every hit counts now. */
     get open() {
@@ -441,8 +461,9 @@ export async function loadGolem(scene, {
       if (health <= 0) {
         speed = 0;
         slam.warn(0);
-        play("fallback", { from: 0.45, hold: true });
-        enter("dead");
+        if (kneels) play("kneel", { hold: true });
+        else play("fallback", { from: 0.45, hold: true });
+        enter(kneels ? "kneel" : "dead");
         onDefeat?.();
         return loss;
       }
@@ -459,6 +480,21 @@ export async function loadGolem(scene, {
     /** Wakes him if he was loaded asleep: he turns to the player and roars, wherever she is. */
     wake() {
       if (sleeping()) enter("turn");
+    },
+    /** On his knee at once, for starting later in the story. */
+    kneel() {
+      health = 0;
+      play("kneel", { from: length(actions.kneel) - 0.3, hold: true });
+      enter("kneel");
+      since = 10;
+    },
+    /** Beaten and on his knee: his wounds close, and the ice in him turns to amber. */
+    free() {
+      freed = true;
+      health = GOLEM_HEALTH;
+    },
+    get freed() {
+      return freed;
     },
     /** The player is defeated: he loses interest, and his wounds close. */
     leave() {
@@ -482,7 +518,7 @@ export async function loadGolem(scene, {
     },
     /** Keeps the player from walking through him. */
     pushOut(position, radius) {
-      if (fallen()) return;
+      if (fallen() && state !== "kneel") return;
       const dx = position.x - pos.x;
       const dz = position.z - pos.z;
       const d = Math.hypot(dx, dz);
@@ -493,7 +529,7 @@ export async function loadGolem(scene, {
     },
     /** How far one can see from `from` towards `to` before he is in the way: 1 = all the way. */
     clearView(from, to) {
-      if (fallen()) return 1;
+      if (fallen() && state !== "kneel") return 1;
       const dx = to.x - from.x;
       const dz = to.z - from.z;
       const ox = from.x - pos.x;
@@ -504,7 +540,7 @@ export async function loadGolem(scene, {
       const disc = b * b - a * c;
       if (a < 1e-6 || c <= 0 || disc <= 0) return 1;
       const t = (-b - Math.sqrt(disc)) / a;
-      return t > 0 && t < 1 && from.y + (to.y - from.y) * t < HEIGHT ? t : 1;
+      return t > 0 && t < 1 && from.y + (to.y - from.y) * t < (state === "kneel" ? HEIGHT * 0.62 : HEIGHT) ? t : 1;
     },
   };
 }

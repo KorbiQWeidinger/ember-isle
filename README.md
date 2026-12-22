@@ -4,7 +4,8 @@ A free browser game, built for phones first (Three.js + Vite).
 
 **Chapter one, "Frost at the gate":** a golden evening at the edge of the village. The hero walks through the gate to the
 last burning ember crystal. It goes out, winter breaks over the island and the golem wakes. When he knocks her down for the
-first time she gets up as a fox. Once he is beaten the crystal burns again and the snow draws back. All of it without a word.
+first time she gets up as a fox. Beaten, he kneels, the crystal burns again, the snow draws back
+and the ice in him turns to amber. At the very end something with wings passes over her. All of it without a word.
 
 - **Phone:** drag on the left half to walk, push further to run. Drag on the right half to turn and tilt the camera.
   In Safari, Share → *Add to Home Screen* runs it full screen like an app.
@@ -42,6 +43,8 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/fox.js`: loads `public/fox.glb` and blends its clips by speed; prepared by `tools/fox/`.
 - `src/transform.js`: holds both forms and plays the burning leap between them.
 - `src/golem.js`: the first enemy: loads `public/golem.glb` (prepared by `tools/golem/`) and decides what he does.
+- `src/kneel.js`: makes the clip in which he goes down on his knee.
+- `src/wings.js`: the winged shadow at the end of chapter one, built in code.
 - `src/slam.js`: his ground slam: warning frost, wave, ice and dust.
 - `src/fight.js`: the player's attacks, wounds, recovery and starting again; forms fight if they have an `attack()`, see `src/elf.js`.
 - `src/sword.js`: the hero's ember blade, its grip and the streak behind it.

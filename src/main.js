@@ -16,6 +16,7 @@ import { loadScenery, SOLIDS } from "./scenery.js";
 import { createSky } from "./sky.js";
 import { createTerrain } from "./terrain.js";
 import { createShapeshifter } from "./transform.js";
+import { createWings } from "./wings.js";
 import { createAir } from "./winter.js";
 
 const params = new URLSearchParams(location.search);
@@ -45,6 +46,7 @@ const golemOptions = {
   territory: TERRITORY,
   asleep: true,
   returns: false,
+  kneels: true,
   onHit: knockPlayerDown,
   onShake: shakeCamera,
   onDefeat: () => chapter.golemBeaten(),
@@ -74,6 +76,7 @@ const chapter = createChapter({
   crown: scenery.crown,
   props,
   golem,
+  wings: createWings(scene),
   onShake: shakeCamera,
   onRumble: (power, ms) => controls.rumble(power, ms),
 });
@@ -294,7 +297,7 @@ function frame() {
   } else {
     player.pos.y += (ground - player.pos.y) * Math.min(1, dt * 12);
   }
-  if (!pose) chapter.update(dt, player.pos);
+  if (!pose) chapter.update(dt, player.pos, cam.yaw + Math.PI);
   props.update(dt, clock.elapsedTime);
   // Nothing can touch her in the burning leap between her forms.
   golem?.update(dt, player.pos, player.pos.y, safe <= 0 && !shifter.busy, down <= 0);
@@ -336,6 +339,7 @@ function frame() {
   cam.clear = clear < cam.clear ? clear : cam.clear + (clear - cam.clear) * Math.min(1, dt * 3);
   if (cam.clear < 0.999) camera.position.lerpVectors(cam.target, camera.position, cam.clear);
   camera.lookAt(cam.target);
+  camera.rotateX(chapter.lookUp);
   if (trauma > 0) {
     const s = trauma * trauma * (calmView.matches ? 0 : 1);
     const t = clock.elapsedTime;
