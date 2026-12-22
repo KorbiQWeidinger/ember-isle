@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 const MOODS = {
   //        horizon   above     top       fog       sun       sunI  sky       ground    fillI rim       rimI
-  warm: ["#f3c58c", "#cfa892", "#6f8fae", "#dcb58d", "#ffdcb0", 3.1, "#ffe6cc", "#a07c5c", 1.75, "#ffd0a0", 0.5],
+  warm: ["#f3c58c", "#cfa892", "#6f8fae", "#dcb58d", "#ffdcb0", 4.1, "#ffe6cc", "#a07c5c", 1.25, "#ffd0a0", 0.5],
   cold: ["#b9cbd8", "#7d98b0", "#36506e", "#a3b7c7", "#bcd4ee", 1.7, "#c3d8ee", "#66707e", 1.45, "#a8d0ff", 0.9],
 };
 const parse = (m) => m.map((v) => (typeof v === "string" ? new THREE.Color(v) : v));

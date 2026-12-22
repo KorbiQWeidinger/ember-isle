@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CLEARING, EDGE, GATE, HUB, SHRINE } from "./layout.js";
+import { CLEARING, EDGE, GATE, HUB, PATHS, SHRINE } from "./layout.js";
+import { SUN } from "./sky.js";
 import { edgeDistance, groundHeight, isOpenGround } from "./terrain.js";
 import { isTree, leafy, OAKS, PINES } from "./trees.js";
 import { wintry } from "./winter.js";
@@ -117,6 +118,22 @@ function plan() {
 
 export const ITEMS = plan();
 
+/** The evening sun falls through gaps in the forest onto the path: trees that would shade it throw no shadow. */
+const flat = Math.hypot(SUN.x, SUN.z);
+const [toSunX, toSunZ, rise] = [SUN.x / flat, SUN.z / flat, SUN.y / flat];
+const onPath = PATHS.flatMap((line) =>
+  line.slice(1).flatMap(([x, z], i) => [0, 0.25, 0.5, 0.75].map((k) => [THREE.MathUtils.lerp(line[i][0], x, k), THREE.MathUtils.lerp(line[i][1], z, k)])),
+);
+function shadesPath({ kind, x, z, s }) {
+  if (!isTree(kind)) return false;
+  const [wide, high] = kind.startsWith("oak") ? [4.4 * s, 10 * s] : [2.8 * s, 13 * s];
+  return onPath.some(([px, pz]) => {
+    const ahead = (x - px) * toSunX + (z - pz) * toSunZ;
+    const beside = Math.abs((x - px) * toSunZ - (z - pz) * toSunX);
+    return ahead > 0 && beside < wide + 1 && (ahead - wide) * rise < high;
+  });
+}
+
 // Heights in metres that keep the camera from looking through things.
 const TALL = { rock_standing: 2, rock_heap: 0.9, rock_mossy: 1.2, stump: 0.9, log: 0.9 };
 
@@ -207,6 +224,7 @@ export async function loadScenery(scene) {
       const place = new THREE.Matrix4().compose(new THREE.Vector3(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(up, it.turn), new THREE.Vector3(it.s, it.s, it.s));
       return {
         it,
+        casts: !shadesPath(it),
         at: [near, far ?? near, least ?? far ?? near].map((p) => new THREE.Matrix4().multiplyMatrices(place, p.base)),
         sphere: reach.clone().applyMatrix4(place),
         close: false,
@@ -228,7 +246,7 @@ export async function loadScenery(scene) {
       for (const c of copies) {
         const { it, sphere } = c;
         const away = Math.hypot(it.x - camera.position.x, it.z - camera.position.z);
-        if (Math.hypot(it.x - player.x, it.z - player.z) < CASTING) caster.setMatrixAt(casting++, c.at[1]);
+        if (c.casts && Math.hypot(it.x - player.x, it.z - player.z) < CASTING) caster.setMatrixAt(casting++, c.at[1]);
         if (away > fog + sphere.radius || !frustum.intersectsSphere(sphere)) continue;
         c.close = away < near * (c.close ? 1.08 : 1);
         const l = c.close ? 0 : away < FAR ? 1 : 2;

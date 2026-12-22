@@ -69,7 +69,7 @@ function createGround() {
         void main() {
           float d = length(vP);
           float n = vnoise(vP * 2.3 + seed) * 0.65 + vnoise(vP * 7.0 - seed) * 0.35;
-          float edge = d + (n - 0.5) * 0.7;
+          float edge = d + (n - 0.5) * 0.7 + (vnoise(vP * 3.7 + 11.0) - 0.5) * 0.5;
           vec4 c = vec4(0.0);
           if (warn > 0.0) {
             // Frost creeps outwards while the fist goes up, as far as the wave will reach.
@@ -80,7 +80,7 @@ function createGround() {
             c = mix(c, vec4(0.80, 0.94, 1.0, 0.95), rime * 1.6 * step(0.05, warn));
           }
           if (front >= 0.0) {
-            float reached = 1.0 - smoothstep(front - 0.15, front, edge);
+            float reached = 1.0 - smoothstep(front - 0.5, front + 0.1, edge);
             float away = 1.0 - smoothstep(reach * 0.55, reach, edge);
             float old = 1.0 - smoothstep(1.2, ${LINGER.toFixed(1)}, age + d * 0.15);
             // Wide cracks that split up into fine ones, jagged like broken earth.
@@ -95,7 +95,7 @@ function createGround() {
             float frost = reached * away * (0.25 + 0.55 * smoothstep(0.35, 0.8, n));
             c = vec4(mix(vec3(0.66, 0.78, 0.86), col, dark * step(0.001, width)), max(frost * 0.5, dark * reached * away) * old);
             // the wave itself
-            float crest = smoothstep(front - 0.75, front - 0.05, edge) * (1.0 - smoothstep(front, front + 0.10, edge));
+            float crest = smoothstep(front - 1.3, front - 0.2, edge) * (1.0 - smoothstep(front - 0.2, front + 0.35, edge)) * (0.35 + 0.65 * smoothstep(0.3, 0.6, vnoise(vP * 9.0)));
             crest *= 1.0 - smoothstep(reach - 0.4, reach + 0.4, front);
             c = mix(c, vec4(mix(vec3(0.20, 0.58, 0.80), vec3(0.85, 0.97, 1.0), crest), 1.0), crest * 0.65);
           }

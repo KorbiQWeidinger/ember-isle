@@ -94,7 +94,7 @@ PIECES = {
     "stump": dict(file="stump", height=0.95, levels=STONE, grade=late_moss),
     "log": dict(file="log", height=1.0, levels=STONE, grade=late_moss),
     "rock_heap": dict(file="heap", height=1.0, levels=STONE, grade=grey_stone),
-    "rock_mossy": dict(file="monolith", height=1.35, levels=STONE, grade=dark_moss),
+    "rock_mossy": dict(file="monolith", height=1.35, levels=[(5200, 1024, True), *STONE[1:]], grade=dark_moss),
     "rock_standing": dict(file="monolith", height=2.5, up="-z", slim=0.55, carve=True, levels=STONE, grade=dark_moss),
     "gate": dict(file="gate", height=5.6, levels=[(6500, 2048, True), (1300, 512, False)]),
     "stone_wall": dict(file="wall", height=0.9, levels=[(2000, 1024, True), (450, 512, True), (120, 256, False)], grade=dark_moss),
