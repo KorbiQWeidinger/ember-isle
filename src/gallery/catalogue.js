@@ -30,4 +30,6 @@ export const CATALOGUE = [
   { name: "Ice Block", kind: "piece", file: "ice_block", words: "winter frost" },
   { name: "Ice Wall", kind: "piece", file: "ice_wall", words: "winter frost cliff glacier" },
   { name: "Frozen Letters", kind: "piece", file: "ice_letters", words: "winter frost text ember isle" },
+  { name: "Village Elder", kind: "elder", words: "character wizard magic staff old man npc" },
+  { name: "Fox Staff", kind: "staff", words: "elder magic wizard weapon wood ember glow" },
 ];
