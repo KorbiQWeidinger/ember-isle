@@ -1,4 +1,4 @@
-// The hero: public/elf.glb, Korbi's Meshy elf prepared by tools/elf/build.py.
+// The hero: public/elf.glb, Korbi's Meshy "Emberleaf Wanderer" prepared by tools/elf/build.py.
 // Same interface as fox.js: { root, update(dt, speed), play(name), show(name), jump(), land(), walkSpeed, runSpeed }.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -7,7 +7,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 // Ground speeds the clips were made for (tools/elf/build.py prints them), so her feet do not slide.
 // Her left foot lands at the same point of both loops, so they stay in step while blending.
 const WALK_PACE = 1.31;
-const RUN_PACE = 4.51;
+const RUN_PACE = 4.4;
 const TOUCHDOWN = 0.7; // s into the jump clip where she lands; the rest is her straightening up
 
 export async function loadElf(url = "./elf.glb") {
@@ -18,7 +18,7 @@ export async function loadElf(url = "./elf.glb") {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
-    o.material.color.setScalar(1.6); // her texture is dark; this matches how she looks on Meshy
+    o.material.color.setScalar(1.15); // a little lift against the pale floor; more washes out her face
     if (o.material.map) o.material.map.anisotropy = 4;
   });
 

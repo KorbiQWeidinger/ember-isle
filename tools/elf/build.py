@@ -15,13 +15,13 @@ HEIGHT = 1.65  # metres, to the top of her hair
 # our name: Meshy's name, how it is set on the ground
 #   steps: loop, lowest point of every frame on the floor or above; first: by its first frame; low: by its lowest frame
 CLIPS = {
-    'walk': ('Walking', 'steps'), 'run': ('Running', 'steps'), 'strut': ('Confident_Strut', 'steps'),
-    'backstep': ('BackLeft_run_inplace', 'steps'), 'sneakback': ('Cautious_Crouch_Walk_Backward', 'steps'),
-    'backflip': ('Backflip', 'first'), 'cast': ('Charged_Spell_Cast_1', 'first'), 'sit': ('Chair_Sit_Idle_F', 'low'),
-    'rise': ('Arise', 'low'), 'knockback': ('BeHit_FlyUp_inplace', 'low'), 'shock': ('Electrocuted_Fall', 'first'),
-    'dead': ('dying_backwards', 'first'), 'fall': ('Climb_Attempt_and_Fall_5', 'low'),
+    'walk': ('Walking', 'steps'), 'run': ('Running', 'steps'), 'backstep': ('BackLeft_run_inplace', 'steps'),
+    'sneakright': ('Cautious_Crouch_Walk_Right_inplace', 'steps'), 'backflip': ('Backflip', 'first'),
+    'block': ('Block1', 'first'), 'guard': ('Block5', 'first'), 'cheer': ('Clapping_Run', 'first'), 'pushup': ('push_up', 'low'),
+    'rise': ('Arise', 'low'), 'knockback': ('BeHit_FlyUp_inplace', 'low'), 'dead': ('Dead', 'first'), 'fall': ('Fall3', 'low'),
     'climbup': ('climbing_up_wall', None), 'climbdown': ('climbing_down_wall', None), 'rope': ('Climb_Up_Rope', None),
-    'climbleft': ('Climb_Left_with_Both_Limbs_inplace', None), 'climbright': ('Climb_Right_with_Both_Limbs_inplace', None)}
+    'ladder': ('Fast_Ladder_Climb', None), 'climbleft': ('Climb_Left_with_Both_Limbs', None),
+    'climbright': ('Climb_Right_with_Both_Limbs_inplace', None)}
 
 raw = open(SRC, 'rb').read()
 n = struct.unpack('<I', raw[12:16])[0]
@@ -106,10 +106,10 @@ prim = g['meshes'][0]['primitives'][0]['attributes']
 P, J, W = read(prim['POSITION']).astype(float), read(prim['JOINTS_0']).astype(int), read(prim['WEIGHTS_0']).astype(float)
 IBM = read(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float)
 joints = np.array(skin['joints'])
-ARMATURE = nodes[ID['Armature']]
-UNIT = HEIGHT / P[:, 1].max() * ARMATURE['scale'][0]  # bones are in centimetres; this makes metres at her final size
-ARMATURE['scale'] = [UNIT] * 3
 hips = ID['Hips']
+ROOT = parent[hips]
+UNIT = HEIGHT / P[:, 1].max() * nodes[ROOT].get('scale', [1])[0]  # one bone unit in metres at her final size
+nodes[ROOT]['scale'] = [UNIT] * 3
 
 
 def clip(name):
@@ -120,7 +120,10 @@ def clip(name):
     for c in a['channels']:
         s, i, path = a['samplers'][c['sampler']], c['target']['node'], c['target']['path']
         k, v = read(s['input'])[:, 0].astype(float), read(s['output']).astype(float)
-        assert s.get('interpolation', 'LINEAR') == 'LINEAR' and path != 'scale'
+        assert s.get('interpolation', 'LINEAR') == 'LINEAR'
+        if path == 'scale':
+            assert abs(v - 1).max() < .01, (name, nodes[i]['name'])
+            continue
         if path == 'rotation':
             for j in range(1, len(v)):
                 if v[j] @ v[j - 1] < 0:
@@ -131,11 +134,11 @@ def clip(name):
 
 
 def world(T, R):
-    """Bone positions and turns in armature space (centimetres, y up, z forward)."""
+    """Bone positions and turns in armature space (y up, z forward)."""
     wT, wR = np.empty_like(T), np.empty_like(R)
     for i in order:
         p = parent.get(i)
-        if p is None or p == ID['Armature']:
+        if p is None or p == ROOT:
             wT[:, i], wR[:, i] = T[:, i], R[:, i]
         else:
             wT[:, i], wR[:, i] = wT[:, p] + rot(wR[:, p], T[:, i]), qmul(wR[:, p], R[:, i])
@@ -245,7 +248,7 @@ def idle(seconds=8):
     wT, wR = world(T, R)
     feet = {s: (wT[:, ID[s + 'Foot']].copy(), wR[:, ID[s + 'Foot']].copy()) for s in SOLE}
     breath, sway = np.sin(a * 2), np.sin(a)
-    T[:, hips] += np.stack([1.1 * sway, -.7 + .25 * breath, .3 * np.cos(a)], 1)
+    T[:, hips] += np.stack([.0135 * sway, -.0085 + .003 * breath, .004 * np.cos(a)], 1) / UNIT
     turn(R, 'Hips', about('z', -.012 * sway))
     turn(R, 'Spine', about('x', -.05 - .012 * breath))
     turn(R, 'Spine1', about('z', .014 * sway))
