@@ -33,7 +33,7 @@ def flow(p, n):
 def scale(p):
     """Size of a stroke in millimetres: fine on the muzzle, broad on the neck."""
     x, f, z = p.T
-    h = np.interp(f, [-150, -90, -40, 20, 70, 120, 160], [15, 14, 11.5, 8.5, 6, 4.2, 3.2])
+    h = np.interp(f, [-150, -90, -40, 20, 70, 120, 160], [16, 15, 14, 10, 6.5, 4.2, 3.2])
     on = ss(70, 110, z) * ss(26, 50, x)
     h = h * (1 - on) + 8 * on
     eye = np.linalg.norm(p - head.BALL, axis=1)
@@ -88,7 +88,7 @@ def groom(v, n, seed=3):
     x, f, z = p.T
     eye = head.lid_opening(p)
     ball = np.linalg.norm(p - head.BALL, axis=1)
-    amp = np.interp(f, [-70, 0, 40], [.06, .10, .15]) * h * ss(3, 15, np.where(ball < 50, eye, 99))
+    amp = np.interp(f, [-70, 0, 40], [.06, .15, .17]) * h * ss(3, 15, np.where(ball < 50, eye, 99))
     amp *= ss(3, 9, np.where(f > 48, np.abs(z - head.mouth_line(f)), 99)) * ss(158, 135, f)
     amp *= 1 - .9 * ss(94, 106, z) * (x > 36) * (n[:, 1] > .1)
     # Broad grooves along the large locks

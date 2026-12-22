@@ -72,7 +72,7 @@ def paint(p, n, fur=None):
     def pale_at(q, points=0., side=0.):
         """Above 0 where the coat is white, in millimetres from the border."""
         x, f, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
-        edge = np.interp(f, [-66, -40, -10, 25, 58, 80, 102, 125, 150, 172], [-30, 2, 9, -2, -15, -30, -42, -36, -30, -30])
+        edge = np.interp(f, [-66, -40, -10, 25, 58, 80, 102, 125, 150, 172], [-34, -12, -5, -7, -17, -30, -42, -36, -30, -30])
         r = q - top
         r = r - (r @ axis)[:, None] * axis
         throat = np.degrees(np.arctan2(x, r @ np.array([0, .755, -.656])))
@@ -99,8 +99,8 @@ def paint(p, n, fur=None):
     rim = 1.3 + 3.9 * ss(-9, 5, q @ up + .35 * (q @ out)) * ss(-26, 2, q @ out)                                             # thick upper lid, fine lower rim
     mix("black", ss(rim, rim - 1.6, lids) * ss(head.BALL_R + 12, head.BALL_R + 8, ball))
     # Mouth and the parting under the nose
-    lip = np.interp(f, [52, 90, 130], [1.0, 2.0, 2.6])                                  # thins out towards the corner
-    mix("black", ss(lip, lip * .5, np.abs(z - head.mouth_line(f))) * ss(51, 66, f) * (x < 52))
+    lip = np.interp(f, [52, 90, 130], [1.2, 2.0, 2.4])                                  # thins out towards the corner
+    mix("black", ss(lip, lip * .5, np.abs(z - head.mouth_line(f))) * ss(62, 74, f) * (x < 52))
     dots = [(19, 126, -43), (21, 118, -47), (22, 109, -45), (18, 135, -47), (20, 113, -52)]
     mix("brown", .75 * ss(1.7, .7, np.min([np.hypot(f - b, z - c) for a, b, c in dots], 0)) * (x > 10))
     mix("black", ss(2.2, 1.0, x) * ss(150, 156, f) * (z < -42) * (z > head.mouth_line(f) - 1))
@@ -130,26 +130,26 @@ def paint(p, n, fur=None):
     mix("black", on * ss(.48, .70, u + tint * .03))                                    # dark tip
     mix("black", on * ss(.88, .98, across) * ss(-8, -3, v) * ss(10, 5, v) * ss(.25, .4, u))            # and edge
     mix("brown", deep)
-    mix("black", deep * ss(-2, -14, v) * .85)
+    mix("black", deep * ss(-4, -20, v) * .75)
     mix("cream", ss(2.2, .8, tuft))
     # Large locks: dark at the root, bright at the point; and shade under the jaw
     pale = ss(.35, .75, c.min(1))[:, None]
     root = (ss(3, 1, near_lock) * ss(.62, .12, far) * np.where(number >= first, ss(.05, .30, far), 1))[:, None]
-    c = c * (1 - root * (1 - (np.array([.72, .56, .48]) * (1 - pale) + np.array([.87, .82, .79]) * pale)))
+    c = c * (1 - root * (1 - (np.array([.72, .56, .48]) * (1 - pale) + np.array([.90, .86, .85]) * pale)))
     g = fur_module.groove(number, far, across_lock)
     fine = .5 + .5 * np.sin(2 * np.pi * (4.3 * across_lock + number * .37 + .3 * np.sin(4 * far)))
     on_lock = (ss(2.5, .5, near_lock) * ss(.05, .3, far))[:, None]
-    c = c * (1 - on_lock * ((1 - g) * .8 + (1 - fine) * .3)[:, None] * (np.array([.20, .28, .30]) * (1 - pale) + np.array([.09, .12, .14]) * pale))
+    c = c * (1 - on_lock * ((1 - g) * .8 + (1 - fine) * .3)[:, None] * (np.array([.20, .28, .30]) * (1 - pale) + np.array([.09, .10, .09]) * pale))
     glow = (ss(2, .5, near_lock) * ss(.55, 1, far))[:, None] * (1 - pale) * .35
     c = c + (np.array([240, 172, 112]) / 255 - c) * glow
-    c = c * (1 - (ss(.1, -.8, n[:, 2]) * ss(-60, -76, z) * ss(-60, 10, f))[:, None] * np.array([.16, .20, .23]))
+    c = c * (1 - (ss(.1, -.8, n[:, 2]) * ss(-60, -76, z) * ss(-60, 10, f))[:, None] * np.array([.17, .19, .18]))
     # Strokes: lighter towards their points, darker where they part; deep hollows get a soft shade
     pale = ss(.35, .75, c.min(1))[:, None]                              # white fur has warm, light shadows
     bare = ss(.16, .28, c.max(1))[:, None]                              # nothing on black
-    part = np.array([.70, .58, .54]) * (1 - pale) + np.array([.88, .83, .80]) * pale
+    part = np.array([.70, .58, .54]) * (1 - pale) + np.array([.91, .88, .87]) * pale
     c = c * (1 - bare * (1 - part) * ((.75 - .2 * pale[:, 0]) * ss(.62, .22, H))[:, None])
     c = c + (np.array([255, 226, 180]) / 255 - c) * (bare * (1 - pale) * (.20 * ss(.62, .95, H))[:, None])
     c = c * (1 + bare * (1 - .6 * pale) * .055 * tint[:, None])
-    dark = np.array([.74, .66, .62]) * (1 - pale) + np.array([.82, .76, .73]) * pale
+    dark = np.array([.74, .66, .62]) * (1 - pale) + np.array([.82, .78, .78]) * pale
     c = c * (1 - (1 - dark) * np.clip(hollow(p, n) * 1.25, 0, 1)[:, None])
     return np.clip(c, 0, 1)

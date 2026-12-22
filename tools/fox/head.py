@@ -13,7 +13,7 @@ import numpy as np
 BALL = np.array([40., 27.5, 25.])      # eyeball, a third larger than measured: a game fox needs readable eyes
 BALL_R = 28.
 GAZE = np.array([.43, .90, .0]); GAZE /= np.linalg.norm(GAZE)
-EAR_IN, EAR_OUT, EAR_TIP = np.array([42., -42, 114]), np.array([113., -94, 76]), np.array([122., -80, 212])
+EAR_IN, EAR_OUT, EAR_TIP = np.array([42., -42, 114]), np.array([118., -96, 74]), np.array([130., -84, 230])
 
 
 def ln(v):
@@ -66,10 +66,10 @@ def lid_opening(p):
     q = p - BALL.astype(np.float32)
     g = np.maximum(q @ GAZE, 1e-3)
     a, b = np.degrees(np.arctan2(q @ out, g)), np.degrees(np.arctan2(q @ up, np.hypot(q @ out, g)))
-    a0, b0, a1, b1 = -54., -11., 57., 13.            # inner (tear duct) and outer corner
+    a0, b0, a1, b1 = -54., -10., 57., 12.            # inner (tear duct) and outer corner
     t = np.clip((a - a0) / (a1 - a0), 0, 1)
     base = b0 + (b1 - b0) * t
-    hi = base + 33 * np.clip(4 * t ** .75 * (1 - t), 0, 1) ** .80
+    hi = base + 33 * np.clip(4 * t ** .66 * (1 - t), 0, 1) ** .80
     lo = base - 25 * np.clip(4 * t ** 1.15 * (1 - t), 0, 1) ** .95
     k = BALL_R * np.pi / 180
     return np.maximum(np.maximum(b - hi, lo - b), np.maximum(a0 - a, a - a1)) * k * .8
@@ -124,7 +124,7 @@ def lock(p, a, c, b, w, face, thin=.42, along=False):
     side = np.cross(t, n)
     side = side / np.maximum(ln(side), 1e-4)[..., None]
     nn = np.cross(side, t)
-    wide = w * (1 - g ** 1.9) * (.72 + .5 * np.sin(np.pi * np.minimum(g * 1.15, 1))) + 1.0
+    wide = w * (1 - g ** 2.8) * (.70 + .5 * np.sin(np.pi * np.minimum(g * 1.05, 1))) + 1.6
     deep = wide * thin
     x, y, over = (q * side).sum(-1), (q * nn).sum(-1), (q * t).sum(-1) * ((g < .001) | (g > .999))
     y = y + .35 * thin * np.abs(x) * np.clip(1.6 - np.abs(x) / wide, 0, 1)          # a soft ridge along the middle
@@ -172,16 +172,16 @@ def split(rows, seed):
 
 # Locks: root, a point it bends past, tip, half width, outer side.
 # The cheek ruff fans out from below the eye and the corner of the mouth; UNDER is its second layer.
-CHEEK = [((76, 10, 18), (122, -16, 34), (144, -84, 36), 24, (.8, .5, .4)),
-         ((84, 16, -4), (140, -8, 4), (168, -86, -6), 29, (.8, .6, .1)),
-         ((80, 22, -28), (138, 2, -30), (170, -72, -54), 31, (.8, .6, -.1)),
-         ((66, 28, -48), (118, 10, -62), (144, -48, -106), 29, (.7, .6, -.4)),
-         ((46, 34, -60), (82, 18, -90), (94, -26, -142), 26, (.5, .7, -.5)),
-         ((22, 34, -66), (40, 22, -102), (40, -14, -150), 23, (.2, .8, -.6))]
+CHEEK = [((74, 12, 20), (122, -14, 38), (150, -86, 38), 23, (.8, .5, .4)),
+         ((82, 18, 0), (142, -8, 8), (180, -88, -2), 28, (.8, .6, .1)),
+         ((80, 24, -24), (136, 4, -28), (164, -74, -54), 29, (.8, .6, -.1)),
+         ((64, 30, -44), (106, 12, -62), (124, -48, -108), 27, (.7, .6, -.4)),
+         ((44, 36, -58), (72, 20, -90), (76, -24, -140), 24, (.5, .7, -.5)),
+         ((22, 36, -66), (36, 22, -102), (30, -12, -146), 21, (.2, .8, -.6))]
 UNDER = [((86, -24, 26), (138, -60, 34), (150, -134, 14), 29, (.9, .3, .3)),
          ((90, -16, -8), (152, -46, -14), (170, -122, -52), 33, (.9, .4, 0)),
-         ((80, -8, -42), (138, -30, -66), (148, -94, -122), 33, (.8, .4, -.4)),
-         ((54, 0, -70), (94, -14, -112), (92, -64, -168), 29, (.5, .6, -.6))]
+         ((78, -8, -42), (126, -30, -68), (130, -94, -124), 31, (.8, .4, -.4)),
+         ((54, 0, -70), (82, -14, -112), (76, -64, -166), 27, (.5, .6, -.6))]
 
 
 def ear_at(u, w, v):
@@ -202,11 +202,10 @@ def ear_at(u, w, v):
 
 # Fringe inside the ear, laid from both edges over the dark hollow
 EAR_TUFT = [(ear_at(*a)[0], ear_at(*c)[0], ear_at(*b)[0], w, ear_at(*a)[1]) for a, c, b, w in (
-    ((-.10, .06, 7), (.08, .16, 15), (.24, .46, 6), 9.5), ((.02, .05, 7), (.20, .14, 14), (.40, .48, 4), 9.5),
-    ((.15, .05, 6), (.32, .15, 12), (.52, .50, 2), 8.5), ((.28, .05, 5), (.45, .16, 10), (.66, .52, 0), 7.5),
-    ((.42, .06, 4), (.58, .18, 7), (.78, .50, -2), 6), ((-.12, .34, 9), (.03, .38, 17), (.17, .56, 7), 9),
-    ((-.12, .60, 8), (.01, .62, 15), (.13, .70, 6), 8), ((-.04, .95, 4), (.12, .88, 11), (.27, .72, 4), 7),
-    ((.12, .96, 3), (.27, .92, 8), (.41, .76, 2), 5.5))]
+    ((-.10, .05, 6), (.10, .18, 13), (.27, .50, 5), 11), ((.06, .05, 6), (.22, .13, 12), (.34, .36, 5), 8),
+    ((.12, .05, 5), (.36, .20, 11), (.58, .56, 1), 10.5), ((.30, .05, 4), (.46, .13, 8), (.60, .34, 1), 7),
+    ((.38, .06, 3), (.60, .20, 6), (.83, .52, -3), 7.5), ((-.12, .38, 8), (.05, .44, 15), (.22, .64, 6), 10),
+    ((-.12, .66, 7), (.02, .66, 13), (.11, .78, 6), 7), ((-.02, .95, 3), (.16, .86, 10), (.36, .66, 3), 8.5))]
 # Small locks that lead from the face into the ruff
 TEMPLE = [((70, -18, 64), (92, -34, 76), (102, -68, 68), 12, (.8, .3, .5)), ((78, -4, 46), (104, -24, 56), (118, -64, 46), 14, (.8, .4, .4)),
           ((82, 8, 26), (110, -10, 36), (130, -54, 24), 15, (.8, .5, .2)), ((82, 26, -10), (114, 10, -8), (136, -30, -18), 14, (.8, .6, 0)),
@@ -297,7 +296,7 @@ def skin(p):
     f, z = p[..., 1], p[..., 2]
     d = ell(p, (0, -30, 36), (88, 84, 67))                                  # skull
     d = smin(d, ell(p, (0, 20, 27), (62, 44, 39)), 34)                      # forehead
-    d = smin(d, ell(p, (54, -6, -18), (54, 62, 48), (.35, 1, 0)), 42)         # cheek
+    d = smin(d, ell(p, (55, -6, -10), (54, 60, 42), (.35, 1, 0)), 42)         # cheek
     d = smin(d, cap(p, (0, -62, -26), (0, -152, -130), *NECK), 34)         # neck
     d = add_locks(d, p, RUFF, 2.5, thin=.46)
     # Muzzle: a wedge, flat on top, with full lips
@@ -307,7 +306,7 @@ def skin(p):
     d = smin(d, m, 34)
     d = smin(d, cap(p, (0, 30, -46), (0, 122, -62), 42, 17), 11)
     d = smin(d, ell(p, (0, 139, -66.5), (16, 18, 15.5)), 10)                    # chin
-    d = smin(d, ell(p, (0, 74, -60), (33, 56, 27)), 16)                     # jowls
+    d = smin(d, ell(p, (0, 74, -60), (29, 56, 26)), 16)                     # jowls
     d = smin(d, cap(p, (0, 52, -70), (0, -40, -112), 33, 46), 30)           # throat
     d = smin(d, cap(p, (0, 40, 40), (0, 98, 2), 22, 14), 26)
     d = smin(d, cap(p, (0, 98, 2), (0, 148, -20), 14, 9.5), 14)            # bridge of the nose
@@ -328,8 +327,8 @@ def skin(p):
     d = add_locks(d, p, CROWN, 6)
     d = smax(d, -np.maximum(np.maximum(lid_opening(p), BALL_R - 5 - ball), ball - BALL_R - 12), 1.8)
     # Mouth: a groove of even depth that turns up into a smile
-    groove = np.maximum(np.abs(z - mouth_line(f)) - .9, -(d + 6))
-    d = smax(d, -np.maximum(groove, 52 - f), 3.4)
+    groove = np.maximum(np.abs(z - mouth_line(f)) - .9, -(d + 6 * np.clip((f - 62) / 30, 0, 1)))
+    d = smax(d, -np.maximum(groove, 64 - f), 3.0)
     groove = np.maximum(np.abs(raw) - .6, -(d + 3))
     d = smax(d, -np.maximum(groove, np.maximum(z + 44, mouth_line(f) - z)), 3)  # below the nose
     return smax(d, -ell(p, (0, 171, -35.5), (17.0, 13, 13.4)), 1.5)         # seat of the nose
@@ -353,7 +352,7 @@ def nose(p):
     return smax(d, -np.maximum(np.abs(x) - .3, np.maximum(-(d + 1.8), z + 34)), 1.5)
 
 
-FIELDS = {"skin": (skin, (-215, 175), (-215, 224), 196), "nose": (nose, (150, 186), (-56, -14), 24)}
+FIELDS = {"skin": (skin, (-215, 175), (-215, 246), 196), "nose": (nose, (150, 186), (-56, -14), 24)}
 
 
 def slab(args):
