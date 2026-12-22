@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createControls } from "./controls.js";
+import { createControlsScreen } from "./controls-screen.js";
 import { loadElf } from "./elf.js";
 import { loadFox } from "./fox.js";
 import { loadGolem } from "./golem.js";
@@ -81,6 +82,7 @@ await renderer.compileAsync(scene, camera); // no hitch at the first switch
 const props = loadProps(scene);
 
 const controls = createControls(renderer.domElement);
+const controlsScreen = createControlsScreen();
 
 // The golem streams in after the game has started. ?golem=off leaves him out.
 let golem = null;
@@ -182,9 +184,15 @@ const move = new THREE.Vector3();
 
 function frame() {
   const realDt = Math.max(Math.min(clock.getDelta(), 1 / 20), 1 / 240);
+  const input = controls.read(realDt);
+  // The world waits while the controls screen is open.
+  if (controlsScreen.update(input)) {
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = slowMo > 0 ? realDt * 0.08 : realDt;
   slowMo -= realDt;
-  const input = controls.read(realDt);
   down -= dt;
   safe -= dt;
   if (down > 0) Object.assign(input, { x: 0, y: 0, jump: false, transform: false });
