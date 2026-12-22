@@ -54,9 +54,11 @@ export function createFootprints(scene) {
         ${WINTER_FIELD}
         // The sole of a boot, narrower between ball and heel: -1 where it pressed the snow down, above 0 where that swelled up.
         float deep(vec2 p) {
-          float waist = 0.50 - 0.13 * exp(-pow((p.y + 0.18) * 4.5, 2.0)) - 0.06 * smoothstep(0.0, -0.8, p.y);
-          float d = length(vec2(p.x / waist, p.y / 0.92));
-          return smoothstep(0.55, 1.12, d) - 1.0 + 0.30 * smoothstep(0.9, 1.1, d) * (1.0 - smoothstep(1.1, 1.5, d));
+          float waist = 0.46 - 0.09 * exp(-pow((p.y + 0.2) * 4.0, 2.0)) - 0.08 * smoothstep(0.0, -0.8, p.y);
+          // A square heel, a rounder toe.
+          float round = p.y > 0.0 ? 2.2 : 3.2;
+          float d = pow(pow(abs(p.x + 0.05 * p.y) / waist, round) + pow(abs(p.y) / 0.92, round), 1.0 / round);
+          return smoothstep(0.55, 1.12, d) - 1.0 + 0.22 * smoothstep(0.9, 1.1, d) * (1.0 - smoothstep(1.1, 1.5, d));
         }
         void main() {
           if (vAge > 1.0) discard;
@@ -64,7 +66,7 @@ export function createFootprints(scene) {
           float here = deep(p);
           // The walls of the print, lit by the low sun: towards it they are in shade, opposite they catch the light.
           vec2 rise = vec2(deep(p + vec2(0.04, 0.0)) - here, deep(p + vec2(0.0, 0.04)) - here) / 0.04;
-          float light = clamp(1.0 - dot(rise, normalize(vToSun)) * 0.13, 0.55, 1.14);
+          float light = clamp(1.0 - dot(rise, normalize(vToSun)) * 0.14, 0.55, 1.05);
           float pit = clamp(-here, 0.0, 1.0);
           vec3 k = light * mix(vec3(1.0), vec3(0.46, 0.58, 0.80), pit);
           float a = winterAt(vWinterPos).x * (1.0 - smoothstep(0.55, 1.0, vAge)) * (1.0 - smoothstep(18.0, 30.0, vAway));

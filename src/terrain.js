@@ -526,10 +526,12 @@ export async function createTerrain(scene, items) {
   const t = Object.fromEntries(pictures);
   const spots = spread(items);
   const areas = scatter(scene, leafGeometry(), leafMaterial(t.leaves), spots.leaves, RANGE.leaves);
-  const stony = wintry(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { settle: 0.9 });
+  const stony = wintry(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { settle: 0.9, foot: "0.0" }); // snowed under in winter
   areas.push(...scatter(scene, pebbleGeometry(), stony, spots.pebbles, 11, 5), ...scatter(scene, twigGeometry(), stony, spots.twigs, 14, 8));
   const { high: tall } = plants("grass");
-  areas.push(...scatter(scene, tuftGeometry(tall), plantMaterial(tuftMaterial(), { range: BLADES, high: tall, time }), spots.grass, BLADES, 5));
+  const blade = plantMaterial(tuftMaterial(), { range: BLADES, high: tall, time });
+  areas.push(...scatter(scene, tuftGeometry(tall), blade, spots.grass.filter((g) => g.s >= 0.5), BLADES, 5));
+  areas.push(...scatter(scene, tuftGeometry(tall, 18), blade, spots.grass.filter((g) => g.s < 0.5), BLADES, 7));
   for (const kind of ["grass", "fern", "mushrooms"]) {
     const { geometry, material, high } = plants(kind);
     areas.push(...scatter(scene, geometry, plantMaterial(material, { range: RANGE[kind], from: kind === "grass" ? BLADES : 0, high, time, tint: TINT[kind] }), spots[kind], RANGE[kind], kind === "grass" ? 9 : 7));
