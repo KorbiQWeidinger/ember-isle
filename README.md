@@ -50,9 +50,12 @@ npm run build    # output in dist/; pushing to main deploys GitHub Pages
 - `src/cottage.js`: the cottage's chimney smoke and lamp light.
 - `src/lantern.js`: the stone lantern's flame, sparks and firelight.
 - `src/crystal.js`: the floating crystal's inner fire, its moving rings, embers and light.
+- `src/audio.js`: the way out for music and sounds; starts them after the first click, tap or key press.
+- `src/music.js`: the moods "calm", "frost", "fight" and "warm", their tracks in `public/music/` and how they blend.
 - `src/main.js`: scene, lighting, floor, movement and the follow camera.
 - `tools/`: how the model is generated from the character sheet (see `tools/README.md`);
   `tools/lantern/`, `tools/cottage/` and `tools/crystal/` build the scenery in Blender;
+  `tools/music/` plays the sketches of the music;
   `tools/controls-screen/` carves the pictures for the controls screen.
 
 The first scout (`src/scout.js`, `public/scout.glb`) is kept but not loaded.
