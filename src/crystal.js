@@ -1,7 +1,10 @@
 // The living part of the crystal shrine: the gem's inner fire, its floating and
 // turning, the two rings, embers and the light it throws. The models come from
-// public/props/crystal.glb (see tools/crystal/). It is scenery only, for now.
+// public/props/crystal.glb (see tools/crystal/). The story puts its fire out and lights it again, see chapter.js.
 import * as THREE from "three";
+
+/** power: 1 burning, 0 dead and grey; above 1 it blazes. */
+export const ember = { power: 1 };
 
 const CENTRE_Y = 0.93; // middle of the crystal
 const RING_DROP = 0.04; // the rings hang a little below the middle
@@ -79,6 +82,7 @@ function gemMaterial(geometry, uniforms) {
     /* glsl */ `
     uniform float uTime;
     uniform float uPulse;
+    uniform float uPower;
     uniform vec4 uPlanes[${planes.length}];
     varying vec3 vP;
     varying vec3 vN;
@@ -128,14 +132,19 @@ function gemMaterial(geometry, uniforms) {
       float edge = smoothstep(0.03, 0.16, vEdge);
       c = mix(c, vec3(1.15, 0.40, 0.045), edge * 0.7);
 
+      // Without its fire it is smoky glass with frozen veins.
+      vec3 dead = mix(vec3(0.016, 0.024, 0.036), vec3(0.09, 0.14, 0.20), min(vein, 1.0) * 0.6 + farEdge * 0.3);
+      dead = mix(dead, vec3(0.20, 0.28, 0.36), edge * 0.7);
+      c = mix(dead, c * max(uPower, 1.0), clamp(uPower, 0.0, 1.0));
+
       // Polished surface: whole facets flash when they mirror the bright sky.
       vec3 wn = normalize(vWorldN), wv = normalize(vWorldV);
       vec3 r = reflect(-wv, wn);
       float fres = 0.05 + 0.95 * pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 5.0);
       float sky = smoothstep(0.74, 0.90, dot(r, normalize(vec3(0.55, 0.62, 0.56))));
       sky += 0.7 * smoothstep(0.86, 0.95, dot(r, normalize(vec3(-0.80, 0.35, 0.30))));
-      c = mix(c, vec3(1.15, 0.62, 0.46), clamp(sky * 0.55, 0.0, 0.7));
-      c += vec3(0.75, 0.60, 0.50) * fres * 0.4;
+      c = mix(c, mix(vec3(0.30, 0.42, 0.55), vec3(1.15, 0.62, 0.46), min(uPower, 1.0)), clamp(sky * 0.55, 0.0, 0.7));
+      c += mix(vec3(0.35, 0.48, 0.60), vec3(0.75, 0.60, 0.50), min(uPower, 1.0)) * fres * 0.4;
       gl_FragColor = vec4(c, 1.0);
       ${OUTPUT}
     }`,
@@ -157,17 +166,18 @@ function runeMaterial(uniforms) {
     /* glsl */ `
     uniform float uTime;
     uniform float uPulse;
+    uniform float uPower;
     varying float vY;
     void main() {
       float wave = 0.5 + 0.5 * sin(vY * 16.0 - uTime * 1.6); // light climbing up the strokes
-      gl_FragColor = vec4(vec3(2.3, 1.45, 0.20) * (0.85 + 0.25 * uPulse + 0.35 * wave), 1.0);
+      gl_FragColor = vec4(mix(vec3(0.05, 0.06, 0.07), vec3(2.3, 1.45, 0.20) * (0.85 + 0.25 * uPulse + 0.35 * wave), min(uPower, 1.0)), 1.0);
       ${OUTPUT}
     }`,
   );
 }
 
 // Soft light in the air around the stone.
-function createHalo(uniforms) {
+function createHalo(uniforms, size) {
   const mat = glowMaterial(
     uniforms,
     /* glsl */ `
@@ -182,15 +192,16 @@ function createHalo(uniforms) {
     }`,
     /* glsl */ `
     uniform float uPulse;
+    uniform float uPower;
     varying vec2 vUv;
     void main() {
       float d = max(1.0 - length(vUv), 0.0);
-      gl_FragColor = vec4(vec3(0.95, 0.26, 0.05), d * d * (0.36 + 0.12 * uPulse));
+      gl_FragColor = vec4(vec3(0.95, 0.26, 0.05), d * d * (0.36 + 0.12 * uPulse) * uPower);
       ${OUTPUT}
     }`,
     { transparent: true, depthWrite: false },
   );
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.6), mat);
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.3 * size, 1.6 * size), mat);
   halo.renderOrder = -1;
   return halo;
 }
@@ -219,12 +230,13 @@ function createEmbers(uniforms, count = 22) {
       #include <fog_vertex>
     }`,
     /* glsl */ `
+    uniform float uPower;
     varying float vGlow;
     void main() {
       float d = length(gl_PointCoord - 0.5) * 2.0;
       float core = smoothstep(0.42, 0.18, d);
       float a = max(core, 0.38 * (1.0 - smoothstep(0.1, 1.0, d))) * vGlow;
-      gl_FragColor = vec4(mix(vec3(2.0, 0.55, 0.12), vec3(3.0, 1.5, 0.5), core), a);
+      gl_FragColor = vec4(mix(vec3(2.0, 0.55, 0.12), vec3(3.0, 1.5, 0.5), core), a * min(uPower, 1.0));
       ${OUTPUT}
     }`,
     { transparent: true, depthWrite: false },
@@ -263,7 +275,7 @@ function metalSurroundings() {
 
 // The light has no shadow map (too costly on phones), so the pedestal's own
 // top stone shades everything below it.
-function shadeBelowTop(material) {
+function shadeBelowTop(material, reach) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "varying float vShrineY;\nvoid main() {")
@@ -275,19 +287,57 @@ function shadeBelowTop(material) {
         THREE.ShaderChunk.lights_fragment_begin.replace(
           "getPointLightInfo( pointLight, geometryPosition, directLight );",
           `$&
-          if (distance(pointLight.position, geometryPosition) < 1.1) directLight.color *= smoothstep(0.375, 0.395, vShrineY);`,
+          if (distance(pointLight.position, geometryPosition) < ${reach.toFixed(2)}) directLight.color *= smoothstep(0.375, 0.395, vShrineY);`,
         ),
       );
   };
 }
 
+// A column of light over the living crystal, to be seen from far away.
+function createBeam(uniforms) {
+  const mat = glowMaterial(
+    uniforms,
+    /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = vec2(uv.x * 2.0 - 1.0, uv.y);
+      // It turns around its own axis towards the eye.
+      vec3 foot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      vec2 to = normalize(cameraPosition.xz - foot.xz);
+      vec3 world = foot + vec3(to.y * position.x, position.y, -to.x * position.x);
+      vec4 mvPosition = viewMatrix * vec4(world, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`,
+    /* glsl */ `
+    uniform float uTime;
+    uniform float uPulse;
+    uniform float uPower;
+    varying vec2 vUv;
+    ${NOISE}
+    void main() {
+      float w = 0.30 + 0.5 * vUv.y;
+      float d = max(1.0 - abs(vUv.x) / w, 0.0);
+      float drift = 0.75 + 0.5 * noise3(vec3(vUv.x * 5.0, vUv.y * 9.0 - uTime * 0.35, uTime * 0.1));
+      float a = d * d * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.05, vUv.y) * drift;
+      gl_FragColor = vec4(vec3(1.0, 0.42, 0.12) * a * uPower * (0.30 + 0.05 * uPulse), 1.0);
+      #include <colorspace_fragment>
+    }`,
+    { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide },
+  );
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(5, 34).translate(0, 17, 0), mat);
+  beam.frustumCulled = false;
+  return beam;
+}
+
 export function setupCrystal(model) {
-  const uniforms = { uTime: { value: 0 }, uPulse: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uPulse: { value: 0 }, uPower: { value: 1 } };
+  const size = model.scale.x;
   const crystal = model.getObjectByName("Crystal");
   const runes = model.getObjectByName("Runes");
   const rings = [model.getObjectByName("Ring_A"), model.getObjectByName("Ring_B")];
 
-  shadeBelowTop(model.getObjectByName("Pedestal").material);
+  shadeBelowTop(model.getObjectByName("Pedestal").material, 1.1 * size);
   crystal.material = gemMaterial(crystal.geometry, uniforms);
   runes.material = runeMaterial(uniforms);
   runes.castShadow = false;
@@ -296,38 +346,43 @@ export function setupCrystal(model) {
   metal.envMapIntensity = 1.5;
   for (const t of [metal.map, metal.normalMap]) t.anisotropy = 4;
 
-  const light = new THREE.PointLight(0xff7a2a, 1, 4.5, 2);
+  const light = new THREE.PointLight(0xff7a2a, 1, 4.5 * size, 2);
   const air = new THREE.Group();
   air.position.y = CENTRE_Y;
-  air.add(createHalo(uniforms), createEmbers(uniforms), light);
+  air.add(createHalo(uniforms, size), createEmbers(uniforms), light, createBeam(uniforms));
   model.add(air);
 
   const axis = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const spin = new THREE.Quaternion();
 
+  let turned = 0;
   return (dt, now) => {
     const time = now % 3600; // keeps shader precision on phones
     const pulse = 0.5 + 0.5 * Math.sin(now * 1.3) * Math.cos(now * 0.37);
     uniforms.uTime.value = time;
     uniforms.uPulse.value = pulse;
-    light.intensity = 1.5 + 0.5 * pulse;
+    light.intensity = (1.5 + 0.5 * pulse) * size * size * ember.power;
+    uniforms.uPower.value = ember.power;
+    // Without fire it sinks onto its stone and the rings come to rest.
+    const alive = Math.min(1, ember.power);
+    turned += dt * (0.1 + 0.9 * alive);
 
-    crystal.position.y = CENTRE_Y + 0.022 * Math.sin(now * 1.1);
-    crystal.rotation.y = now * 0.22;
+    crystal.position.y = CENTRE_Y + 0.022 * Math.sin(turned * 1.1) - 0.05 * (1 - alive);
+    crystal.rotation.y = turned * 0.22;
 
     // Both rings lean to opposite sides, so they always cross. The pair turns
     // slowly, sways, and each ring also runs round its own axis. Ring B is 3.5 % wider,
     // which lets it pass outside ring A at every angle.
-    const heading = -now * 0.16;
-    const open = 1.05 + 0.22 * Math.sin(now * 0.43);
+    const heading = -turned * 0.16;
+    const open = 1.05 + 0.22 * Math.sin(turned * 0.43);
     rings.forEach((ring, i) => {
       const side = i ? -1 : 1;
       const a = heading + side * open;
-      const tilt = RING_TILT + 0.07 * Math.sin(now * 0.61 + i * 2.1);
+      const tilt = RING_TILT + 0.07 * Math.sin(turned * 0.61 + i * 2.1);
       axis.set(Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt));
-      ring.quaternion.setFromUnitVectors(up, axis).multiply(spin.setFromAxisAngle(up, side * now * 0.35));
-      ring.position.y = CENTRE_Y - RING_DROP + 0.014 * Math.sin(now * 1.1 - 0.7);
+      ring.quaternion.setFromUnitVectors(up, axis).multiply(spin.setFromAxisAngle(up, side * turned * 0.35));
+      ring.position.y = CENTRE_Y - RING_DROP + 0.014 * Math.sin(turned * 1.1 - 0.7);
     });
   };
 }
