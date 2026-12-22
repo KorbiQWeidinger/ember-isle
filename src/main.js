@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { loadCharacter } from "./character.js";
 import { createControls } from "./controls.js";
+import { loadElf } from "./elf.js";
 import { loadFox } from "./fox.js";
 import { loadProps } from "./props.js";
 import { createShapeshifter } from "./transform.js";
@@ -71,10 +71,10 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const [hero, fox] = await Promise.all([loadCharacter(), loadFox()]);
+const [hero, fox] = await Promise.all([loadElf(), loadFox()]);
 const shifter = createShapeshifter(scene, hero, fox);
-// She starts as the fox; ?form=hero starts in the other form.
-if (params.get("form") !== "hero") shifter.settle("fox");
+// She starts as the elf; ?form=fox starts in the other form.
+if (params.get("form") === "fox") shifter.settle("fox");
 await renderer.compileAsync(scene, camera); // no hitch at the first switch
 
 const props = loadProps(scene);
@@ -93,13 +93,11 @@ const cam = {
 };
 
 const player = { pos: new THREE.Vector3(), heading: 0, speed: 0 };
-const WALK = 1.5;
-const RUN = 3.4;
 const PLAYER_RADIUS = 0.28;
 const FOX_RADIUS = 0.4; // longer than wide, so keep the nose out of walls
 let turnRate = 0;
 
-// ?clip=sit repeats one of the fox's clips (names: tools/fox/README.md)
+// ?clip=sit repeats one of the current form's clips (names: tools/fox/README.md, tools/elf/README.md)
 const showClip = params.get("clip");
 // ?burn=0.45 freezes the switch at that second (starts from ?form)
 const burn = params.has("burn") ? Number(params.get("burn")) : null;
@@ -122,10 +120,10 @@ if (at) {
 }
 if (burn !== null) {
   shifter.toggle();
-  player.pos.z = -burn * RUN;
+  player.pos.z = -burn * hero.runSpeed;
   for (let s = 0; s < burn; s += 1 / 120) {
-    player.pos.z += RUN / 120;
-    shifter.update(1 / 120, player.pos, 0, RUN, 0);
+    player.pos.z += hero.runSpeed / 120;
+    shifter.update(1 / 120, player.pos, 0, hero.runSpeed, 0);
   }
 }
 
@@ -148,8 +146,7 @@ function frame() {
   const input = controls.read(dt);
   if (input.transform && !pose) shifter.toggle();
   const isFox = shifter.form === "fox";
-  const walkSpeed = isFox ? fox.walkSpeed : WALK;
-  const runSpeed = isFox ? fox.runSpeed : RUN;
+  const { walkSpeed, runSpeed } = shifter.current;
   cam.yaw -= input.look;
   if (input.tilt) cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.tilt, -0.12, 0.9);
 
@@ -174,7 +171,7 @@ function frame() {
     turnRate *= 0.8;
   }
   player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7);
-  player.speed = Math.max(player.speed, shifter.minSpeed);
+  if (burn === null) player.speed = Math.max(player.speed, shifter.minSpeed);
   player.pos.x += Math.sin(player.heading) * player.speed * dt;
   player.pos.z += Math.cos(player.heading) * player.speed * dt;
 
@@ -183,14 +180,14 @@ function frame() {
   player.pos.y += step * Math.min(1, dt * 12);
   props.update(dt, clock.elapsedTime);
 
-  if (showClip) fox.show(showClip);
+  if (showClip) shifter.current.show(showClip);
   if (burn === null) shifter.update(dt, player.pos, player.heading, pose ? 0 : player.speed, turnRate);
 
   // Camera follows smoothly; slowly drifts behind her while she walks.
   if (player.speed > 0.3 && !input.looking && !pose) {
     let behind = player.heading + Math.PI - cam.yaw;
     behind = Math.atan2(Math.sin(behind), Math.cos(behind));
-    cam.yaw += behind * Math.min(1, dt * 0.6) * Math.min(1, player.speed / WALK);
+    cam.yaw += behind * Math.min(1, dt * 0.6) * Math.min(1, player.speed / hero.walkSpeed);
   }
   // The fox is lower and closer to the ground.
   if (!pose) {

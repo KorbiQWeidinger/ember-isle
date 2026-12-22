@@ -1,0 +1,88 @@
+// The hero: public/elf.glb, Korbi's Meshy elf prepared by tools/elf/build.py.
+// Same interface as fox.js: { root, update(dt, speed), play(name), show(name), walkSpeed, runSpeed }.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+// Ground speeds the clips were made for (tools/elf/build.py prints them), so her feet do not slide.
+// Her left foot lands at the same point of both loops, so they stay in step while blending.
+const WALK_PACE = 1.31;
+const RUN_PACE = 4.51;
+
+export async function loadElf(url = "./elf.glb") {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  const root = new THREE.Group();
+  root.add(gltf.scene);
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+    o.material.color.setScalar(1.6); // her texture is dark; this matches how she looks on Meshy
+    if (o.material.map) o.material.map.anisotropy = 4;
+  });
+
+  // This file moves every clip itself, so the mixer only blends.
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  const actions = {};
+  for (const clip of gltf.animations) {
+    const a = (actions[clip.name] = mixer.clipAction(clip));
+    a.timeScale = 0;
+    a.setLoop(THREE.LoopOnce);
+    a.clampWhenFinished = true;
+  }
+  const { idle, walk, run } = actions;
+  for (const a of [idle, walk, run]) a.play();
+  const length = (a) => a.getClip().duration;
+
+  let phase = 0;
+  let idleTime = 0;
+  let move = 0; // 0 standing, 1 walking or faster
+  let shot = null; // the clip that plays over the others: { name, a, time, loop }
+
+  function play(name, loop = false) {
+    const a = actions[name];
+    if (!a || a === idle || a === walk || a === run) return;
+    shot?.a.stop();
+    a.reset().play();
+    a.timeScale = 0;
+    shot = { name, a, time: 0, loop };
+  }
+
+  // Model check: repeats one clip for as long as this is called every frame.
+  function show(name) {
+    if (shot?.name !== name) play(name, true);
+  }
+
+  function update(dt, speed = 0) {
+    const v = Math.max(speed, 0);
+    move += (THREE.MathUtils.clamp(v / 0.6, 0, 1) - move) * Math.min(1, dt * 8);
+    const r = THREE.MathUtils.smoothstep(v, 1.6, 3.6);
+    const pace = THREE.MathUtils.lerp(WALK_PACE, RUN_PACE, r);
+    phase = (phase + (dt * v) / pace / THREE.MathUtils.lerp(length(walk), length(run), r)) % 1;
+    idleTime = (idleTime + dt) % length(idle);
+
+    let share = 1;
+    if (shot) {
+      shot.time += dt;
+      const len = length(shot.a);
+      if (shot.time >= len && !shot.loop) {
+        shot.a.stop();
+        shot = null;
+      } else {
+        shot.a.time = shot.time % len;
+        const w = shot.loop ? 1 : THREE.MathUtils.smoothstep(shot.time, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(shot.time, len - 0.22, len));
+        shot.a.setEffectiveWeight(w);
+        share = 1 - w;
+      }
+    }
+    idle.time = idleTime;
+    walk.time = phase * length(walk);
+    run.time = phase * length(run);
+    idle.setEffectiveWeight((1 - move) * share);
+    walk.setEffectiveWeight(move * (1 - r) * share);
+    run.setEffectiveWeight(move * r * share);
+    mixer.update(0);
+  }
+
+  return { root, update, play, show, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
+}
