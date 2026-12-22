@@ -1,8 +1,9 @@
 // The hero: public/elf.glb, Korbi's Meshy "Emberleaf Wanderer" prepared by tools/elf/build.py.
-// Same interface as fox.js: { root, update(dt, speed), play(name), show(name), jump(), land(), walkSpeed, runSpeed }.
+// Same interface as fox.js: { root, update(dt, speed), play(name), show(name), jump(), land(), attack(step), walkSpeed, runSpeed }.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createSword } from "./sword.js";
 import { createTumble } from "./tumble.js";
 
 // Ground speeds the clips were made for (tools/elf/build.py prints them), so her feet do not slide.
@@ -11,6 +12,16 @@ const WALK_PACE = 1.31;
 const RUN_PACE = 4.4;
 const TOUCHDOWN = 0.7; // s into both jump clips where she lands; the rest is her straightening up
 const RUN_JUMP = 2; // m/s from which she jumps with a running stride instead of from both feet
+// Her blows, as parts of the clips `combo` and `slash`. Seconds in the clip: from where a blow starts when it does not
+// follow the one before, hit when the blade meets the enemy, to where she starts to recover, cut while it leaves a streak.
+const BLOWS = [
+  { clip: "combo", from: 0.56, hit: 0.8, to: 1.02, cut: [0.68, 0.95], rate: 1, damage: 1, speed: 2.4 },
+  { clip: "combo", from: 1.1, hit: 1.6, to: 1.84, cut: [1.46, 1.78], rate: 1.75, damage: 1, speed: 1.6 },
+  { clip: "combo", from: 1.95, hit: 2.28, to: 2.5, cut: [2.16, 2.44], rate: 1.45, damage: 1, speed: 1.6 },
+  { clip: "slash", from: 0.28, hit: 0.65, to: 0.84, cut: [0.47, 0.8], rate: 1.25, damage: 2, speed: 2 },
+];
+const RUSH = { ...BLOWS[3], damage: 1, speed: 4.6 }; // out of a run
+const BLOW_REACH = 1.45; // m
 const PATIENCE = 9; // s of standing still before she looks around
 
 export async function loadElf(url = "./elf.glb") {
@@ -24,6 +35,8 @@ export async function loadElf(url = "./elf.glb") {
     o.material.color.setScalar(1.15); // a little lift against the pale floor; more washes out her face
     if (o.material.map) o.material.map.anisotropy = 4;
   });
+
+  const sword = createSword(gltf.scene);
 
   // This file moves every clip itself, so the mixer only blends.
   const mixer = new THREE.AnimationMixer(gltf.scene);
@@ -43,15 +56,34 @@ export async function loadElf(url = "./elf.glb") {
   let move = 0; // 0 standing, 1 walking or faster
   let going = 0; // m/s, as of the last update
   let still = 0; // s since she last did anything
-  let shot = null; // the clip that plays over the others: { name, a, time, loop, jump, air, w }
+  let shot = null; // the clip that plays over the others: { name, a, time, loop, jump, air, blow, w }
+  let old = null; // the blow before, while it blends into the next: { a, w }
 
   function play(name, loop = false) {
     const a = actions[name];
     if (!a || a === idle || a === walk || a === run) return;
-    shot?.a.stop();
+    old?.a.stop();
+    old = null;
+    if (shot?.blow && shot.a !== a) old = { a: shot.a, w: shot.a.getEffectiveWeight() };
+    else shot?.a.stop();
     a.reset().play();
     a.timeScale = 0;
-    shot = { name, a, time: 0, loop, jump: false, air: false, w: 0 };
+    shot = { name, a, time: 0, loop, jump: false, air: false, blow: null, w: 0 };
+  }
+
+  // step: how many blows came right before this one. See fight.js for what it returns.
+  function attack(step) {
+    const blow = step === 0 && going > RUN_JUMP ? RUSH : BLOWS[step % BLOWS.length];
+    if (shot?.blow && shot.name === blow.clip && shot.time < blow.hit - 0.2) shot.time = Math.max(shot.time, blow.from - 0.12);
+    else {
+      play(blow.clip);
+      shot.time = blow.from;
+    }
+    shot.blow = blow;
+    sword.draw(1.6);
+    const after = (t) => (t - shot.time) / blow.rate;
+    const hit = after(blow.hit);
+    return { hit, next: after(blow.to), length: after(blow.to) + 0.08, reach: BLOW_REACH, damage: blow.damage, speed: blow.speed, until: hit };
   }
 
   // Off the ground: she holds the last airborne pose until land().
@@ -67,13 +99,16 @@ export async function loadElf(url = "./elf.glb") {
     if (shot?.air) shot.air = false;
   }
 
-  // Thrown onto her back; returns the seconds until she is on her feet again.
+  // Thrown onto her back; returns the seconds until she is on her feet again,
+  // or stays down until standUp().
   const tumble = createTumble({ fall: actions.knockback, rise: actions.rise, flat: 1.15, rate: 1.35, end: 2.35 });
-  function knockDown() {
+  function knockDown(forGood) {
     shot?.a.stop();
-    shot = null;
+    old?.a.stop();
+    shot = old = null;
+    sword.drop();
     still = 0;
-    tumble.start();
+    tumble.start(forGood);
     return tumble.end;
   }
 
@@ -94,7 +129,23 @@ export async function loadElf(url = "./elf.glb") {
     idleTime = (idleTime + dt) % length(idle);
 
     let share = 1;
-    if (shot) {
+    let cutting = false;
+    if (shot?.blow) {
+      const { blow } = shot;
+      const over = shot.time >= blow.to;
+      shot.time = Math.min(shot.time + dt * (over ? 0.5 : blow.rate), length(shot.a) - 1e-3);
+      shot.w = THREE.MathUtils.clamp(shot.w + (over ? -dt / (v > 0.4 ? 0.2 : 0.42) : dt / 0.08), 0, 1);
+      cutting = shot.time > blow.cut[0] && shot.time < blow.cut[1];
+      if (shot.w === 0) {
+        shot.a.stop();
+        shot = null;
+      } else {
+        const w = THREE.MathUtils.smoothstep(shot.w, 0, 1);
+        shot.a.time = shot.time;
+        shot.a.setEffectiveWeight(w);
+        share = 1 - w;
+      }
+    } else if (shot) {
       shot.time += dt;
       const len = length(shot.a);
       const jumping = shot.jump;
@@ -114,6 +165,16 @@ export async function loadElf(url = "./elf.glb") {
         share = 1 - w;
       }
     }
+    if (old) {
+      old.w -= dt / 0.1;
+      const w = Math.max(old.w, 0) * share;
+      old.a.setEffectiveWeight(w);
+      share -= w;
+      if (old.w <= 0) {
+        old.a.stop();
+        old = null;
+      }
+    }
     share *= 1 - tumble.update(dt);
     idle.time = idleTime;
     walk.time = phase * length(walk);
@@ -121,8 +182,11 @@ export async function loadElf(url = "./elf.glb") {
     idle.setEffectiveWeight((1 - move) * share);
     walk.setEffectiveWeight(move * (1 - r) * share);
     run.setEffectiveWeight(move * r * share);
+    sword.release();
     mixer.update(0);
+    if (!sword.trail.parent && root.parent) root.parent.add(sword.trail);
+    sword.update(dt, cutting);
   }
 
-  return { root, update, play, show, jump, land, knockDown, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
+  return { root, update, play, show, jump, land, attack, knockDown, standUp: tumble.reset, clips: Object.keys(actions), walkSpeed: 1.5, runSpeed: 4.2 };
 }

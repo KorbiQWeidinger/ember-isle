@@ -68,11 +68,12 @@ function createGround() {
           float edge = d + (n - 0.5) * 0.7;
           vec4 c = vec4(0.0);
           if (warn > 0.0) {
-            // Frost creeps outwards while the fist goes up; the pale rim marks how far the wave will reach.
+            // Frost creeps outwards while the fist goes up, as far as the wave will reach.
             float fill = 1.0 - smoothstep(reach * warn - 0.5, reach * warn, edge);
-            float rim = smoothstep(reach - 0.22, reach - 0.06, d) * (1.0 - smoothstep(reach - 0.02, reach + 0.05, d));
-            c = vec4(vec3(0.30, 0.66, 0.84), fill * (0.16 + 0.34 * smoothstep(0.42, 0.75, n)) * warn);
-            c = mix(c, vec4(0.16, 0.55, 0.78, 1.0), rim * 0.55 * warn);
+            c = vec4(vec3(0.30, 0.66, 0.84), fill * (0.22 + 0.40 * smoothstep(0.40, 0.7, n)) * smoothstep(0.0, 0.3, warn));
+            // hoarfrost along its ragged edge
+            float rime = smoothstep(reach * warn - 0.55, reach * warn - 0.1, edge) * fill * smoothstep(0.3, 0.6, vnoise(vP * 11.0));
+            c = mix(c, vec4(0.80, 0.94, 1.0, 0.95), rime * 1.6 * step(0.05, warn));
           }
           if (front >= 0.0) {
             float reached = 1.0 - smoothstep(front - 0.15, front, edge);
@@ -240,12 +241,77 @@ function createSpikes() {
   };
 }
 
+// Chips of ice and stone that fly off him, bounce once and vanish.
+const CHIPS = 64;
+function createChips() {
+  const mesh = new THREE.InstancedMesh(
+    new THREE.TetrahedronGeometry(1),
+    new THREE.MeshStandardMaterial({ roughness: 0.4, flatShading: true }),
+    CHIPS,
+  );
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  mesh.visible = false;
+  const list = Array.from({ length: CHIPS }, () => ({ life: 0 }));
+  const ice = new THREE.Color(0x9fdcf2);
+  const stone = new THREE.Color(0x55504a);
+  for (let i = 0; i < CHIPS; i++) mesh.setColorAt(i, i % 5 < 3 ? ice : stone);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const at = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  let next = 0;
+  return {
+    mesh,
+    throw(p, count, spread, rnd) {
+      for (let i = 0; i < count; i++) {
+        const a = rnd() * 6.283;
+        const v = 1 + rnd() * 2.6;
+        Object.assign(list[next], {
+          x: p.x + (rnd() - 0.5) * spread, y: p.y + (rnd() - 0.3) * spread * 0.7, z: p.z + (rnd() - 0.5) * spread,
+          vx: Math.sin(a) * v, vy: 1.2 + rnd() * 3, vz: Math.cos(a) * v,
+          size: 0.025 + rnd() * rnd() * 0.13, spin: (rnd() - 0.5) * 20, turn: rnd() * 6, life: 0.9 + rnd() * 0.8,
+        });
+        next = (next + 1) % CHIPS;
+      }
+    },
+    update(dt) {
+      let any = false;
+      list.forEach((c, i) => {
+        c.life -= dt;
+        if (c.life > 0) {
+          any = true;
+          c.vy -= 11 * dt;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.z += c.vz * dt;
+          if (c.y < c.size * 0.4) {
+            c.y = c.size * 0.4;
+            c.vy *= -0.3;
+            c.vx *= 0.5;
+            c.vz *= 0.5;
+            c.spin *= 0.4;
+          }
+          c.turn += c.spin * dt;
+        }
+        const k = c.life > 0 ? c.size * Math.min(1, c.life * 4) : 0;
+        m.compose(at.set(c.x ?? 0, c.y ?? 0, c.z ?? 0), q.setFromEuler(e.set(c.turn ?? 0, i, (c.turn ?? 0) * 0.7)), size.set(k, k * 1.7, k * 0.8));
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.visible = any;
+      if (any) mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 export function createSlam(scene) {
   const rnd = randomizer(11);
   const ground = createGround();
   const puffs = createPuffs();
   const spikes = createSpikes();
-  scene.add(ground.mesh, puffs.mesh, spikes.mesh);
+  const chips = createChips();
+  scene.add(ground.mesh, puffs.mesh, spikes.mesh, chips.mesh);
   const u = ground.uniforms;
   const centre = new THREE.Vector3();
   let age = Infinity;
@@ -285,6 +351,11 @@ export function createSlam(scene) {
     step(x, z) {
       dust(x, z, 4, 0.9, 0.22, 0);
     },
+    /** Ice and stone breaking off at a point. */
+    shatter(p, count, spread) {
+      chips.throw(p, count, spread, rnd);
+      dust(p.x, p.z, Math.ceil(count / 5), spread, 0.2 + spread * 0.25, 0.7);
+    },
     /** Cold mist drifting off him. */
     mist(p) {
       puffs.emit(p.x + (rnd() - 0.5) * 0.3, p.y, p.z + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3, 0.45 + rnd() * 0.4, (rnd() - 0.5) * 0.3, 0.16 + rnd() * 0.14, 1.1 + rnd() * 0.7, 1, rnd());
@@ -302,6 +373,7 @@ export function createSlam(scene) {
       ground.mesh.visible = u.warn.value > 0 || u.front.value >= 0;
       ground.mesh.position.set(centre.x, 0.012, centre.z);
       puffs.update(dt);
+      chips.update(dt);
     },
   };
 }
