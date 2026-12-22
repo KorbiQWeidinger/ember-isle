@@ -1,10 +1,10 @@
-"""Round pieces: buttons, stick, crests."""
+"""Round pieces: a medal for each touch gesture."""
 import sys
 from relief import *
 def icon(name, n, scale, oy=0):
     im = Image.open(OUT/f'mask-{name}.png'); k = int(n*scale); im = im.resize((k, k), Image.LANCZOS)
     o = Image.new('L', (n, n)); o.paste(im, ((n-k)//2, (n-k)//2+int(oy*n))); return np.asarray(o, 'f4')/255
-def medal(name, out, n=1024, scale=.60, oy=0, inner=.755, band=True, clasps=True, face='stone', glow=1.0, size=512, sink=True, open_centre=False):
+def medal(name, out, n=1024, scale=.60, oy=0, inner=.755, band=True, clasps=True, face='stone', glow=1.0, size=512):
     p = Piece(n, n); R = n*.472; dx, dy = p.x-n/2+.5, p.y-n/2+.5; r = np.hypot(dx, dy)/R; th = np.arctan2(dy, dx)
     px = R  # pixels per radius
     ring = sm(inner-.004, inner+.004, r)
@@ -37,21 +37,7 @@ def medal(name, out, n=1024, scale=.60, oy=0, inner=.755, band=True, clasps=True
     if clasps:
         c, me, ro = stone(p, 8, (.075, .078, .085)); p.put(nd.gaussian_filter(cl.astype('f4'), .7), c, .75, .45)
     if name: ember(p, g, sd, glow)
-    if open_centre:
-        p.a = p.a*np.maximum(ring, .42*sm(.0, 1.0, r/inner)+.16); p.a = np.maximum(p.a, cl*1.)
     render(p, out, size)
-def knob(out, n=768, size=320):
-    p = Piece(n, n); R = n*.47; dx, dy = p.x-n/2, p.y-n/2; r = np.hypot(dx, dy)/R
-    dome = 95*np.sqrt(np.clip(1-(r*.97)**2, 0, 1)); m = icon('rune', n, .62); sd = sdf(m); g = sm(-1, 1.5, sd)
-    ring = sm(.76, .775, r); z = dome+ring*(9*np.exp(-((r-.80)/.03)**2)+7*np.exp(-((r-.95)/.04)**2))+(1-ring)*(1.6*fbm(n, n, 60, 4, 1, 31)-4*np.exp(-((r-.76)/.012)**2))
-    p.z = (z+4*np.exp(-((sd+6)/4)**2)-g*12).astype('f4'); p.a = sm(0, 1.6, (1-r)*R)
-    c, me, ro = stone(p); p.put(1-ring, c, me, ro); c, me, ro = bronze(p); p.put(ring, c, me, ro); ember(p, g, sd, .9); render(p, out, size)
-J = {'flame': lambda: medal('flame', 'btn-form.png', scale=.60),
- 'jump': lambda: medal('jump', 'btn-jump.png', scale=.60, oy=-.01),
- 'menu': lambda: medal('menu', 'btn-menu.png', scale=.66, inner=.80, band=False, clasps=False, size=320),
- 'fox': lambda: medal('fox', 'crest-fox.png', scale=.62, oy=.01),
- 'elf': lambda: medal('elf', 'crest-elf.png', scale=.62),
- 'base': lambda: medal(None, 'stick-base.png', inner=.82, open_centre=True, size=640),
- 'knob': lambda: knob('stick-knob.png')}
+J = {n: (lambda n=n: medal(n, f'medal-{n}.png')) for n in ('move', 'look', 'jump', 'hold', 'three')}
 if __name__ == '__main__':
     for k in sys.argv[1:] or J: J[k]()

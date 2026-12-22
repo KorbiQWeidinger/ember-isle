@@ -1,4 +1,4 @@
-"""Flat pieces: panel frame, wood, key cap, controller, phone, crystal pips."""
+"""Flat pieces: panel frame, wood, key cap, mouse, controller."""
 import sys
 from PIL import ImageFont, ImageDraw
 from relief import *
@@ -89,10 +89,6 @@ def pad():
     c, me, ro = stone(p, 2, (.066, .060, .057)); p.put(p.a, c, me, ro); c, me, ro = wood(p, 5, (.12, .058, .03), 6); 
     b, bm, br = bronze(p, 6); p.put(sm(-1, 1, bd)*(d < 4), b*.7, bm, br); p.put(metal, b, bm, br)
     c, me, ro = stone(p, 9, (.034, .031, .031)); p.put(dark*(1-metal), c, me, ro); ember(p, emb, ed, 1.0); render(p, 'controller.png', 1240)
-def phone():
-    w, h = 1240, 620; p = Piece(w, h); d = box(p, 14, 14, w-14, h-14, 64); s = box(p, 52, 52, w-52, h-52, 34)
-    z = 34*sm(0, 16, d)+8*np.exp(-((s+8)/5)**2)-30*sm(-2, 4, s)+1.4*fbm(h, w, 70, 4, 1, 3); p.z = z.astype('f4'); p.a = sm(0, 1.6, d)*(1-sm(0, 1.6, s))
-    c, me, ro = stone(p, 2); p.put(p.a, c, me, ro); b, bm, br = bronze(p, 6); p.put(sm(-15, -12, s)*p.a, b, bm, br); render(p, 'phone.png', 1240)
 def mouse():
     w, h = 300, 440; p = Piece(w, h); d = box(p, 14, 14, w-14, h-14, 132); p.a = sm(0, 1.6, d)
     z = 70*np.sqrt(np.clip(1-(1-np.clip(d/80, 0, 1))**2, 0, 1))+1.4*fbm(h, w, 60, 4, 1, 3); rim = np.exp(-((d-14)/5)**2); z += 6*rim
@@ -100,16 +96,6 @@ def mouse():
     r = np.minimum(np.minimum(d-30, p.x-w/2-14), 178-p.y); g = sm(-1, 1.5, r); g2 = g*(1-sm(8, 9.5, r)); z -= 8*g2
     wh = box(p, w/2-13, 66, w/2+13, 134, 13); z = np.where(wh > 0, 66+14*sm(0, 10, wh), z); p.z = z.astype('f4')
     c, me, ro = stone(p, 2, (.066, .060, .057)); p.put(p.a, c, me, ro); b, bm, br = bronze(p, 6); p.put(np.maximum(sm(.3, .6, rim), sm(0, 2, wh)), b, bm, br); ember(p, g2*(wh < 0), r, 1.); render(p, 'mouse.png', w)
-def pip(full):
-    n = 384; p = Piece(n, n); u, v = (p.x-n/2)/150, (p.y-n/2)/184; q = 1-np.abs(u)-np.abs(v); e = q > 0
-    d = q*110; ring = (d > 0) & (d < 17); z = np.where(ring, 20+13*np.sin(np.clip(d/17, 0, 1)*np.pi), 0)
-    f = np.minimum(np.minimum(q-.14, .30), .5-.55*np.abs(u+.25*v)+.0); core = d >= 17
-    z = np.where(core, (18+95*np.clip(f, 0, 1)) if full else 4+2*fbm(n, n, 50, 3, 1, 4), z); p.z = z.astype('f4'); p.a = sm(0, 1.5, d)
-    b, bm, br = bronze(p, 3); p.put(ring*1., b, bm, br); c, me, ro = stone(p, 2, (.03, .026, .025)); p.put(core*1., c, me, ro)
-    if full:
-        gy, gx = np.gradient(nd.gaussian_filter(p.z, 1)); lum = np.clip(.55-.35*gx-.45*gy+.18*fbm(n, n, 70, 4, 1, 8), .08, 1.2)
-        col = np.stack([.98*np.ones_like(lum), .08+.42*lum**1.6, .004+.16*lum**2.6], -1); m = nd.gaussian_filter(core*1., .7); p.put(m, col, 0, .15); p.emit = m*(.35+.75*lum)
-    render(p, f"pip-{'full' if full else 'empty'}.png", 192)
-J = {'mouse': mouse, 'frame': frame, 'wood': planks, 'key': lambda: key(0), 'keylit': lambda: key(1), 'pad': pad, 'phone': phone, 'pip': lambda: pip(1), 'pip0': lambda: pip(0)}
+J = {'mouse': mouse, 'frame': frame, 'wood': planks, 'key': lambda: key(0), 'keylit': lambda: key(1), 'pad': pad}
 if __name__ == '__main__':
     for k in sys.argv[1:] or J: J[k]()

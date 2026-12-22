@@ -1,22 +1,24 @@
-// Touch: a finger on the left half is a floating joystick wherever it lands,
-// one on the right half swings the camera. Buttons jump, change form and open
-// the controls screen; hud.js draws them.
+// Nothing is drawn while playing. All inputs work side by side.
+// Touch: a thumb on the left half walks: drag from where it lands, further to run.
+// One on the right half looks around by dragging, jumps by flicking up and
+// changes form by holding still. Three fingers open the controls screen.
 // Desktop: WASD / arrows to walk, Shift to run, right-drag to look
-// (left-drag also works as the joystick), Space to jump, F to change form,
+// (left-drag walks like the left thumb), Space to jump, F to change form,
 // Esc for the controls screen.
 // On a controller A jumps, Y changes form and Menu opens the controls screen, see gamepad.js.
-// All of them work side by side.
 import { createGamepad } from "./gamepad.js";
 
-const RADIUS = 56;
+const RADIUS = 56; // px from where the thumb landed to full speed
+const STILL = 12; // px a thumb may wander and still count as held or tapped
+const FLICK = 40; // px upwards
+const DECIDE = 170; // ms in which a movement can still turn out to be a flick
+const HOLD = 420; // ms
+const TAP = 250; // ms
 
-// touch: the stick, its knob and the buttons, from hud.js
-export function createControls(el, touch) {
-  const { stick: ui, knob } = touch;
+export function createControls(el) {
   let stick = null; // { id, x0, y0, x, y }
-  let lookId = null;
-  let lookX = 0;
-  let lookY = 0;
+  let look = null; // { id, x, y, x0, y0, t0, moved, mode, hold }, mode: "undecided", "look" or "done"
+  const touches = new Set();
   let lookDelta = 0;
   let tiltDelta = 0;
   const keys = new Set();
@@ -31,73 +33,85 @@ export function createControls(el, touch) {
 
   addEventListener("pointerdown", (e) => (device = e.pointerType === "mouse" ? "keyboard" : "touch"), true);
 
+  // What the right thumb's gestures do
   const onPress = {
-    jump: () => (jump = true),
-    transform: () => (transform = true),
-    menu: () => (menu = true),
+    flick: () => (jump = true),
+    hold: () => (transform = true),
+    tap: () => {}, // free
   };
-  for (const [name, button] of Object.entries(touch.buttons)) {
-    button.addEventListener("contextmenu", (e) => e.preventDefault());
-    button.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      button.classList.add("down");
-      onPress[name]();
-    });
-    for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-      button.addEventListener(type, () => button.classList.remove("down"));
-    }
-  }
 
-  function showStick(x, y) {
-    ui.style.left = x + "px";
-    ui.style.top = y + "px";
-    ui.classList.add("on");
+  function startLook(e) {
+    look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, mode: "look" };
+    if (e.pointerType === "mouse") return;
+    const started = look;
+    look.mode = "undecided";
+    look.hold = setTimeout(() => {
+      if (look !== started || look.moved > STILL) return;
+      look.mode = "done";
+      onPress.hold();
+    }, HOLD);
+  }
+  function stopLook() {
+    clearTimeout(look?.hold);
+    look = null;
   }
 
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("pointerdown", (e) => {
     el.setPointerCapture(e.pointerId);
-    const wantsLook = e.pointerType === "mouse" ? e.button === 2 : stick || e.clientX > innerWidth / 2;
-    if (!wantsLook && !stick) {
-      stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
-      showStick(e.clientX, e.clientY);
-    } else if (lookId === null) {
-      lookId = e.pointerId;
-      lookX = e.clientX;
-      lookY = e.clientY;
+    const mouse = e.pointerType === "mouse";
+    if (!mouse) touches.add(e.pointerId);
+    if (touches.size === 3) {
+      menu = true;
+      stick = null;
+      stopLook();
+      return;
     }
+    const wantsLook = mouse ? e.button === 2 : stick || e.clientX > innerWidth / 2;
+    if (!wantsLook && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
+    else if (wantsLook && !look) startLook(e);
   });
   el.addEventListener("pointermove", (e) => {
-    if (stick && e.pointerId === stick.id) {
+    if (e.pointerId === stick?.id) {
       let dx = e.clientX - stick.x0;
       let dy = e.clientY - stick.y0;
       const d = Math.hypot(dx, dy);
-      // Drag past the rim and the stick follows your thumb.
+      // Drag past full speed and the starting point follows your thumb.
       if (d > RADIUS) {
         stick.x0 += (dx / d) * (d - RADIUS);
         stick.y0 += (dy / d) * (d - RADIUS);
         dx = e.clientX - stick.x0;
         dy = e.clientY - stick.y0;
-        showStick(stick.x0, stick.y0);
       }
       stick.x = dx / RADIUS;
       stick.y = dy / RADIUS;
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    } else if (e.pointerId === lookId) {
-      lookDelta += (e.clientX - lookX) * 0.008;
-      tiltDelta += (e.clientY - lookY) * 0.005;
-      lookX = e.clientX;
-      lookY = e.clientY;
+    } else if (e.pointerId === look?.id) {
+      const dx = e.clientX - look.x0;
+      const dy = e.clientY - look.y0;
+      look.moved = Math.max(look.moved, Math.hypot(dx, dy));
+      if (look.mode === "undecided") {
+        const upwards = -dy > Math.abs(dx);
+        if (upwards && -dy > FLICK && e.timeStamp - look.t0 < DECIDE) {
+          look.mode = "done";
+          onPress.flick();
+        } else if (look.moved > STILL && (!upwards || e.timeStamp - look.t0 >= DECIDE)) {
+          look.mode = "look"; // catches up with what it moved so far
+        }
+      }
+      if (look.mode !== "look") return;
+      lookDelta += (e.clientX - look.x) * 0.008;
+      tiltDelta += (e.clientY - look.y) * 0.005;
+      look.x = e.clientX;
+      look.y = e.clientY;
     }
   });
   const end = (e) => {
-    if (stick && e.pointerId === stick.id) {
-      stick = null;
-      ui.classList.remove("on");
-      ui.style.left = ui.style.top = ""; // back to its corner
-      knob.style.transform = "";
+    touches.delete(e.pointerId);
+    if (e.pointerId === stick?.id) stick = null;
+    if (e.pointerId === look?.id) {
+      if (e.type === "pointerup" && look.mode === "undecided" && look.moved <= STILL && e.timeStamp - look.t0 < TAP) onPress.tap();
+      stopLook();
     }
-    if (e.pointerId === lookId) lookId = null;
   };
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
@@ -158,7 +172,7 @@ export function createControls(el, touch) {
       };
       jump = transform = menu = false;
       tab = 0;
-      return { x, y, run, look, tilt, ...press, device, looking: lookId !== null || pad.looking };
+      return { x, y, run, look, tilt, ...press, device, looking: look !== null || pad.looking };
     },
   };
 }

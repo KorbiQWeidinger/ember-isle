@@ -1,7 +1,7 @@
-// What lies over the picture: the crest of the form she is in, the touch
-// stick and buttons, and the controls screen. The rendered pieces are in ui/.
-// Buttons only report presses to controls.js; the game itself decides.
-import "./hud.css";
+// The controls screen, the only thing ever drawn over the picture. It opens
+// on Menu, Esc or three fingers and shows the controls of what you play with.
+// Its rendered pieces are in ui/, made by tools/controls-screen/.
+import "./controls-screen.css";
 
 const ui = import.meta.glob("./ui/*.webp", { eager: true, query: "?url", import: "default" });
 const img = (name, attrs = "") => `<img src="${ui[`./ui/${name}.webp`]}" alt="" draggable="false" ${attrs}>`;
@@ -11,7 +11,6 @@ const keys = (...names) => names.map((n) => key(n)).join("");
 const PANEL = { w: 1240, h: 770 };
 const SMALLEST = 0.68; // below this scale the panel's text is too small to read
 const TABS = { keyboard: "Keyboard", pad: "Controller", touch: "Touch" };
-const FORM_KEY = { keyboard: "F", pad: "Y" };
 const BACK_KEY = { keyboard: "Esc", pad: "B" };
 
 // A label with a line to the thing it names. path: points, ending at the label.
@@ -72,34 +71,23 @@ ${list(
   [key("B"), "Back"],
 )}`;
 
+const medal = (name) => img(`medal-${name}`, 'class="medal"');
 const touchPage = `<div class="full">
-  <div class="view" style="left:258px;top:78px;width:608px;height:278px">${img("touch-view")}</div>
-  ${img("phone", 'class="device" style="left:232px;top:52px;width:660px"')}
-  <svg class="lines">
-    ${line([318, 300], [262, 210], [222, 210])}
-    ${line([842, 90], [870, 76], [902, 76])}
-    ${line([752, 268], [800, 176], [902, 176])}
-    ${line([838, 306], [880, 290], [902, 290])}
-  </svg>
-  ${label("left", "right:912px;top:196px;width:200px", "Move", "drag on the left side, further to run")}
-  ${label("", "left:918px;top:62px", "Controls")}
-  ${label("", "left:918px;top:162px", "Change form")}
-  ${label("", "left:918px;top:276px", "Jump")}
-  ${label("mid", "left:232px;width:660px;top:402px", "Look around", "drag anywhere on the right side")}
-</div>`;
+  ${group("left:20px;top:44px;width:270px", medal("move"), "Move", "drag on the left, further to run")}
+  ${group("left:297px;top:44px;width:260px", medal("look"), "Look around", "drag on the right")}
+  ${group("left:567px;top:44px;width:260px", medal("jump"), "Jump", "flick up on the right")}
+  ${group("left:837px;top:44px;width:260px", medal("hold"), "Change form", "hold still on the right")}
+  ${group("left:412px;top:290px;width:300px", medal("three"), "Controls", "tap with three fingers")}
+</div>
+${list(
+  [medal("move"), "Move", "drag on the left"],
+  [medal("look"), "Look around", "drag on the right"],
+  [medal("jump"), "Jump", "flick up on the right"],
+  [medal("hold"), "Change form", "hold still on the right"],
+  [medal("three"), "Controls", "tap with three fingers"],
+)}`;
 
 const html = `
-  <div id="crest" data-form="hero">
-    <div class="forms">${img("crest-elf", 'data-form="hero"')}${img("crest-fox", 'data-form="fox"')}</div>
-    ${key("F")}
-  </div>
-  <div id="controls" role="dialog" aria-modal="true" aria-label="Controls">
-    <div id="on-buttons" aria-hidden="true">
-      <div class="on-move"><b>Move</b><small>drag on the left, further to run</small></div>
-      <div class="on-look"><b>Look around</b><small>drag on the right</small></div>
-      <div class="on-form"><b>Change form</b></div>
-      <div class="on-jump"><b>Jump</b></div>
-    </div>
     <div id="panel">
       <div class="wood"></div><div class="frame"></div>
       <div id="tabs" role="tablist">
@@ -115,23 +103,17 @@ const html = `
           .join("")}
       </div>
       <button id="back" type="button">${key("Esc", false)}<span>Back to the island</span></button>
-    </div>
-  </div>
-  <div id="touch">
-    <div id="stick">${img("stick-base")}<div id="knob">${img("stick-knob")}</div></div>
-    <button id="btn-transform" class="round" type="button" tabindex="-1" aria-label="Change form">${img("btn-form")}</button>
-    <button id="btn-jump" class="round" type="button" tabindex="-1" aria-label="Jump">${img("btn-jump")}</button>
-    <button id="btn-menu" class="round" type="button" tabindex="-1" aria-label="Controls">${img("btn-menu")}</button>
-  </div>`;
+    </div>`;
 
-export function createHud() {
+export function createControlsScreen() {
   const root = document.createElement("div");
-  root.id = "hud";
+  root.id = "controls";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", "Controls");
   root.innerHTML = html;
   document.body.append(root);
   const $ = (selector) => root.querySelector(selector);
-  const crest = $("#crest");
-  const formKey = crest.querySelector(".key");
   const backKey = $("#back .key");
   const order = Object.keys(TABS);
   let open = false;
@@ -144,8 +126,6 @@ export function createHud() {
       $(`#tab-${id}`).setAttribute("aria-selected", String(id === tab));
       $(`#page-${id}`).classList.toggle("on", id === tab);
     }
-    // On a phone the touch page points at the real buttons.
-    root.classList.toggle("on-buttons", open && tab === "touch" && root.classList.contains("small"));
   }
   function setOpen(value) {
     open = value;
@@ -170,26 +150,12 @@ export function createHud() {
   $("#back").addEventListener("click", () => setOpen(false));
 
   return {
-    // The elements controls.js listens to.
-    touch: {
-      stick: $("#stick"),
-      knob: $("#knob"),
-      buttons: { jump: $("#btn-jump"), transform: $("#btn-transform"), menu: $("#btn-menu") },
-    },
-    // input: from controls.read(). form: "hero" or "fox". Returns true while the game should wait.
-    update(input, form, canJump) {
+    // input: from controls.read(). Returns true while the game should wait.
+    update(input) {
       if (input.device !== device) {
         device = root.dataset.device = input.device;
-        formKey.textContent = FORM_KEY[device] ?? "";
         backKey.textContent = BACK_KEY[device] ?? "";
       }
-      if (crest.dataset.form !== form) {
-        crest.dataset.form = form;
-        crest.classList.remove("flare");
-        void crest.offsetWidth; // restarts the animation
-        crest.classList.add("flare");
-      }
-      this.touch.buttons.jump.classList.toggle("off", !canJump);
       if (input.menu || (open && input.back)) setOpen(!open);
       else if (open && input.tab) turn(input.tab);
       return open;

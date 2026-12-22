@@ -1,8 +1,8 @@
 """Shrink the rendered pieces to the sizes the game shows and write them to src/ui/."""
 from PIL import Image
 from paths import OUT, UI
-WIDTH = {'btn-form': 224, 'btn-jump': 288, 'btn-menu': 144, 'crest-fox': 256, 'crest-elf': 256, 'stick-base': 400,
-         'stick-knob': 192, 'controller': 1240, 'phone': 1240, 'wood': 1024, 'mouse': 200, 'key': 192, 'key-lit': 192}
+WIDTH = {**{f'medal-{n}': 288 for n in ('move', 'look', 'jump', 'hold', 'three')},
+         'controller': 1240, 'wood': 1024, 'mouse': 200, 'key': 192, 'key-lit': 192}
 for name, w in WIDTH.items():
     im = Image.open(OUT/f'{name}.png'); im = im.resize((w, round(im.height*w/im.width)), Image.LANCZOS)
     if name == 'wood': im = im.convert('RGB')
