@@ -125,7 +125,7 @@ export function createWings(scene) {
     const aside = HEIGHT / SUN.y * (1 - past);
     target.x += SUN.x * aside;
     target.z += SUN.z * aside;
-    target.y = HEIGHT + 0.36 * Math.max(0, s - 24);
+    target.y = HEIGHT + 0.3 * Math.max(0, s - 24);
     return target;
   }
 

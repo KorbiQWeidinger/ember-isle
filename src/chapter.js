@@ -19,7 +19,7 @@ const MUSIC = { evening: "calm", dying: "frost", frost: "frost", fight: "fight",
 
 const KNEELING = 3.2; // s he stays down in the cold before the crystal answers
 const WINGS_AFTER = 2.5; // s of peace
-const LOOK_UP = 0.33; // how far the view lifts after them
+const LOOK_UP = 0.37; // how far the view lifts after them
 
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 
