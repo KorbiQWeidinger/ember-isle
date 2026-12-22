@@ -66,9 +66,10 @@ Pages with an address of their own, such as `/assets` and `/story`, are listed i
 - `src/scout.js`: loads `public/scout.glb` (her rigged model, about 1.2 MB) and animates
   walk, run and idle by turning her bones.
 - `src/elf.js`: loads `public/elf.glb`, the hero, and blends her clips by speed; prepared by `tools/elf/`.
-- `src/elder.js`: the village elder: blends his clips, turns his face to the hero, calls his staff and holds it; `public/elder.glb`
+- `src/elder.js`: the village elder: blends his clips, turns his face to the hero, calls his staff and holds it, moves his mouth when he talks; `public/elder.glb`
   is prepared by `tools/elder/`. So far he is only in the gallery, and he has no voice yet.
 - `src/staff.js`: his staff, which grows out of embers and burns away again.
+- `src/voice.js`: how loud a voice is, which moves the mouth of whoever speaks.
 - `src/fox.js`: loads `public/fox.glb` and blends its clips by speed; prepared by `tools/fox/`.
 - `src/transform.js`: holds both forms and plays the burning leap between them.
 - `src/golem.js`: the first enemy: loads `public/golem.glb` (prepared by `tools/golem/`) and decides what he does.
