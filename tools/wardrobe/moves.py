@@ -1,8 +1,8 @@
 """Adds moves of an earlier rig of the same body to the character's file.
-  python3 tools/wardrobe/moves.py <earlier base.glb> <base.glb> <base.glb to write> <clip> [<clip> ...]
+  python3 tools/wardrobe/moves.py <earlier base.glb> <base.glb> <base.glb to write> <clip>[=<new name>] [...]
 Both rigs were bound to the same body in the same A pose, so a move is carried over by turning every part of the body as it
 was turned before. The legs then bend a little more or less, so that the feet land where they did although the joints sit
-elsewhere. The fingers, which the earlier rig did not have, are held as in the first moment of the base's own first clip.
+elsewhere. Fingers that the earlier rig did not have are held as in the first moment of the base's own first clip.
 Mesh, skeleton, weights, pictures and the clips of the base stay exactly as they are.
 """
 import json
@@ -14,7 +14,10 @@ import numpy as np
 from rig import Clips, Glb, bend, dense_weights
 
 RATE = 30  # moments a second
-SPINE = {"Spine": "Spine02", "Spine1": "Spine01", "Spine2": "Spine", "Neck": "neck"}  # only these have other names
+SPINE = {"Spine": "Spine02", "Spine1": "Spine01", "Spine2": "Spine", "Neck": "neck"}  # other names in rigs of 24 joints
+# The collarbones of the earlier rigs lie more level at rest than the ones of the base, which slope down. Turned alike, the shoulders would hang;
+# so much of the difference is taken out.
+LEVEL = 0.75
 FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 
 earlier, base = Glb(sys.argv[1]), Glb(sys.argv[2])
@@ -24,7 +27,7 @@ names = [n.split(":")[-1] for n in new["joints"]]
 nodes = [next(i for i, n in enumerate(base.json["nodes"]) if n.get("name") == j) for j in new["joints"]]
 above = {c: i for i, n in enumerate(base.json["nodes"]) for c in n.get("children", [])}
 parent = [nodes.index(above[n]) if above.get(n) in nodes else -1 for n in nodes]
-rest = np.linalg.inv(new["inverse"])
+rest, old_rest = np.linalg.inv(new["inverse"]), np.linalg.inv(old["inverse"])
 
 
 def depth(i):
@@ -32,7 +35,9 @@ def depth(i):
 
 
 order = sorted(range(len(names)), key=depth)
-source = {i: old["joints"].index(SPINE.get(n, n)) for i, n in enumerate(names) if SPINE.get(n, n) in old["joints"]}
+old_names = [n.split(":")[-1] for n in old["joints"]]
+called = {n: SPINE.get(n, n) if "Spine01" in old_names else n for n in names}
+source = {i: old_names.index(called[n]) for i, n in enumerate(names) if called[n] in old_names}
 clips_old, clips_new = Clips(earlier), Clips(base)
 first = clips_new.pose(clips_new.names[0], 0, new) @ rest  # joints in the world
 
@@ -61,6 +66,17 @@ def quaternion(m):
     return unit(np.array(q))
 
 
+def lifted(i):
+    """Turns a collarbone of the base at rest towards where the earlier rig has it."""
+    arm = names.index(names[i].replace("Shoulder", "Arm"))
+    now = rest[arm][:3, 3] - rest[i][:3, 3]
+    then = old_rest[source[arm]][:3, 3] - old_rest[source[i]][:3, 3]
+    return between(now, unit(now) * (1 - LEVEL) + unit(then) * LEVEL)
+
+
+lift_of = {}
+
+
 def moment(clip, part):
     """Every joint in the world: the base's joints, posed like the earlier rig at this moment."""
     moved = clips_old.pose(clip, part, old).copy()
@@ -76,10 +92,13 @@ def moment(clip, part):
     for i in order:
         if parent[i] < 0:
             world[i] = moved[source[i]] @ rest[i]
-        elif any(f in names[i] for f in FINGERS):
+        elif i not in source and any(f in names[i] for f in FINGERS):
             world[i] = world[parent[i]] @ np.linalg.inv(first[parent[i]]) @ first[i]
         else:
-            place(i, moved[source[i]][:3, :3] if i in source else None)
+            turn = moved[source[i]][:3, :3] if i in source else None
+            if names[i].endswith("Shoulder"):
+                turn = turn @ lift_of.setdefault(i, lifted(i))
+            place(i, turn)
 
     for side in ("Left", "Right"):
         hip, knee, ankle, toe, end = (names.index(side + n) for n in ("UpLeg", "Leg", "Foot", "ToeBase", "Toe_End"))
@@ -126,7 +145,8 @@ def lowest(poses):
 weights = dense_weights(new, new["joints"])
 floor = lowest(clips_new.pose(clips_new.names[-1], k / 20, new) for k in range(20))  # where the base's own feet stand
 top = parent.index(-1)
-for clip in sys.argv[4:]:
+for wish in sys.argv[4:]:
+    clip, _, name = wish.partition("=")
     a = earlier.json["animations"][clips_old.names.index(clip)]
     length = max(earlier.json["accessors"][s["input"]]["max"][0] for s in a["samplers"])
     count = round(length * RATE) + 1
@@ -148,7 +168,7 @@ for clip in sys.argv[4:]:
             if turns[k] @ turns[k - 1] < 0:
                 turns[k] *= -1
         track(i, "rotation", turns, "VEC4")
-    out["animations"].append({"name": clip, "samplers": samplers, "channels": channels})
+    out["animations"].append({"name": name or clip, "samplers": samplers, "channels": channels})
     print(f"{clip}: {length:.2f} s, {count} moments, lifted by {lift * 1000:.0f} mm so that the soles are at {floor * 1000:.0f} mm")
 
 data.extend(b"\0" * (-len(data) % 4))

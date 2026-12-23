@@ -6,6 +6,7 @@ const REACH = { width: 1.3, height: 2, middle: 0.95 }; // metres he takes up in 
 const SLACK = 6; // pixels a click may wander
 const RIDE = 0.8; // seconds the camera takes from play to the menu
 const PUSH = 0.55; // how far the stick has to go to count
+const REST = 0.3; // and how far back it has to come before it counts again
 const $ = (id) => document.getElementById(id);
 
 /** follow: the camera in play, from createFollowCamera(). controls: the OrbitControls that turn around him in the menu. */
@@ -16,6 +17,7 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
   let part = 0; // 0: the camera of play, 1: the menu's
   let view = null; // the menu's camera: { target, yaw, pitch, dist, shift }, shift: how far left of the middle, as a share of the width
   let pushed = false;
+  let chosen = null; // the card the keys or the controller are on
   const { target } = room;
 
   // ---- The camera: straight in front of him, with him in the left part of the picture
@@ -56,16 +58,28 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     $("menu").hidden = !on;
     $("open").hidden = on;
     canvas.style.cursor = "";
-    if (!on) document.activeElement?.blur();
-    else if (device === "pad") choose(0);
+    if (!on) {
+      document.activeElement?.blur();
+      mark(null);
+    } else if (device === "pad") {
+      pushed = true; // the stick may still be held from walking: that chooses nothing
+      choose(0);
+    }
   }
 
-  /** The garment by places from the chosen one; without one, what he wears or the first. */
+  function mark(card) {
+    chosen?.classList.remove("chosen");
+    chosen = card;
+    chosen?.classList.add("chosen");
+  }
+
+  /** The garment by places from the chosen one, no further than the last; without one, what he wears or the first. */
   function choose(by) {
     const all = [...cards.values()].filter((card) => !card.disabled);
-    const now = all.indexOf(document.activeElement);
-    const next = now < 0 ? (all.find((card) => card.getAttribute("aria-pressed") === "true") ?? all[0]) : all[(now + by + all.length) % all.length];
-    next?.focus({ preventScroll: true, focusVisible: true });
+    const now = all.indexOf(chosen);
+    const next = now < 0 ? (all.find((card) => card.getAttribute("aria-pressed") === "true") ?? all[0]) : all[THREE.MathUtils.clamp(now + by, 0, all.length - 1)];
+    next?.focus({ preventScroll: true });
+    mark(next ?? null);
   }
 
   // ---- Putting on and taking off
@@ -120,7 +134,11 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     let drag = null;
     let dragged = false;
 
+    // Tab chooses too; the mouse and a finger do not need the mark.
+    card.addEventListener("focus", () => card.matches(":focus-visible") && mark(card));
+    card.addEventListener("blur", () => chosen === card && mark(null));
     card.addEventListener("pointerdown", (e) => {
+      mark(null);
       dragged = false;
       if (e.button || drag || worn()) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, copy: null };
@@ -154,9 +172,10 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) card.addEventListener(type, end);
 
     card.addEventListener("click", (e) => {
-      if (dragged) return;
+      const pressed = e.detail === 0; // Enter, Space or A: they cannot drag, but a drag may have come before
+      if (dragged && !pressed) return;
       if (worn()) takeOff(item);
-      else if (e.detail === 0) putOn(item); // Enter, Space or A: they cannot drag
+      else if (pressed) putOn(item);
       else card.animate([{ translate: 0 }, { translate: "-18px" }, { translate: 0 }], { duration: 350, easing: "ease-in-out" }); // "that way"
     });
     cards.set(item.id, card);
@@ -207,12 +226,15 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     update(seconds, input) {
       if (open) {
         const push = Math.abs(input.x) > Math.abs(input.y) ? input.x : input.y;
-        if (Math.abs(push) < PUSH) pushed = false;
-        else if (!pushed) {
+        if (Math.abs(push) < REST) pushed = false;
+        else if (!pushed && Math.abs(push) > PUSH) {
           pushed = true;
           choose(Math.sign(push));
         }
-        if (input.accept) document.activeElement?.closest?.("#menu button")?.click();
+        if (input.accept) {
+          if (!chosen) choose(0);
+          else chosen.click();
+        }
       }
       target.position.copy(character.root.position);
       if (part === 1 && open) {

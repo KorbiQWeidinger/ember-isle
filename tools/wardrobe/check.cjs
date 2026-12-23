@@ -319,6 +319,36 @@ async function play(browser) {
   await button(0, "room.wardrobe.worn('legs') === 'travel-trousers'");
   await button(1, "!room.menu.open");
   check("controller: Menu opens, stick and cross choose, A puts on and takes off, B closes", (await page.evaluate("room.character.move")) === "idle");
+
+  // Opened while the stick is still held from walking, and after a drag with the mouse
+  const chosen = () => page.evaluate("document.activeElement.textContent");
+  const ring = () => page.evaluate("getComputedStyle(document.activeElement).outlineStyle");
+  await page.evaluate("room.wardrobe.remove('legs')");
+  await page.evaluate("pad.axes[0] = 1");
+  await until("room.character.move === 'run'");
+  await button(9, "room.menu.open");
+  check("controller: a stick still held from walking chooses nothing", (await chosen()) === "Travel Trousers", await chosen());
+  await page.evaluate("pad.axes[0] = 0");
+  await until("room.orbit.enabled");
+  await drag(page, "Travel Trousers", { x: 600, y: 480 });
+  await page.waitForTimeout(200);
+  await button(14, "document.activeElement.textContent === 'Travel Trousers'");
+  check("controller: the chosen trousers are marked, also after the mouse was used", (await ring()) === "solid", await ring());
+  await page.evaluate("pad.buttons[0].pressed = true");
+  await page.waitForTimeout(1500);
+  await page.evaluate("pad.buttons[0].pressed = false");
+  check("controller: A puts on what was dragged with the mouse before", (await page.evaluate("room.wardrobe.worn('legs')")) === "travel-trousers");
+  for (const push of [1, 0.6, 0.45, 0.6, 1, 0]) {
+    await page.evaluate((push) => (pad.axes[0] = push), push);
+    await page.waitForTimeout(120);
+  }
+  check("controller: an unsteady stick moves on by one", (await chosen()) === "Armored Trousers", await chosen());
+  for (const push of [1, 0]) {
+    await page.evaluate((push) => (pad.axes[0] = push), push);
+    await page.waitForTimeout(120);
+  }
+  check("controller: the last one is the end", (await chosen()) === "Armored Trousers", await chosen());
+  await button(1, "!room.menu.open");
   await button(0, "room.player.airborne");
   check("controller: A jumps", true);
   check("play: no errors in the console", !errors.length, errors.join("; "));

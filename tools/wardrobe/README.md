@@ -12,18 +12,22 @@ The dressing room is at `/wardrobe/`. There is one character, one skeleton and o
 - `src/wardrobe/player.js`, `src/followCamera.js`, `src/controls.js`, `src/gamepad.js`: walking about, from the old game
   (branch `game-v1`). The keys and gestures are at the top of `src/controls.js`.
 - `public/wardrobe/ember-man-regions.json`: which triangles of the body a region covers. `public/models/ember-man.glb`
-  is the file as delivered plus three moves, see below; the regions file also holds a checksum, so a new body needs a new regions file.
+  is the delivered file cleaned up, plus three moves, see below; the regions file also holds a checksum, so a new body needs a new regions file.
 
 ## The rig and its moves
 
-The character is `ember-man-rig2-walk-run.glb` (project files, `ember-man/`; 56 joints, walk and run). Idle, jump and crouch come
-from `ember-man-moves.glb`, an earlier rig (24 joints) of the same body. The mesh, skeleton, weights and pictures stay as delivered:
+The character is `ember-man-rig2-walk-run.glb` (project files, `ember-man/`; 56 joints, walk and run). `retouch.py` cleans up
+flaws of the model (neckline, hem of the shirt, edge of the beard, small toes). Idle comes from `rig3-api/idle-243.glb`, Meshy's
+"Idle 3" on a rig of the same body made through its API; jump and crouch come from `ember-man-moves.glb`, the first rig (24 joints):
 
 ```sh
-python3 tools/wardrobe/moves.py ember-man-moves.glb ember-man-rig2-walk-run.glb public/models/ember-man.glb \
-  Idle_11 Regular_Jump Cautious_Crouch_Walk_Forward_inplace
+python3 tools/wardrobe/retouch.py ember-man-rig2-walk-run.glb clean.glb   # needs Pillow too
+python3 tools/wardrobe/moves.py rig3-api/idle-243.glb clean.glb idle.glb "Armature|Idle_3|baselayer=Idle_3"
+python3 tools/wardrobe/moves.py ember-man-moves.glb idle.glb public/models/ember-man.glb \
+  Regular_Jump Cautious_Crouch_Walk_Forward_inplace
 ```
 
+More moves can be ordered on the API rig (its task id is in the project notes) and carried over the same way.
 Then run `refit.py` again for every garment, as below.
 
 ## Add a garment
@@ -38,7 +42,7 @@ Then run `refit.py` again for every garment, as below.
    A garment made for the earlier rig is moved to this one, as both trousers were (`armored.glb` likewise):
 
    ```sh
-   python3 tools/wardrobe/rebind.py ember-man-moves.glb public/models/ember-man.glb raw.glb travel.glb
+   python3 tools/wardrobe/rebind.py ember-man-moves.glb ember-man-rig2-walk-run.glb raw.glb travel.glb
    ```
 
 2. Fit it to the body (trousers only so far). The waistband and the cuffs are laid close around the shirt and the ankles, take
