@@ -14,6 +14,59 @@
   },
   "items": [
     {
+      "id": "caped-coat",
+      "name": "Caped Coat",
+      "slot": "upper-body",
+      "asset": "/wardrobe/caped-coat.glb",
+      "picture": "/wardrobe/caped-coat.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": [
+        "upper-body"
+      ]
+    },
+    {
+      "id": "ember-coat",
+      "name": "Ember Coat",
+      "slot": "upper-body",
+      "asset": "/wardrobe/ember-coat.glb",
+      "picture": "/wardrobe/ember-coat.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": [
+        "upper-body",
+        "wrists"
+      ]
+    },
+    {
+      "id": "ember-belt",
+      "name": "Ember Belt",
+      "slot": "belt",
+      "asset": "/wardrobe/ember-belt.glb",
+      "picture": "/wardrobe/ember-belt.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": []
+    },
+    {
+      "id": "arm-guards",
+      "name": "Arm Guards",
+      "slot": "forearms",
+      "asset": "/wardrobe/arm-guards.glb",
+      "picture": "/wardrobe/arm-guards.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": []
+    },
+    {
       "id": "travel-trousers",
       "name": "Travel Trousers",
       "slot": "legs",
@@ -39,6 +92,20 @@
       },
       "covers": [
         "lower-body"
+      ]
+    },
+    {
+      "id": "ember-boots",
+      "name": "Ember Boots",
+      "slot": "feet",
+      "asset": "/wardrobe/ember-boots.glb",
+      "picture": "/wardrobe/ember-boots.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": [
+        "feet"
       ]
     }
   ]

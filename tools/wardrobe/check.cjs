@@ -1,6 +1,6 @@
 // Acceptance check of the dressing room in a real browser. Needs Playwright (npm i -g playwright) and a running preview:
 //   npm run build && npx vite preview --port 5199
-//   NODE_PATH=$(npm root -g) node tools/wardrobe/check.cjs [http://localhost:5199] [folder for pictures] [only these parts: swapping,play,menu,touch,trouble,travel-trousers,armored-trousers]
+//   NODE_PATH=$(npm root -g) node tools/wardrobe/check.cjs [http://localhost:5199] [folder for pictures] [only these parts: swapping,play,menu,touch,trouble,caped-coat,ember-coat,travel-trousers,armored-trousers]
 const { chromium } = require("playwright");
 const { mkdirSync, writeFileSync } = require("node:fs");
 
@@ -309,49 +309,105 @@ async function play(browser) {
   await page.evaluate("pad.axes[1] = 0");
   await until("room.character.move === 'idle'");
   check("controller: the stick runs", true);
-  await button(9, "room.menu.open && document.activeElement.textContent === 'Travel Trousers'");
+  await button(9, "room.menu.open && document.activeElement.textContent === 'Caped Coat'");
   await page.evaluate("pad.axes[0] = 1");
-  await until("document.activeElement.textContent === 'Armored Trousers'");
+  await until("document.activeElement.textContent === 'Ember Coat'");
   await page.evaluate("pad.axes[0] = 0");
-  await button(0, "room.wardrobe.worn('legs') === 'armored-trousers'");
-  await button(0, "room.wardrobe.worn('legs') === null");
-  await button(14, "document.activeElement.textContent === 'Travel Trousers'");
-  await button(0, "room.wardrobe.worn('legs') === 'travel-trousers'");
+  await button(0, "room.wardrobe.worn('upper-body') === 'ember-coat'");
+  await button(0, "room.wardrobe.worn('upper-body') === null");
+  await button(14, "document.activeElement.textContent === 'Caped Coat'");
+  await button(0, "room.wardrobe.worn('upper-body') === 'caped-coat'");
   await button(1, "!room.menu.open");
   check("controller: Menu opens, stick and cross choose, A puts on and takes off, B closes", (await page.evaluate("room.character.move")) === "idle");
 
   // Opened while the stick is still held from walking, and after a drag with the mouse
   const chosen = () => page.evaluate("document.activeElement.textContent");
   const ring = () => page.evaluate("getComputedStyle(document.activeElement).outlineStyle");
-  await page.evaluate("room.wardrobe.remove('legs')");
+  await page.evaluate("room.wardrobe.remove('upper-body')");
   await page.evaluate("pad.axes[0] = 1");
   await until("room.character.move === 'run'");
   await button(9, "room.menu.open");
-  check("controller: a stick still held from walking chooses nothing", (await chosen()) === "Travel Trousers", await chosen());
+  check("controller: a stick still held from walking chooses nothing", (await chosen()) === "Caped Coat", await chosen());
   await page.evaluate("pad.axes[0] = 0");
   await until("room.orbit.enabled");
-  await drag(page, "Travel Trousers", { x: 600, y: 480 });
+  await drag(page, "Caped Coat", { x: 600, y: 480 });
   await page.waitForTimeout(200);
-  await button(14, "document.activeElement.textContent === 'Travel Trousers'");
-  check("controller: the chosen trousers are marked, also after the mouse was used", (await ring()) === "solid", await ring());
+  await button(14, "document.activeElement.textContent === 'Caped Coat'");
+  check("controller: the chosen garment is marked, also after the mouse was used", (await ring()) === "solid", await ring());
   await page.evaluate("pad.buttons[0].pressed = true");
   await page.waitForTimeout(1500);
   await page.evaluate("pad.buttons[0].pressed = false");
-  check("controller: A puts on what was dragged with the mouse before", (await page.evaluate("room.wardrobe.worn('legs')")) === "travel-trousers");
+  check("controller: A puts on what was dragged with the mouse before", (await page.evaluate("room.wardrobe.worn('upper-body')")) === "caped-coat");
   for (const push of [1, 0.6, 0.45, 0.6, 1, 0]) {
     await page.evaluate((push) => (pad.axes[0] = push), push);
     await page.waitForTimeout(120);
   }
-  check("controller: an unsteady stick moves on by one", (await chosen()) === "Armored Trousers", await chosen());
-  for (const push of [1, 0]) {
+  check("controller: an unsteady stick moves on by one", (await chosen()) === "Ember Coat", await chosen());
+  for (const push of [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]) {
     await page.evaluate((push) => (pad.axes[0] = push), push);
     await page.waitForTimeout(120);
   }
-  check("controller: the last one is the end", (await chosen()) === "Armored Trousers", await chosen());
+  check("controller: the last one is the end", (await chosen()) === "Ember Boots", await chosen());
   await button(1, "!room.menu.open");
   await button(0, "room.player.airborne");
   check("controller: A jumps", true);
   check("play: no errors in the console", !errors.length, errors.join("; "));
+  await page.close();
+}
+
+// ---- A whole outfit: several slots at once, and pictures of it from all sides in every move
+async function outfit(browser, coat) {
+  const { page, errors } = await open(browser, { width: 480, height: 640 });
+  const state = () => page.evaluate(() => {
+    const worn = [];
+    room.scene.traverse((o) => o.isSkinnedMesh && worn.push(o));
+    return { meshes: worn.length, oneSkeleton: worn.every((m) => m.skeleton === room.character.skeleton), hidden: room.character.mesh.material.filter((m) => !m.visible).length };
+  });
+  await page.evaluate("room.renderer.setAnimationLoop(null)");
+  for (const id of [coat, "ember-belt", "arm-guards", "travel-trousers", "ember-boots"]) await page.evaluate((id) => room.wardrobe.equip(id), id);
+  const all = await state();
+  const regions = coat === "ember-coat" ? 4 : 3; // its sleeves reach the wrists
+  check(`${coat}: worn with belt, arm guards, trousers and boots on one skeleton`, all.meshes === 6 && all.oneSkeleton && all.hidden === regions, `${all.meshes} meshes, ${all.hidden} regions hidden`);
+  for (const trousers of ["travel-trousers", "armored-trousers", null]) {
+    const jpegs = await page.evaluate(async (trousers) => {
+      const { THREE, renderer, scene, camera, character: c, wardrobe } = room;
+      if (trousers) await wardrobe.equip(trousers);
+      else wardrobe.remove("legs");
+      renderer.setPixelRatio(1);
+      renderer.setSize(400, 500, false);
+      camera.aspect = 0.8;
+      camera.fov = 32;
+      camera.updateProjectionMatrix();
+      const sheet = document.createElement("canvas");
+      const g = sheet.getContext("2d");
+      const times = [0.1, 0.35, 0.6, 0.85];
+      const jpegs = [];
+      for (const clip of c.clips) {
+        Object.assign(sheet, { width: 1600, height: 1000 });
+        times.forEach((t, x) => {
+          c.mixer.stopAllAction();
+          const action = c.mixer.clipAction(clip).reset().setEffectiveWeight(1).play();
+          action.time = t * clip.duration;
+          c.mixer.update(0);
+          c.root.updateMatrixWorld(true);
+          const at = c.skeleton.bones.find((b) => b.name === "mixamorigHips").getWorldPosition(new THREE.Vector3());
+          [0.5, 0.5 + Math.PI].forEach((angle, y) => {
+            camera.position.set(at.x + Math.sin(angle) * 3.9, at.y + 0.5, at.z + Math.cos(angle) * 3.9);
+            camera.lookAt(at.x, at.y, at.z);
+            renderer.render(scene, camera);
+            g.drawImage(renderer.domElement, x * 400, y * 500);
+          });
+        });
+        jpegs.push([clip.name, sheet.toDataURL("image/jpeg", 0.88)]);
+      }
+      return jpegs;
+    }, trousers);
+    for (const [clip, jpeg] of jpegs) writeFileSync(`${out}/${coat}-${trousers ?? "shorts"}-${clip}.jpg`, Buffer.from(jpeg.split(",")[1], "base64"));
+  }
+  for (const slot of ["upper-body", "belt", "forearms", "feet"]) await page.evaluate((slot) => room.wardrobe.remove(slot), slot);
+  const none = await state();
+  check(`${coat}: everything off again, the whole body is back`, none.meshes === 1 && none.hidden === 0);
+  check(`${coat}: no errors in the console`, !errors.length, errors.join("; "));
   await page.close();
 }
 
@@ -499,7 +555,7 @@ async function fit(browser, item) {
 
 (async () => {
   const browser = await chromium.launch();
-  const parts = { swapping: () => swapping(browser), play: () => play(browser), menu: () => Promise.all([menu(browser, { width: 1200, height: 750 }), menu(browser, { width: 390, height: 750 })]), touch: () => touch(browser), trouble: () => trouble(browser), "travel-trousers": () => fit(browser, "travel-trousers"), "armored-trousers": () => fit(browser, "armored-trousers") };
+  const parts = { swapping: () => swapping(browser), play: () => play(browser), menu: () => Promise.all([menu(browser, { width: 1200, height: 750 }), menu(browser, { width: 390, height: 750 })]), touch: () => touch(browser), trouble: () => trouble(browser), "caped-coat": () => outfit(browser, "caped-coat"), "ember-coat": () => outfit(browser, "ember-coat"), "travel-trousers": () => fit(browser, "travel-trousers"), "armored-trousers": () => fit(browser, "armored-trousers") };
   await Promise.all((process.argv[4]?.split(",") ?? Object.keys(parts)).map((part) => parts[part]()));
   await browser.close();
   console.log(failed ? `${failed} checks failed` : `All checks passed. Close-ups are in ${out}`);

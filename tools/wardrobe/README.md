@@ -64,3 +64,8 @@ Then run `refit.py` again for every garment, as below.
 
 `check.cjs` tests swaps mid-stride, walking and the menu with every kind of input, downloads and the fit in all moves in a real browser; how to run it is at its top. It takes a few
 minutes, or about 80 seconds with its parts run side by side, and saves close-ups of waist, knees and cuffs in `tools/out/wardrobe/`.
+
+## Coats, belt, arm guards and boots
+
+They were fitted by the scripts in `tools/outfit/` ([how](../outfit/README.md)), not by `refit.py`. `refit.py` keeps only the region it is called with
+when the regions file is new, so when trousers are refitted, take the other regions over from the old file.

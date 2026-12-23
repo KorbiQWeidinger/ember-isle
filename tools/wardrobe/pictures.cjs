@@ -22,6 +22,11 @@ const { readFileSync, writeFileSync } = require("node:fs");
       garment.receiveShadow = false;
       garment.computeBoundingBox();
       const { min, max } = garment.boundingBox;
+      // A pair that hangs far apart, such as arm guards: only his left one, or the picture is mostly empty.
+      const { position } = garment.geometry.attributes;
+      let inner = Infinity;
+      for (let v = 0; v < position.count; v++) inner = Math.min(inner, Math.abs(position.getX(v)));
+      if (inner > 0.2) min.x = inner;
       const [w, h] = [max.x - min.x, max.y - min.y].map((v) => v * 1.02);
       const camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, 10);
       camera.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, 4);
