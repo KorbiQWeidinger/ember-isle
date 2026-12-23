@@ -28,10 +28,10 @@ jobs:
       github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: node .github/preview/preview.mjs prepare "$PR"
         id: pull
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.pull.outputs.ready == 'true'
         with:
           ref: ${{ steps.pull.outputs.merge }}
@@ -39,7 +39,7 @@ jobs:
       - run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
         if: steps.pull.outputs.ready == 'true'
         id: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.pull.outputs.ready == 'true'
         with:
           node-version: 24
@@ -49,7 +49,7 @@ jobs:
           npm run build -- --base="/pr-preview/pr-$PR/"
           node .github/preview/preview.mjs rebase dist "/pr-preview/pr-$PR/"
         if: steps.pull.outputs.ready == 'true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.pull.outputs.ready == 'true'
         with:
           name: preview-${{ env.PR }}-${{ steps.pull.outputs.head }}-${{ steps.main.outputs.sha }}
@@ -64,7 +64,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: node .github/preview/preview.mjs rebuild
   close:
     if: >-
@@ -72,7 +72,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       - run: node .github/preview/preview.mjs status "$PR" closed
