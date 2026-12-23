@@ -2,6 +2,7 @@
 import * as THREE from "three";
 
 const FADE = 0.35; // seconds from one move to the next
+const QUICK = 0.15; // into a jump and out of it
 const NOTHING = new THREE.MeshBasicMaterial({ visible: false });
 
 /** Sorts the triangles so that each region is one group that can be hidden. Only the copy in memory changes, not the file. */
@@ -85,6 +86,7 @@ export async function loadCharacter(loader, body) {
   const all = [rest, ...Object.values(actions)];
   let move = "idle";
   let posing = false;
+  let fade = FADE;
   all.forEach((action) => action.setEffectiveWeight(action === actions[move] ? 1 : 0).play());
 
   return {
@@ -103,6 +105,7 @@ export async function loadCharacter(loader, body) {
     set move(next) {
       if (next === move) return;
       if (!actions[next].getEffectiveWeight()) actions[next].time = 0;
+      fade = next === "jump" || move === "jump" ? QUICK : FADE;
       move = next;
     },
     /** While he poses, his move goes on unseen, so that he picks it up again where it would be by then. */
@@ -111,14 +114,15 @@ export async function loadCharacter(loader, body) {
     },
     set posing(on) {
       posing = on;
+      fade = FADE;
     },
     update(seconds) {
       const shown = posing ? rest : actions[move];
-      for (const action of all) {
-        const weight = action.getEffectiveWeight();
-        const step = seconds / FADE;
-        action.setEffectiveWeight(action === shown ? Math.min(weight + step, 1) : Math.max(weight - step, 0));
-      }
+      const before = shown.getEffectiveWeight();
+      const weight = Math.min(before + seconds / fade, 1);
+      // The others share what is left, so that the weights always add up to 1.
+      for (const action of all) if (action !== shown) action.setEffectiveWeight(weight === 1 ? 0 : (action.getEffectiveWeight() * (1 - weight)) / (1 - before));
+      shown.setEffectiveWeight(weight);
       mixer.update(seconds);
     },
   };

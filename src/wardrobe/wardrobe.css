@@ -2,8 +2,7 @@
 :root { --ink: #2a211a; --faint: #5d5348; --ember: #a8430a; --pale: #b4aca1; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--pale); color: var(--ink); font-family: Marcellus, serif; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
-#view:active { cursor: grabbing; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #trouble { position: fixed; inset: max(24px, env(safe-area-inset-top)) 24px auto; margin: 0; text-align: center; pointer-events: none; }
 
 button {
@@ -15,23 +14,21 @@ button:focus-visible { outline: 2px solid var(--ember); outline-offset: -4px; bo
 button[aria-pressed="true"] { color: var(--ember); }
 [hidden] { display: none !important; }
 
-#controls {
-  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 12px; pointer-events: none;
-  padding: 48px 12px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--pale) 65%);
-}
-#controls button { pointer-events: auto; }
+#open, #close { padding: 10px; }
+#open svg, #close svg { display: block; }
+#open { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); color: var(--ink); opacity: 0.75; }
+#open:hover { opacity: 1; }
 
 /* The menu lies over the picture of him and only its parts catch the pointer. */
 #menu { position: fixed; inset: 0; pointer-events: none; }
 #menu button { pointer-events: auto; }
-#close { position: absolute; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); padding: 10px; }
-#close svg { display: block; }
+#close { position: absolute; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); }
 #clothes {
   position: absolute; inset: 0 max(4vw, env(safe-area-inset-right)) 0 60%;
-  display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 5vh 3vw;
+  display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 5vh 1vw;
 }
 .garment { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; font-size: 18px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.garment img, .dragged { height: 38vh; max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #2a211a40); }
+.garment img, .dragged { height: min(38vh, 22vw); max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #2a211a40); }
 .garment img { transition: opacity 0.2s; }
 .garment[aria-pressed="true"] { cursor: pointer; }
 .garment[aria-pressed="true"] img, .lifted img { opacity: 0.2; }

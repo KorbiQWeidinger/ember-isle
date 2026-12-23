@@ -1,18 +1,22 @@
 // The wardrobe menu: he stands in A pose on the left, the clothes are on the right. Drag one onto him to put it on, click it
-// (on him or in the list) to take it off.
+// (on him or in the list) to take it off. With keys or a controller: left and right choose, Enter or A puts on and takes off.
 import * as THREE from "three";
 
 const REACH = { width: 1.25, height: 1.95, middle: 0.93 }; // metres he takes up in A pose
 const SLACK = 6; // pixels a click may wander
+const RIDE = 0.8; // seconds the camera takes from play to the menu
+const PUSH = 0.55; // how far the stick has to go to count
 const $ = (id) => document.getElementById(id);
 
-export function createMenu({ character, wardrobe, items, camera, controls, canvas, target, onTrouble }) {
+/** follow: the camera in play, from createFollowCamera(). controls: the OrbitControls that turn around him in the menu. */
+export function createMenu({ character, wardrobe, items, camera, controls, canvas, room, follow, onTrouble }) {
   const cards = new Map();
   const ray = new THREE.Raycaster();
   let open = false;
-  let before; // where the camera was
-  let ride; // the camera on its way
-  let shift = 0; // how far he stands left of the middle, as a share of the width
+  let part = 0; // 0: the camera of play, 1: the menu's
+  let view = null; // the menu's camera: { target, yaw, pitch, dist, shift }, shift: how far left of the middle, as a share of the width
+  let pushed = false;
+  const { target } = room;
 
   // ---- The camera: straight in front of him, with him in the left part of the picture
   const narrow = () => innerWidth / innerHeight < 0.8;
@@ -20,33 +24,48 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     const share = narrow() ? 0.6 : 0.5;
     const tall = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const far = Math.max(REACH.height / 0.88 / tall, REACH.width / share / (tall * camera.aspect));
-    const middle = new THREE.Vector3(0, REACH.middle, 0);
-    return { position: new THREE.Vector3(0, 0.12, 1).setLength(far).add(middle), target: middle, shift: narrow() ? 0.2 : 0.18 };
+    const middle = character.root.position.clone();
+    middle.y += REACH.middle;
+    return { target: middle, yaw: character.root.rotation.y, pitch: 0.12, dist: far, shift: narrow() ? 0.2 : 0.18 };
   }
-  function place(view) {
-    camera.position.copy(view.position);
-    controls.target.copy(view.target);
-    shift = view.shift;
+  function place({ target: at, yaw, pitch, dist, shift }) {
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(at);
+    camera.lookAt(at);
+    controls.target.copy(at);
     if (shift) camera.setViewOffset(innerWidth, innerHeight, shift * innerWidth, 0, innerWidth, innerHeight);
     else camera.clearViewOffset();
   }
-  const here = () => ({ position: camera.position.clone(), target: controls.target.clone(), shift });
-  function goTo(view) {
-    ride = { from: here(), to: view, part: 0 };
-    controls.enabled = false;
+  /** Around him, never through him. */
+  function between(from, to, t) {
+    const turn = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
+    const mix = (key) => THREE.MathUtils.lerp(from[key], to[key], t);
+    return { target: from.target.clone().lerp(to.target, t), yaw: from.yaw + turn * t, pitch: mix("pitch"), dist: mix("dist"), shift: mix("shift") };
   }
 
-  function toggle(on) {
+  function toggle(on, device) {
     if (on === open) return;
+    if (!on && part === 1) {
+      // From where the camera was turned to
+      const around = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+      view = { ...view, yaw: around.theta, pitch: Math.PI / 2 - around.phi, dist: around.radius };
+    }
     open = on;
     character.posing = on;
-    if (on) before = ride ? ride.to : here();
-    goTo(on ? frontView() : before);
-    controls.enableZoom = controls.enablePan = !on;
+    if (on) view = frontView();
+    controls.enabled = false;
     $("menu").hidden = !on;
-    $("controls").hidden = on;
+    $("open").hidden = on;
     canvas.style.cursor = "";
-    $(on ? "close" : "open").focus({ preventScroll: true, focusVisible: false });
+    if (!on) document.activeElement?.blur();
+    else if (device === "pad") choose(0);
+  }
+
+  /** The garment by places from the chosen one; without one, what he wears or the first. */
+  function choose(by) {
+    const all = [...cards.values()].filter((card) => !card.disabled);
+    const now = all.indexOf(document.activeElement);
+    const next = now < 0 ? (all.find((card) => card.getAttribute("aria-pressed") === "true") ?? all[0]) : all[(now + by + all.length) % all.length];
+    next?.focus({ preventScroll: true, focusVisible: true });
   }
 
   // ---- Putting on and taking off
@@ -80,6 +99,7 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
       for (const height of [-1, 1]) {
         // As wide as he is from the front, also when he is turned
         corner.set((side * REACH.width) / 2, 0, 0).applyQuaternion(camera.quaternion);
+        corner.add(character.root.position);
         corner.y += REACH.middle + (height * REACH.height) / 2;
         corner.project(camera);
         xs.push(((corner.x + 1) / 2) * innerWidth);
@@ -136,7 +156,7 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     card.addEventListener("click", (e) => {
       if (dragged) return;
       if (worn()) takeOff(item);
-      else if (e.detail === 0) putOn(item); // Enter or space: a keyboard cannot drag
+      else if (e.detail === 0) putOn(item); // Enter, Space or A: they cannot drag
       else card.animate([{ translate: 0 }, { translate: "-18px" }, { translate: 0 }], { duration: 350, easing: "ease-in-out" }); // "that way"
     });
     cards.set(item.id, card);
@@ -171,30 +191,43 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
 
   items.forEach(addCard);
   show();
-  $("open").addEventListener("click", () => toggle(true));
   $("close").addEventListener("click", () => toggle(false));
-  addEventListener("keydown", (e) => e.key === "Escape" && toggle(false));
+  controls.enabled = controls.enableZoom = controls.enablePan = false;
 
   return {
-    resize() {
-      if (!open) return;
-      ride = null;
-      controls.enabled = true;
-      place(frontView());
+    get open() {
+      return open;
     },
-    update(seconds) {
-      if (!ride) return;
-      ride.part = Math.min(ride.part + seconds / 0.6, 1);
-      const t = ride.part * ride.part * (3 - 2 * ride.part);
-      const { from, to } = ride;
-      place({
-        position: from.position.clone().lerp(to.position, t),
-        target: from.target.clone().lerp(to.target, t),
-        shift: THREE.MathUtils.lerp(from.shift, to.shift, t),
-      });
-      if (ride.part < 1) return;
-      ride = null;
-      controls.enabled = true;
+    toggle,
+    resize() {
+      if (open) view = frontView();
+      if (part === 1) place(view);
+    },
+    /** input: from controls.read(). Moves the camera, in play too. */
+    update(seconds, input) {
+      if (open) {
+        const push = Math.abs(input.x) > Math.abs(input.y) ? input.x : input.y;
+        if (Math.abs(push) < PUSH) pushed = false;
+        else if (!pushed) {
+          pushed = true;
+          choose(Math.sign(push));
+        }
+        if (input.accept) document.activeElement?.closest?.("#menu button")?.click();
+      }
+      target.position.copy(character.root.position);
+      if (part === 1 && open) {
+        controls.update();
+        return;
+      }
+      part = THREE.MathUtils.clamp(part + (open ? seconds : -seconds) / RIDE, 0, 1);
+      const t = part * part * (3 - 2 * part);
+      const play = { target: follow.target, yaw: follow.yaw, pitch: follow.pitch, dist: follow.dist, shift: 0 };
+      place(part ? between(play, view, t) : play);
+      // The light goes with him, and in the menu it falls on his face.
+      const face = character.root.rotation.y;
+      room.light.position.copy(character.root.position);
+      room.light.rotation.y = Math.atan2(Math.sin(face), Math.cos(face)) * t;
+      controls.enabled = open && part === 1;
     },
   };
 }

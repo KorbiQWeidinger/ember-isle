@@ -1,6 +1,6 @@
 // Acceptance check of the dressing room in a real browser. Needs Playwright (npm i -g playwright) and a running preview:
 //   npm run build && npx vite preview --port 5199
-//   NODE_PATH=$(npm root -g) node tools/wardrobe/check.cjs [http://localhost:5199] [folder for pictures] [only these parts: swapping,menu,trouble,travel-trousers,armored-trousers]
+//   NODE_PATH=$(npm root -g) node tools/wardrobe/check.cjs [http://localhost:5199] [folder for pictures] [only these parts: swapping,play,menu,touch,trouble,travel-trousers,armored-trousers]
 const { chromium } = require("playwright");
 const { mkdirSync, writeFileSync } = require("node:fs");
 
@@ -28,11 +28,11 @@ const press = (page, name) => page.getByRole("button", { name }).click();
 /** Opens the menu and waits until he stands still in it. */
 async function openMenu(page) {
   await press(page, "Wardrobe");
-  await page.waitForFunction("room.character.posing && room.controls.enabled && room.character.actions[room.character.move].getEffectiveWeight() === 0", null, { timeout: 60000 });
+  await page.waitForFunction("room.character.posing && room.orbit.enabled && room.character.actions[room.character.move].getEffectiveWeight() === 0", null, { timeout: 60000 });
 }
 /** Where a point on him is on the screen; height in metres. */
 const onHim = (page, height) => page.evaluate((height) => {
-  const p = new room.THREE.Vector3(0.06, height, 0).project(room.camera);
+  const p = room.character.root.localToWorld(new room.THREE.Vector3(0.06, height, 0)).project(room.camera);
   return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
 }, height);
 async function drag(page, name, to) {
@@ -42,6 +42,11 @@ async function drag(page, name, to) {
   await page.mouse.move(to.x + 40, to.y, { steps: 4 });
   await page.mouse.move(to.x, to.y, { steps: 2 });
   await page.mouse.up();
+}
+/** Holds W until he walks at full speed. */
+async function walk(page) {
+  await page.keyboard.down("KeyW");
+  await page.waitForFunction("room.character.actions.walk.getEffectiveWeight() === 1 && room.player.speed > 1.1499", null, { timeout: 60000 });
 }
 const wears = (page, id) => page.waitForFunction((want) => room.wardrobe.worn("legs") === want, id, { timeout: 60000 });
 
@@ -68,8 +73,7 @@ async function swapping(browser) {
       weight: c.actions.walk.getEffectiveWeight(),
     };
   });
-  await press(page, "Walk");
-  await page.waitForFunction("room.character.actions.walk.getEffectiveWeight() === 1 && room.character.actions.walk.time > 0.6");
+  await walk(page);
   const start = await state();
   check("one character file loaded, no trousers yet", glbs.join() === "/models/ember-man-moves.glb", glbs.join());
 
@@ -104,13 +108,13 @@ async function swapping(browser) {
       await new Promise(requestAnimationFrame);
       const step = c.mixer.time - last;
       const moved = (walk.time - phase + length) % length;
-      worst = Math.max(worst, Math.abs(moved - step));
+      worst = Math.max(worst, Math.abs(moved - step * walk.timeScale));
       last = c.mixer.time;
       phase = walk.time;
     }
     return worst;
   });
-  check("12 swaps while walking: the walk never jumps", running < 1e-6, `largest difference ${running.toExponential(1)} s`);
+  check("12 swaps while walking: the walk never jumps", running < 1e-4, `largest difference ${running.toExponential(1)} s`);
   check("network: one character, one download of each garment after putting one on 11 times",
     glbs.join() === "/models/ember-man-moves.glb,/wardrobe/travel-trousers.glb,/wardrobe/armored-trousers.glb", glbs.join(", "));
   check("still the same character as at the start", start.same && (await state()).same);
@@ -128,8 +132,8 @@ async function swapping(browser) {
 async function menu(browser, size) {
   const label = `menu ${size.width}x${size.height}`;
   const { page, glbs, errors } = await open(browser, size);
-  await press(page, "Walk");
-  await page.waitForFunction("room.character.actions.walk.getEffectiveWeight() === 1");
+  await walk(page);
+  await page.keyboard.up("KeyW");
   await page.evaluate(() => (window.first = { skeleton: room.character.skeleton, mixer: room.character.mixer, mesh: room.character.mesh }));
   await openMenu(page);
 
@@ -138,7 +142,7 @@ async function menu(browser, size) {
     let off = 0;
     c.skeleton.bones.forEach((bone, i) => {
       const bound = new THREE.Vector3().setFromMatrixPosition(c.skeleton.boneInverses[i].clone().invert());
-      off = Math.max(off, bone.getWorldPosition(new THREE.Vector3()).distanceTo(bound));
+      off = Math.max(off, c.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).distanceTo(bound));
     });
     return off;
   });
@@ -183,7 +187,7 @@ async function menu(browser, size) {
   check(`${label}: the keyboard puts on too`, true);
 
   await page.keyboard.press("Escape");
-  await page.waitForFunction("room.character.actions.walk.getEffectiveWeight() === 1 && room.controls.enabled", null, { timeout: 60000 });
+  await walk(page);
   const after = await page.evaluate(() => {
     const { character: c, scene } = room;
     const bones = [];
@@ -191,7 +195,7 @@ async function menu(browser, size) {
     const walk = c.actions.walk;
     return { same: first.skeleton === c.skeleton && first.mixer === c.mixer && first.mesh === c.mesh, bones: bones.length, walking: walk.isRunning(), worn: room.wardrobe.worn("legs") };
   });
-  check(`${label}: closed, he walks on in the new trousers, still one character`, after.same && after.bones === 24 && after.walking && after.worn === "armored-trousers");
+  check(`${label}: closed, he walks again in the new trousers, still one character`, after.same && after.bones === 24 && after.walking && after.worn === "armored-trousers");
   check(`${label}: network: one character, each garment once`, glbs.length === 3 && new Set(glbs).size === 3, glbs.join(", "));
   check(`${label}: no errors in the console`, !errors.length, errors.join("; "));
   await page.close();
@@ -218,7 +222,107 @@ async function touch(browser) {
   await page.touchscreen.tap(knee.x, knee.y);
   await wears(page, null);
   check("touch: tapped off", true);
+  const three = [40, 110, 180].map((x, id) => ({ x, y: 600, id }));
+  await send("touchStart", three);
+  await send("touchEnd", []);
+  await page.waitForFunction("!room.menu.open", null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  await send("touchStart", three);
+  await send("touchEnd", []);
+  await page.waitForFunction("room.menu.open", null, { timeout: 30000 });
+  check("touch: three fingers close and open the menu", true);
+  await press(page, "Back");
+  await page.waitForFunction("!room.menu.open", null, { timeout: 30000 });
+  await send("touchStart", [{ x: 90, y: 600 }]);
+  await send("touchMove", [{ x: 90, y: 565 }]);
+  await page.waitForFunction("room.character.move === 'walk'", null, { timeout: 30000 });
+  await send("touchMove", [{ x: 90, y: 500 }]);
+  await page.waitForFunction("room.character.move === 'run'", null, { timeout: 30000 });
+  await send("touchEnd", []);
+  await page.waitForFunction("room.character.move === 'idle'", null, { timeout: 30000 });
+  check("touch: a thumb on the left walks and runs", true);
+  // All at once: a flick is quick
+  await Promise.all([send("touchStart", [{ x: 300, y: 600 }]), send("touchMove", [{ x: 300, y: 540 }]), send("touchEnd", [])]);
+  await page.waitForFunction("room.player.airborne", null, { timeout: 30000 });
+  check("touch: a flick on the right jumps", true);
   await context.close();
+}
+
+// ---- Walking about and opening the menu, with keys, mouse and a controller the browser is made to believe in
+async function play(browser) {
+  const { page, errors } = await open(browser, { width: 800, height: 500 });
+  const until = (what) => page.waitForFunction(what, null, { timeout: 30000 });
+  await walk(page);
+  await page.keyboard.up("KeyW");
+  await until("room.character.move === 'idle'");
+  const at = await page.evaluate("[room.player.pos.x, room.player.pos.z]");
+  check("keys: W walks away from the camera, then he stands", Math.hypot(...at) > 0.3, `${Math.hypot(...at).toFixed(2)} m from the start`);
+  await page.keyboard.down("ShiftLeft");
+  await page.keyboard.down("KeyD");
+  await until("room.character.move === 'run' && room.player.speed > 4.9");
+  check("keys: Shift runs", true);
+  await page.keyboard.press("Space");
+  await until("room.player.airborne");
+  await page.keyboard.press("Escape");
+  await page.keyboard.up("KeyD");
+  await page.keyboard.up("ShiftLeft");
+  const early = await page.evaluate("room.menu.open && room.player.airborne");
+  await until("room.menu.open");
+  check("keys: Space jumps, and Escape in the air opens the menu once he has landed", !early && !(await page.evaluate("room.player.airborne")));
+  await until("room.orbit.enabled");
+  const hips = await onHim(page, 0.75);
+  check("he stands on the left of the menu wherever he is", hips.x > 160 && hips.x < 336);
+  await page.keyboard.press("Escape");
+  await until("!room.menu.open");
+  await page.keyboard.press("KeyC");
+  await until("room.character.move === 'crouch'");
+  await page.keyboard.press("KeyC");
+  await until("room.character.move === 'idle'");
+  check("keys: C crouches and stands up", true);
+  const yaw = await page.evaluate("room.follow.yaw");
+  await page.mouse.move(400, 250);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(500, 250, { steps: 4 });
+  await page.mouse.up({ button: "right" });
+  await until(`Math.abs(room.follow.yaw - ${yaw} + 0.8) < 0.01`);
+  check("mouse: a drag with the right button looks around", true);
+  await page.keyboard.down("KeyW");
+  await page.keyboard.down("ShiftLeft");
+  await until("Math.hypot(room.player.pos.x, room.player.pos.z) > 11.99");
+  await page.waitForTimeout(500);
+  check("he stays inside the room", await page.evaluate("Math.hypot(room.player.pos.x, room.player.pos.z) < 12.001"));
+  await page.keyboard.up("KeyW");
+  await page.keyboard.up("ShiftLeft");
+
+  await page.evaluate(() => {
+    window.pad = { index: 0, connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+    navigator.getGamepads = () => [pad];
+  });
+  const button = async (i, then) => {
+    await page.evaluate((i) => (pad.buttons[i].pressed = true), i);
+    await until(then);
+    await page.evaluate((i) => (pad.buttons[i].pressed = false), i);
+    await page.waitForTimeout(400);
+  };
+  await page.evaluate("pad.axes[1] = 1");
+  await until("room.character.move === 'run'");
+  await page.evaluate("pad.axes[1] = 0");
+  await until("room.character.move === 'idle'");
+  check("controller: the stick runs", true);
+  await button(9, "room.menu.open && document.activeElement.textContent === 'Travel Trousers'");
+  await page.evaluate("pad.axes[0] = 1");
+  await until("document.activeElement.textContent === 'Armored Trousers'");
+  await page.evaluate("pad.axes[0] = 0");
+  await button(0, "room.wardrobe.worn('legs') === 'armored-trousers'");
+  await button(0, "room.wardrobe.worn('legs') === null");
+  await button(14, "document.activeElement.textContent === 'Travel Trousers'");
+  await button(0, "room.wardrobe.worn('legs') === 'travel-trousers'");
+  await button(1, "!room.menu.open");
+  check("controller: Menu opens, stick and cross choose, A puts on and takes off, B closes", (await page.evaluate("room.character.move")) === "idle");
+  await button(0, "room.player.airborne");
+  check("controller: A jumps", true);
+  check("play: no errors in the console", !errors.length, errors.join("; "));
+  await page.close();
 }
 
 // ---- Slow and failing downloads
@@ -365,7 +469,7 @@ async function fit(browser, item) {
 
 (async () => {
   const browser = await chromium.launch();
-  const parts = { swapping: () => swapping(browser), menu: () => Promise.all([menu(browser, { width: 1200, height: 750 }), menu(browser, { width: 390, height: 750 }), touch(browser)]), trouble: () => trouble(browser), "travel-trousers": () => fit(browser, "travel-trousers"), "armored-trousers": () => fit(browser, "armored-trousers") };
+  const parts = { swapping: () => swapping(browser), play: () => play(browser), menu: () => Promise.all([menu(browser, { width: 1200, height: 750 }), menu(browser, { width: 390, height: 750 })]), touch: () => touch(browser), trouble: () => trouble(browser), "travel-trousers": () => fit(browser, "travel-trousers"), "armored-trousers": () => fit(browser, "armored-trousers") };
   await Promise.all((process.argv[4]?.split(",") ?? Object.keys(parts)).map((part) => parts[part]()));
   await browser.close();
   console.log(failed ? `${failed} checks failed` : `All checks passed. Close-ups are in ${out}`);

@@ -7,6 +7,8 @@
     "moves": {
       "idle": "Idle_11",
       "walk": "Casual_Walk_inplace",
+      "run": "run_fast_2_inplace",
+      "jump": "Regular_Jump",
       "crouch": "Cautious_Crouch_Walk_Forward_inplace"
     }
   },
