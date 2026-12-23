@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 const HEIGHT = 0.95; // m above his feet it looks at
-const WALK = 1.15; // m/s from which it drifts behind him at full speed
+const WALK = 1.5; // m/s from which it drifts behind him at full speed
 
 /** pos: where he stands. */
 export function createFollowCamera(pos, yaw) {

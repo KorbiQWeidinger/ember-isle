@@ -1,11 +1,11 @@
 // How he moves about: walking and running where the stick points, crouching and jumping. From the old game's player.js; here the
 // jump's height is part of the animation, and the steps keep pace with the ground.
-const WALK = 1.15; // m/s
-const RUN = 5;
+const WALK = 1.5; // m/s
+const RUN = 4.8;
 const CROUCH = 1.1;
 // m/s at which the feet of a clip stand still on the ground
-const STRIDE = { walk: 0.73, run: 6.7, crouch: 1.5 };
-const RUNS = 2; // m/s from which he runs
+const STRIDE = { walk: 1.48, run: 5.24, crouch: 1.57 };
+const RUNS = 2.4; // m/s from which he runs
 const JUMP = { from: 0.3, to: 1.3 }; // s of the clip: from the bend of the knees to standing up again
 const JUMP_MEMORY = 0.2; // s a press just before landing still counts
 

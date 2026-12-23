@@ -2,7 +2,7 @@
 // (on him or in the list) to take it off. With keys or a controller: left and right choose, Enter or A puts on and takes off.
 import * as THREE from "three";
 
-const REACH = { width: 1.25, height: 1.95, middle: 0.93 }; // metres he takes up in A pose
+const REACH = { width: 1.3, height: 2, middle: 0.95 }; // metres he takes up in A pose
 const SLACK = 6; // pixels a click may wander
 const RIDE = 0.8; // seconds the camera takes from play to the menu
 const PUSH = 0.55; // how far the stick has to go to count
