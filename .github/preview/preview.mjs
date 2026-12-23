@@ -91,7 +91,7 @@ export function block(state, { pr, sha, main, build, pages = [""] }) {
   return [
     START,
     `<a href="${state === "live" ? address(pages[0]) : log}"><img src="${image}" alt="${ALT[state]}" width="720"></a>`,
-    `<br><sub>${[...links, ...facts].join(" &nbsp;·&nbsp; ")}</sub>`,
+    `<sub>${[...links, ...facts].join(" &nbsp;·&nbsp; ")}</sub>`,
     END,
   ].join("\n");
 }
