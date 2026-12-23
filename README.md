@@ -2,6 +2,8 @@
 
 A free browser game, built for phones first (Three.js + Vite).
 
+This is the first try of the game, kept on the branch `game-v1`. `main` starts fresh with an empty page.
+
 **Chapter one, "Frost at the gate":** a golden evening at the edge of the village. The hero walks through the gate to the
 last burning ember crystal. It goes out, winter breaks over the island and the golem wakes. When he knocks her down for the
 first time she gets up as a fox. Beaten, he kneels, the crystal burns again, the snow draws back
