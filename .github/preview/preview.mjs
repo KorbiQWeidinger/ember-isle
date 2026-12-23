@@ -1,12 +1,11 @@
 // Pull request previews: every open pull request is online at /pr-preview/pr-<number>/, next to the real site.
-//   node .github/preview/preview.mjs prepare <pr>            find the commit to build: the pull request merged with main
 //   node .github/preview/preview.mjs rebuild                 build every open pull request again, after main changed
 //   node .github/preview/preview.mjs rebase <dist> <base>    make a build work inside a folder
 //   node .github/preview/preview.mjs status <pr> <state>     show a state at the top of the description
 //   node .github/preview/preview.mjs collect <dist>          add the newest build of every open pull request to the site
 //   node .github/preview/preview.mjs announce <live|failed>  tell those pull requests how publishing went
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -113,21 +112,6 @@ async function show(state, pull, details) {
   await api(`pulls/${pull.number}`, { method: "PATCH", body: JSON.stringify({ body: place(body ?? "", text) }) });
 }
 
-async function prepare(number) {
-  let pull;
-  // GitHub works out the merge with main when asked, which takes a moment.
-  for (let tries = 0; tries < 10; tries++) {
-    pull = await (await api(`pulls/${number}`)).json();
-    if (pull.state !== "open" || pull.mergeable !== null) break;
-    await new Promise((done) => setTimeout(done, 3000));
-  }
-  const ready = pull.state === "open" && pull.head.repo?.full_name === REPO && pull.mergeable === true;
-  if (pull.state === "open" && pull.mergeable === null) throw new Error("GitHub did not say whether this can be merged");
-  if (ready) await show("building", pull);
-  else if (pull.state === "open" && pull.mergeable === false) await show("conflict", pull);
-  appendFileSync(process.env.GITHUB_OUTPUT, `ready=${ready}\nhead=${pull.head.sha}\nmerge=${pull.merge_commit_sha}\n`);
-}
-
 async function rebuild() {
   for (const pull of await all("pulls?state=open&base=main")) {
     if (pull.head.repo?.full_name !== REPO) continue;
@@ -191,8 +175,7 @@ async function announce(state) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...args] = process.argv.slice(2);
-  if (command === "prepare") await prepare(...args);
-  else if (command === "rebuild") await rebuild();
+  if (command === "rebuild") await rebuild();
   else if (command === "rebase") rebase(...args);
   else if (command === "status") await show(args[1], await (await api(`pulls/${args[0]}`)).json());
   else if (command === "collect") await collect(...args);

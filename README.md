@@ -19,7 +19,8 @@ To play the first version: `git checkout game-v1`, then the same commands.
 
 Every open pull request is online at `https://ember-isle.korbis.dev/pr-preview/pr-<number>/` until it is closed. The top
 of its description shows the link and whether it is ready. A preview is the pull request merged with
-main, and is built again whenever main changes. With merge conflicts there is no new preview until they are solved.
+main, and is built again whenever main changes. With merge conflicts outside the notes (`.md`) there is
+no new preview until they are solved.
 
 The preview lives in a folder, not at the root. Addresses such as `/models/hero.glb` are moved there after the build
 (`.github/preview/preview.mjs`); code that reads `location.pathname` has to allow for `import.meta.env.BASE_URL`.
