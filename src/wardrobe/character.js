@@ -1,0 +1,89 @@
+// The one character: one skeleton, one mixer. Clothes are added to it, nothing here is ever replaced.
+import * as THREE from "three";
+
+const FADE = 0.35;
+const NOTHING = new THREE.MeshBasicMaterial({ visible: false });
+
+/** Sorts the triangles so that each region is one group that can be hidden. Only the copy in memory changes, not the file. */
+function splitIntoRegions(mesh, map) {
+  const { geometry } = mesh;
+  const old = geometry.index.array;
+  if (old.length / 3 !== map.triangles || geometry.attributes.position.count !== map.vertices || crc32(old) !== map.indexCrc32) {
+    throw new Error("The regions file was made for another version of the body. Run tools/wardrobe/extract.mjs again.");
+  }
+  const regionOf = new Uint8Array(map.triangles); // 0 = always visible
+  const names = Object.keys(map.regions);
+  names.forEach((name, r) => {
+    const runs = map.regions[name];
+    for (let i = 0; i < runs.length; i += 2) regionOf.fill(r + 1, runs[i], runs[i] + runs[i + 1]);
+  });
+
+  const sorted = new old.constructor(old.length);
+  geometry.clearGroups();
+  let to = 0;
+  for (let r = 0; r <= names.length; r++) {
+    const start = to;
+    for (let t = 0; t < map.triangles; t++) {
+      if (regionOf[t] !== r) continue;
+      sorted.set(old.subarray(t * 3, t * 3 + 3), to);
+      to += 3;
+    }
+    geometry.addGroup(start, to - start, r);
+  }
+  geometry.setIndex(new THREE.BufferAttribute(sorted, 1));
+
+  const skin = mesh.material;
+  mesh.material = [skin, ...names.map(() => skin)];
+  return (hidden) => names.forEach((name, r) => (mesh.material[r + 1] = hidden.has(name) ? NOTHING : skin));
+}
+
+/** Same checksum as zlib's, over the triangle list written as 32-bit numbers. */
+function crc32(index) {
+  const bytes = new Uint8Array(Uint32Array.from(index).buffer);
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+export async function loadCharacter(loader, body) {
+  const [gltf, regions] = await Promise.all([
+    loader.loadAsync(body.asset),
+    fetch(body.regions).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${body.regions}: ${r.status}`)))),
+  ]);
+  let mesh;
+  gltf.scene.traverse((o) => {
+    if (o.isSkinnedMesh) mesh = o;
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false; // its box does not follow the moves
+
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  const actions = Object.fromEntries(
+    Object.entries(body.moves).map(([name, clip]) => [name, mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, clip))]),
+  );
+  let move = "idle";
+  actions[move].play();
+
+  return {
+    id: body.id,
+    rig: body.rig,
+    root: gltf.scene,
+    mesh,
+    skeleton: mesh.skeleton,
+    mixer,
+    actions,
+    hideRegions: splitIntoRegions(mesh, regions),
+    get move() {
+      return move;
+    },
+    set move(next) {
+      if (next === move) return;
+      actions[next].reset().fadeIn(FADE).play();
+      actions[move].fadeOut(FADE);
+      move = next;
+    },
+  };
+}
