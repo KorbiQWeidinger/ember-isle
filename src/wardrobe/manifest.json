@@ -1,0 +1,45 @@
+{
+  "body": {
+    "id": "ember-man",
+    "rig": "ember-man-56-joints",
+    "asset": "/models/ember-man.glb",
+    "regions": "/wardrobe/ember-man-regions.json",
+    "moves": {
+      "idle": "Idle_3",
+      "walk": "Walking",
+      "run": "Running",
+      "jump": "Regular_Jump",
+      "crouch": "Cautious_Crouch_Walk_Forward_inplace"
+    }
+  },
+  "items": [
+    {
+      "id": "travel-trousers",
+      "name": "Travel Trousers",
+      "slot": "legs",
+      "asset": "/wardrobe/travel-trousers.glb",
+      "picture": "/wardrobe/travel-trousers.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": [
+        "lower-body"
+      ]
+    },
+    {
+      "id": "armored-trousers",
+      "name": "Armored Trousers",
+      "slot": "legs",
+      "asset": "/wardrobe/armored-trousers.glb",
+      "picture": "/wardrobe/armored-trousers.webp",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-56-joints"
+      },
+      "covers": [
+        "lower-body"
+      ]
+    }
+  ]
+}
