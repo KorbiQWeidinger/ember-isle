@@ -126,7 +126,7 @@ async function collect(dist) {
   // Only builds of this repository's own branches: anybody can upload an artifact of any name from a fork.
   const builds = (await all("actions/artifacts", "artifacts"))
     .filter((artifact) => !artifact.expired && artifact.workflow_run?.head_repository_id === repository)
-    .sort((a, b) => b.id - a.id);
+    .sort((a, b) => b.created_at.localeCompare(a.created_at)); // ids do not grow with time
   const collected = [];
   let size = 0;
   for (const pull of pulls) {
