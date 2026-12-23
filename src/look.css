@@ -1,9 +1,0 @@
-/* The look everything around the game shares: stone, bronze, ember and ice. */
-@font-face { font-family: Marcellus; font-weight: 400; font-display: swap; src: url("./ui/marcellus.woff2"); }
-@font-face { font-family: "Alegreya Sans"; font-weight: 500; font-display: swap; src: url("./ui/alegreya-sans-500.woff2"); }
-:root {
-  --carved: Marcellus, "Alegreya Sans", serif; /* names and headings, one or two words */
-  --plain: "Alegreya Sans", sans-serif; /* anything longer */
-  --night: #0d1118; --soot: #17120f; --stone: #6f655c; --bronze: #b98246;
-  --parchment: #f1dfc2; --glow: #ffd08a; --ember: #ff8a2e; --ice: #a9d8ee;
-}
