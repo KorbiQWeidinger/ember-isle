@@ -7,7 +7,11 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read # the builds of open pull requests
+  pull-requests: write # their status
 concurrency: pages
+env:
+  GITHUB_TOKEN: ${{ github.token }}
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -16,14 +20,22 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # always the newest main, also when an old run is started again
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci && npm run build
+      - run: node .github/preview/preview.mjs collect dist
+        continue-on-error: true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
       - uses: actions/deploy-pages@v4
         id: deploy
+      - run: node .github/preview/preview.mjs announce live
+        continue-on-error: true
+      - if: failure()
+        run: node .github/preview/preview.mjs announce failed
