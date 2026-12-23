@@ -17,7 +17,7 @@ The dressing room is at `/wardrobe/`. There is one character, one skeleton and o
 ## The rig and its moves
 
 The character is `ember-man-rig2-walk-run.glb` (project files, `ember-man/`; 56 joints, walk and run). `retouch.py` cleans up
-flaws of the model (neckline, hem of the shirt, edge of the beard, small toes). Idle comes from `rig3-api/idle-243.glb`, Meshy's
+flaws of the model (neckline, hem of the shirt, edge of the beard, small toes, skin that came through at the armpits) and tints the eyes. Idle comes from `rig3-api/idle-243.glb`, Meshy's
 "Idle 3" on a rig of the same body made through its API; jump and crouch come from `ember-man-moves.glb`, the first rig (24 joints):
 
 ```sh

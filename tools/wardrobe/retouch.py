@@ -1,6 +1,7 @@
 """Cleans up flaws of the Ember man that come with Meshy's model: skin and cloth that run into each other at the neckline,
 the sleeves and the shorts, pale skin on the edge of the beard, a square on the hem of the shirt that is lit differently, and
-four small toes that are one lump with brown patches.
+four small toes that are one lump with brown patches. The eyes get a little greener. The skin at the edge of the clothes also moves with the cloth above it,
+so that it does not come through at the armpits, the neck and the knees.
   python3 tools/wardrobe/retouch.py <base.glb> <retouched base.glb>
 Skeleton, clips and everything else stay as they are. Needs numpy, scipy and Pillow; takes about 20 seconds.
 """
@@ -17,7 +18,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from rig import Glb
+from rig import Glb, Surface
 
 rng = np.random.default_rng(1)
 base = Glb(sys.argv[1])
@@ -271,6 +272,51 @@ def shape_toes():
 shape_toes()
 
 
+# ---- The skin under the edges of the shirt and the shorts
+UNDER, FADE = 0.0045, (0.012, 0.075)  # metres: how deep below the cloth; up to where the skin moves like it, and from where on its own
+SKIN = [p for p in range(len(sizes)) if p != cloth and sizes[p] > 900]
+
+
+def tuck_skin():
+    skin = np.unique(T[np.isin(part, SKIN)])
+    points = V["POSITION"][skin].astype(float)
+    surface = Surface(V["POSITION"].astype(float), T[part == cloth]).place(V["POSITION"].astype(float))
+    d, near = surface.tree.query(points, 60)
+    # Only cloth that faces the same way: the inside of the arm lies close to the shirt's side, too
+    same = np.einsum("pkd,pd->pk", surface.normals[near], V["NORMAL"][skin].astype(float)) > 0.35
+    found = same.any(1)
+    pick = same.argmax(1)
+    d, near = d[np.arange(len(d)), pick], near[np.arange(len(near)), pick]
+    found &= d < FADE[1]
+    skin, points, d, near = skin[found], points[found], d[found], near[found]
+    joints = len(mesh["joints"])
+    every = np.zeros((len(V["POSITION"]), joints))
+    np.add.at(every, (np.arange(len(every))[:, None], V["JOINTS_0"].astype(int)), V["WEIGHTS_0"])
+    share = np.clip((FADE[1] - d) / (FADE[1] - FADE[0]), 0, 1)
+    share = share * share * (3 - 2 * share)
+    mixed = every[skin] * (1 - share[:, None]) + surface.at(every)[near] * share[:, None]
+    best = np.argsort(-mixed, axis=1)[:, :4]
+    weight = np.take_along_axis(mixed, best, 1)
+    V["JOINTS_0"][skin] = best
+    V["WEIGHTS_0"][skin] = weight / weight.sum(1, keepdims=True)
+    # In a little, where it is covered or just beside the edge
+    offset = points - surface.points[near]
+    height = np.einsum("pd,pd->p", offset, surface.normals[near])
+    beside = np.linalg.norm(offset - height[:, None] * surface.normals[near], axis=1)
+    push = np.clip(height + UNDER, 0, 0.009) * np.clip(1 - (beside - 0.004) / 0.03, 0, 1)
+    first, back = weld(V["POSITION"])
+    way = np.zeros((len(first), 3))
+    np.add.at(way, back[skin], V["NORMAL"][skin])
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    amount = np.zeros(len(first))
+    np.maximum.at(amount, back[skin], push)
+    V["POSITION"][:] -= (way * amount[:, None])[back].astype(V["POSITION"].dtype)
+    print(f"skin at the edges: {len(skin)} points move with the cloth, {(push > 0.0005).sum()} pushed in by at most {push.max() * 1000:.1f} mm")
+
+
+tuck_skin()
+
+
 # ---- The pictures
 face, place, normal = bake()
 used = face >= 0
@@ -305,9 +351,8 @@ def grow(m, by, within):
     return binary_dilation(m, iterations=by) & within
 
 
-skin_parts = [p for p in range(len(sizes)) if p != cloth and sizes[p] > 900]
 near_cloth = np.zeros_like(used)
-sk = on(skin_parts)
+sk = on(SKIN)
 near_cloth[sk] = cKDTree(V["POSITION"][np.unique(T[part == cloth])]).query(place[sk])[0] < 0.045
 
 # Skin on the cloth
@@ -364,6 +409,17 @@ pale = grow(hairy & (blue > 42), 3, hairy)
 hair = on([head]) & (red > 90) & (red < 180) & (blue < 40) & (place[..., 1] < 1.66) & (place[..., 2] > 0)
 fill(pale, hair & ~grow(pale, 5, used), count=2, grain=7, flatten=False)
 print("beard painted over skin:", pale.sum(), "pixels")
+
+# The eyes: from olive to a brownish green
+eye = used & (np.abs(np.abs(place[..., 0]) - 0.045) < 0.03) & (np.abs(place[..., 1] - 1.665) < 0.028) & (place[..., 2] > 0.09)
+iris = eye & (colour[..., 1] > 0.74 * red) & (blue < 0.8 * red) & (red > 28) & (light < 190)
+for side in (1, -1):
+    one = iris & (place[..., 0] * side > 0)
+    iris[one] = np.linalg.norm(place[one] - np.median(place[one], 0), axis=1) < 0.014
+soft = np.clip(gaussian_filter(iris.astype(np.float32), 0.8) * 1.6, 0, 1)[..., None] * eye[..., None]
+colour[...] = colour * (1 - soft) + colour * [0.875, 0.99, 0.82] * soft
+changed |= iris
+print("eyes:", iris.sum(), "pixels")
 
 # The toes: plain skin, darker between them, and nails
 foot = on(feet)
