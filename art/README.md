@@ -8,16 +8,15 @@
 
 ## How a new asset is made
 
-1. Generate one picture of the object with the pictures in `references/` as input (ElevenLabs image tool, its default
-   model). The object stands alone on plain grey, in a three-quarter view.
+1. Generate one picture of the object with the pictures in `references/` as input. Korbi makes new pictures in
+   Meshy's app with GPT Image 2.6 Sunburst; Claude writes the prompt and picks the references. The object stands alone on plain grey, in a three-quarter view.
 2. If a side that matters is hidden, such as belt loops, make that view from the approved picture, not from the text alone.
 3. Get both pictures approved. Only then let Meshy make the 3D model from them. Models are not built by hand or by
    script; those tools are for fitting and repairs.
 4. Export the object as a GLB of its own: no character, skeleton or animation clips in it.
 5. Fit it against the character and the clothes it goes with, without changing those files.
 
-ElevenLabs reads reference pictures from a web address, so push them to the branch first and pass their raw GitHub
-addresses.
+The two belt pouch pictures were made with ElevenLabs (gpt-image-2.5-sunburst), before this order was settled.
 
 ## Prompts
 
