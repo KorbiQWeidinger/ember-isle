@@ -12,20 +12,29 @@ The dressing room is at `/wardrobe/`. There is one character, one skeleton and o
 
 ## Add a garment
 
-1. Fit it to `ember-man-moves.glb` and export one GLB with the garment, the character without the covered body parts, and the
-   same rig. Such fitting files stay out of the repository (the trousers' one is in the project files, `ember-man/`).
-2. Take the garment out of it:
+1. Make it on the rig of `ember-man-moves.glb`. The files as delivered stay out of the repository; the trousers' ones are in
+   the project files, `ember-man/`. If the file also holds a character, take the garment out of it first:
 
    ```sh
-   node tools/wardrobe/extract.mjs public/models/ember-man-moves.glb ember-man-trousers-fit.glb "Ember travel trousers" \
-     public/wardrobe/travel-trousers.glb public/wardrobe/ember-man-regions.json lower-body
+   node tools/wardrobe/extract.mjs ember-man-trousers-fit.glb "Ember travel trousers" raw.glb
    ```
 
-   This rewrites the regions file with that one region. If a garment covers something else, write to another file and copy
-   its region over.
+2. Fit it to the body (trousers only so far). The waistband and the cuffs are laid close around the shirt and the ankles, take
+   over the joint weights of the skin under them, and get a little more room where one of the nine moves needs it. Material,
+   texture coordinates and everything more than 11 cm from an edge stay as delivered. It takes about 40 seconds and prints
+   the distances before and after:
+
+   ```sh
+   pip install numpy scipy
+   rm public/wardrobe/ember-man-regions.json   # then run it for every garment, so that the region is what all of them cover
+   BODY=public/models/ember-man-moves.glb; OUT=public/wardrobe
+   python3 tools/wardrobe/refit.py $BODY raw.glb $OUT/travel-trousers.glb $OUT/ember-man-regions.json lower-body
+   python3 tools/wardrobe/refit.py $BODY ember-man-armored-trousers.glb $OUT/armored-trousers.glb $OUT/ember-man-regions.json lower-body
+   ```
+
 3. Add it to the manifest.
 
 ## Check
 
-`check.cjs` tests swaps mid-stride, downloads and the fit in a real browser; how to run it is at its top. It takes about a
+`check.cjs` tests swaps mid-stride, downloads and the fit in all nine moves in a real browser; how to run it is at its top. It takes about a
 minute and saves close-ups of waist, knees and cuffs in `tools/out/wardrobe/`.

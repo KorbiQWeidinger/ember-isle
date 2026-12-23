@@ -16,16 +16,26 @@
       "name": "Travel Trousers",
       "slot": "legs",
       "asset": "/wardrobe/travel-trousers.glb",
-      "fits": { "body": "ember-man", "rig": "ember-man-24-joints" },
-      "covers": ["lower-body"]
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-24-joints"
+      },
+      "covers": [
+        "lower-body"
+      ]
     },
     {
       "id": "armored-trousers",
       "name": "Armored Trousers",
       "slot": "legs",
-      "asset": null,
-      "fits": { "body": "ember-man", "rig": "ember-man-24-joints" },
-      "covers": ["lower-body"]
+      "asset": "/wardrobe/armored-trousers.glb",
+      "fits": {
+        "body": "ember-man",
+        "rig": "ember-man-24-joints"
+      },
+      "covers": [
+        "lower-body"
+      ]
     }
   ]
 }

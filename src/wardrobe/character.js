@@ -75,6 +75,7 @@ export async function loadCharacter(loader, body) {
     skeleton: mesh.skeleton,
     mixer,
     actions,
+    clips: gltf.animations,
     hideRegions: splitIntoRegions(mesh, regions),
     get move() {
       return move;
