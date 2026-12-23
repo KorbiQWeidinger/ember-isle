@@ -1,0 +1,79 @@
+name: Pull request preview
+# Builds a pull request merged with main, then asks "Deploy game to Pages" to put it online next to the real site.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+  push:
+    branches: [main] # every open pull request is built again on top of the new main
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request
+        required: true
+permissions:
+  contents: read
+  pull-requests: write # the status in the description
+  actions: write # starting builds and the deploy
+concurrency:
+  group: preview-${{ github.event.number || inputs.pr || 'main' }}
+  cancel-in-progress: true
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  PR: ${{ github.event.number || inputs.pr }}
+jobs:
+  build:
+    # Forks get no write access from GitHub, so they get no preview.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' &&
+      github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/preview/preview.mjs prepare "$PR"
+        id: pull
+      - uses: actions/checkout@v4
+        if: steps.pull.outputs.ready == 'true'
+        with:
+          ref: ${{ steps.pull.outputs.merge }}
+          fetch-depth: 2
+      - run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+        if: steps.pull.outputs.ready == 'true'
+        id: main
+      - uses: actions/setup-node@v4
+        if: steps.pull.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          npm ci
+          npm run build -- --base="/pr-preview/pr-$PR/"
+          node .github/preview/preview.mjs rebase dist "/pr-preview/pr-$PR/"
+        if: steps.pull.outputs.ready == 'true'
+      - uses: actions/upload-artifact@v4
+        if: steps.pull.outputs.ready == 'true'
+        with:
+          name: preview-${{ env.PR }}-${{ steps.pull.outputs.head }}-${{ steps.main.outputs.sha }}
+          path: dist
+          if-no-files-found: error
+          overwrite: true
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        if: steps.pull.outputs.ready == 'true'
+      - run: node .github/preview/preview.mjs status "$PR" failed
+        if: failure()
+  rebuild:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/preview/preview.mjs rebuild
+  close:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: node .github/preview/preview.mjs status "$PR" closed
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main # leaves the closed one out
