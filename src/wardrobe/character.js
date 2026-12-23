@@ -1,7 +1,7 @@
 // The one character: one skeleton, one mixer. Clothes are added to it, nothing here is ever replaced.
 import * as THREE from "three";
 
-const FADE = 0.35;
+const FADE = 0.35; // seconds from one move to the next
 const NOTHING = new THREE.MeshBasicMaterial({ visible: false });
 
 /** Sorts the triangles so that each region is one group that can be hidden. Only the copy in memory changes, not the file. */
@@ -48,6 +48,23 @@ function crc32(index) {
   return (crc ^ -1) >>> 0;
 }
 
+/** The A pose his skeleton was bound in, as a clip that stands still. */
+function restClip({ bones, boneInverses }) {
+  const world = boneInverses.map((inverse) => inverse.clone().invert());
+  const [at, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+  const tracks = bones.flatMap((bone, i) => {
+    const parent = bones.indexOf(bone.parent);
+    const local = parent < 0 ? world[i] : boneInverses[parent].clone().multiply(world[i]);
+    local.decompose(at, turn, size);
+    return [
+      new THREE.VectorKeyframeTrack(`${bone.name}.position`, [0], at.toArray()),
+      new THREE.QuaternionKeyframeTrack(`${bone.name}.quaternion`, [0], turn.toArray()),
+      new THREE.VectorKeyframeTrack(`${bone.name}.scale`, [0], size.toArray()),
+    ];
+  });
+  return new THREE.AnimationClip("A pose", 1, tracks);
+}
+
 export async function loadCharacter(loader, body) {
   const [gltf, regions] = await Promise.all([
     loader.loadAsync(body.asset),
@@ -64,8 +81,11 @@ export async function loadCharacter(loader, body) {
   const actions = Object.fromEntries(
     Object.entries(body.moves).map(([name, clip]) => [name, mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, clip))]),
   );
+  const rest = mixer.clipAction(restClip(mesh.skeleton));
+  const all = [rest, ...Object.values(actions)];
   let move = "idle";
-  actions[move].play();
+  let posing = false;
+  all.forEach((action) => action.setEffectiveWeight(action === actions[move] ? 1 : 0).play());
 
   return {
     id: body.id,
@@ -82,9 +102,24 @@ export async function loadCharacter(loader, body) {
     },
     set move(next) {
       if (next === move) return;
-      actions[next].reset().fadeIn(FADE).play();
-      actions[move].fadeOut(FADE);
+      if (!actions[next].getEffectiveWeight()) actions[next].time = 0;
       move = next;
+    },
+    /** While he poses, his move goes on unseen, so that he picks it up again where it would be by then. */
+    get posing() {
+      return posing;
+    },
+    set posing(on) {
+      posing = on;
+    },
+    update(seconds) {
+      const shown = posing ? rest : actions[move];
+      for (const action of all) {
+        const weight = action.getEffectiveWeight();
+        const step = seconds / FADE;
+        action.setEffectiveWeight(action === shown ? Math.min(weight + step, 1) : Math.max(weight - step, 0));
+      }
+      mixer.update(seconds);
     },
   };
 }

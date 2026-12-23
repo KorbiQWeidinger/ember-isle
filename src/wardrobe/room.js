@@ -36,5 +36,13 @@ export function createRoom(renderer) {
   );
   step.receiveShadow = step.castShadow = floor.receiveShadow = true;
   scene.add(step, floor);
-  return scene;
+
+  // Lights up around his feet while a garment is held over him.
+  const target = new THREE.Mesh(
+    new THREE.RingGeometry(0.78, 0.83, 96).rotateX(-Math.PI / 2).translate(0, 0.004, 0),
+    new THREE.MeshBasicMaterial({ color: 0xff8a2e, toneMapped: false }),
+  );
+  target.visible = false;
+  scene.add(target);
+  return { scene, target };
 }

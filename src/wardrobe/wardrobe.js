@@ -33,6 +33,13 @@ export function createWardrobe({ character, items, loader, prepare }) {
   return {
     available: (item) => Boolean(item.asset) && item.fits.body === character.id && item.fits.rig === character.rig,
     worn: (slot) => slots.get(slot)?.item.id ?? null,
+    /** The mesh of an item he is wearing. */
+    garment: (id) => [...slots.values()].find(({ item }) => item.id === id)?.garment,
+
+    /** Starts the download early, for example when a garment is picked up. */
+    fetch(id) {
+      load(items.find((i) => i.id === id)).catch(() => {}); // equip() reports it
+    },
 
     async equip(id) {
       const item = items.find((i) => i.id === id);

@@ -16,6 +16,7 @@
       "name": "Travel Trousers",
       "slot": "legs",
       "asset": "/wardrobe/travel-trousers.glb",
+      "picture": "/wardrobe/travel-trousers.webp",
       "fits": {
         "body": "ember-man",
         "rig": "ember-man-24-joints"
@@ -29,6 +30,7 @@
       "name": "Armored Trousers",
       "slot": "legs",
       "asset": "/wardrobe/armored-trousers.glb",
+      "picture": "/wardrobe/armored-trousers.webp",
       "fits": {
         "body": "ember-man",
         "rig": "ember-man-24-joints"

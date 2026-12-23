@@ -7,6 +7,8 @@ The dressing room is at `/wardrobe/`. There is one character, one skeleton and o
 - `src/wardrobe/garment.js`: checks a garment's joints against the live skeleton (name, parent, bind pose within 0.5 mm),
   renumbers them and binds the cloth to that skeleton. The joints in the garment's file are dropped.
 - `src/wardrobe/wardrobe.js`: one garment per slot, each file loaded once and kept.
+- `src/wardrobe/menu.js`: the menu. He stands in the A pose of his skeleton, a garment is dragged onto him to put it on and
+  clicked to take it off. The move he was in goes on unseen and is back when the menu closes.
 - `public/wardrobe/ember-man-regions.json`: which triangles of the body a region covers. `public/models/ember-man-moves.glb`
   is the original file and is never changed; the file also holds a checksum, so a new body needs a new regions file.
 
@@ -32,9 +34,9 @@ The dressing room is at `/wardrobe/`. There is one character, one skeleton and o
    python3 tools/wardrobe/refit.py $BODY ember-man-armored-trousers.glb $OUT/armored-trousers.glb $OUT/ember-man-regions.json lower-body
    ```
 
-3. Add it to the manifest.
+3. Add it to the manifest, take its `picture` for the menu with `tools/wardrobe/pictures.cjs` and build again.
 
 ## Check
 
-`check.cjs` tests swaps mid-stride, downloads and the fit in all nine moves in a real browser; how to run it is at its top. It takes about a
-minute and saves close-ups of waist, knees and cuffs in `tools/out/wardrobe/`.
+`check.cjs` tests swaps mid-stride, the menu with mouse, finger and keyboard, downloads and the fit in all nine moves in a real browser; how to run it is at its top. It takes a few
+minutes, or about 80 seconds with its parts run side by side, and saves close-ups of waist, knees and cuffs in `tools/out/wardrobe/`.

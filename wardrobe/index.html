@@ -11,9 +11,16 @@
     <canvas id="view" aria-label="The Ember man in the dressing room. Drag to turn, scroll or pinch to come closer."></canvas>
     <p id="trouble" role="alert"></p>
     <nav id="controls" hidden>
-      <div id="outfits" role="group" aria-label="Legs"></div>
-      <div id="moves" role="group" aria-label="Movement"></div>
+      <button type="button" id="open">Wardrobe</button>
+      <button type="button" data-move="walk" aria-pressed="false">Walk</button>
+      <button type="button" data-move="crouch" aria-pressed="false">Crouch</button>
     </nav>
+    <section id="menu" aria-label="Wardrobe" hidden>
+      <button type="button" id="close" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H5m6-6-6 6 6 6" /></svg>
+      </button>
+      <div id="clothes"></div>
+    </section>
     <script type="module" src="/src/wardrobe/main.js"></script>
   </body>
 </html>

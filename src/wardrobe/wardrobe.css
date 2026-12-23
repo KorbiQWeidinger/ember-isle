@@ -1,37 +1,48 @@
 @font-face { font-family: Marcellus; font-weight: 400; font-display: swap; src: url("./ui/marcellus.woff2"); }
-:root { --ink: #2a211a; --faint: #5d5348; --ember: #a8430a; --ice: #35586b; --pale: #b4aca1; }
+:root { --ink: #2a211a; --faint: #5d5348; --ember: #a8430a; --pale: #b4aca1; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--pale); color: var(--ink); font-family: Marcellus, serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
 #view:active { cursor: grabbing; }
 #trouble { position: fixed; inset: max(24px, env(safe-area-inset-top)) 24px auto; margin: 0; text-align: center; pointer-events: none; }
 
-#controls {
-  position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 56px;
-  padding: 40px 12px max(18px, env(safe-area-inset-bottom)); pointer-events: none;
-  background: linear-gradient(transparent, var(--pale) 60%);
-}
-#controls[hidden] { display: none; }
-#controls > div { display: flex; }
 button {
-  position: relative; min-width: 44px; min-height: 60px; padding: 8px 16px 20px; border: 0; background: none; pointer-events: auto;
-  color: var(--faint); font: inherit; font-size: 19px; line-height: 1.15; cursor: pointer; touch-action: manipulation;
+  min-width: 48px; min-height: 48px; padding: 8px 18px; border: 0; background: none; color: var(--faint);
+  font: inherit; font-size: 20px; line-height: 1.15; cursor: pointer; touch-action: manipulation;
 }
-button:hover:enabled { color: var(--ink); }
+button:hover { color: var(--ink); }
 button:focus-visible { outline: 2px solid var(--ember); outline-offset: -4px; border-radius: 6px; }
 button[aria-pressed="true"] { color: var(--ember); }
-/* A thin line with a small diamond marks what is chosen. */
-button::before, button::after { content: ""; position: absolute; left: 50%; bottom: 14px; background: currentColor; opacity: 0; transition: opacity 0.2s; }
-button::before { width: calc(100% - 32px); height: 1px; translate: -50% 0; }
-button::after { width: 7px; height: 7px; bottom: 11px; translate: -50% 0; rotate: 45deg; }
-button[aria-pressed="true"]::before, button[aria-pressed="true"]::after { opacity: 1; }
-button[aria-busy="true"]::after { opacity: 1; animation: glow 0.8s infinite alternate; }
-button:disabled { color: var(--ice); cursor: default; }
-button small { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 13px; }
-@keyframes glow { from { opacity: 0.15; } }
+[hidden] { display: none !important; }
 
-@media (max-width: 700px) {
-  button { padding-inline: 8px; font-size: 16px; }
-  button::before { width: calc(100% - 16px); }
-  #controls > div { width: 100%; justify-content: center; }
+#controls {
+  position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 12px; pointer-events: none;
+  padding: 48px 12px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--pale) 65%);
+}
+#controls button { pointer-events: auto; }
+
+/* The menu lies over the picture of him and only its parts catch the pointer. */
+#menu { position: fixed; inset: 0; pointer-events: none; }
+#menu button { pointer-events: auto; }
+#close { position: absolute; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); padding: 10px; }
+#close svg { display: block; }
+#clothes {
+  position: absolute; inset: 0 max(4vw, env(safe-area-inset-right)) 0 60%;
+  display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 5vh 3vw;
+}
+.garment { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; font-size: 18px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.garment img, .dragged { height: 38vh; max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #2a211a40); }
+.garment img { transition: opacity 0.2s; }
+.garment[aria-pressed="true"] { cursor: pointer; }
+.garment[aria-pressed="true"] img, .lifted img { opacity: 0.2; }
+.garment[aria-busy="true"] img { animation: wait 0.6s infinite alternate; }
+.garment:disabled { opacity: 0.35; cursor: default; }
+.dragged { position: fixed; z-index: 1; max-width: none; pointer-events: none; }
+body:has(.dragged), body:has(.dragged) * { cursor: grabbing !important; }
+@keyframes wait { from { opacity: 0.2; } to { opacity: 0.6; } }
+
+@media (max-aspect-ratio: 4 / 5) {
+  #clothes { left: 62%; right: 6px; flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 3vh; }
+  .garment { padding: 6px; font-size: 16px; }
+  .garment img, .dragged { height: 26vh; }
 }
