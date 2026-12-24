@@ -16,11 +16,14 @@ export function createCamera(camera, place) {
   let short = 1; // how much of the way back is free
   let raise = 0;
   let trauma = 0;
+  let over = 0; // m higher, to see her behind a fire bowl
+  let wide = 0; // degrees added to the view while the enemy flies
   let time = 0;
   let scene = null; // { from, at, fov } while the story leads
   let side = 0.22; // over which shoulder, rad
   let lead = 0; // 0 behind her, 1 where the story wants it
   const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const normal = () => (camera.aspect < 1 ? 58 : 46);
   const trial = new THREE.Vector3();
   const SIDES = [0.22, -0.22, 0.6, -0.6, 1, -1];
   const led = { from: new THREE.Vector3(), at: new THREE.Vector3() };
@@ -80,7 +83,8 @@ export function createCamera(camera, place) {
           const cost = (s) => {
             const a = behind + s;
             trial.set(target.x + Math.sin(a) * dist * 0.95, 0, target.z + Math.cos(a) * dist * 0.95);
-            return (1 - place.clearView(target, trial)) * 2.2 + Math.abs(s) * 0.6 + Math.abs(wrap(a - yaw)) * 0.2;
+            const fire = place.bowls.some((b) => Math.hypot(trial.x - b.x, trial.z - b.z) < 1.9) ? 1 : 0; // nor behind a fire bowl
+            return fire + (1 - place.clearView(target, trial)) * 2.2 + Math.abs(s) * 0.6 + Math.abs(wrap(a - yaw)) * 0.2;
           };
           const best = SIDES.reduce((a, b) => (cost(b) < cost(a) ? b : a));
           if (cost(best) < cost(side) - 0.2) side = best;
@@ -111,7 +115,19 @@ export function createCamera(camera, place) {
       }
       // Over a fire, not through it
       for (const bowl of place.bowls) seat.y += 1.5 * (1 - THREE.MathUtils.smoothstep(Math.hypot(seat.x - bowl.x, seat.z - bowl.z), 0.8, 2.6)) * clamp(2.6 - seat.y, 0, 1);
-      seat.y = Math.max(seat.y, 0.25);
+      // A bowl between it and her: high enough to see her over the flames
+      let need = 0;
+      const [sx, sz] = [seat.x - player.pos.x, seat.z - player.pos.z];
+      const long = Math.max(sx * sx + sz * sz, 0.01);
+      for (const bowl of place.bowls) {
+        const along = ((bowl.x - player.pos.x) * sx + (bowl.z - player.pos.z) * sz) / long;
+        if (along < 0.12 || along > 1) continue;
+        const beside = Math.hypot(player.pos.x + sx * along - bowl.x, player.pos.z + sz * along - bowl.z);
+        const eye = 0.9 + (2.1 - 0.9) / along; // from her chest over the tips of the flames
+        need = Math.max(need, Math.min(eye - seat.y, 2.6) * (1 - THREE.MathUtils.smoothstep(beside, 0.7, 1.5)));
+      }
+      over += (need - over) * near(5, dt);
+      seat.y = Math.max(seat.y + over, 0.25);
 
       if (scene) {
         const k = near(scene.rate ?? 1.6, dt);
@@ -125,12 +141,26 @@ export function createCamera(camera, place) {
       const lift = foe && fight && !foe.flying ? foe.high * 0.18 * clamp(1.4 - Math.hypot(foe.pos.x - target.x, foe.pos.z - target.z) / 9, 0, 1) : 0;
       raise += (lift - raise) * near(3, dt);
       let look = target.y + raise;
+      // An enemy in the air: a wider view, so that he and she both fit
+      let more = 0;
+      if (foe && fight && foe.flying) {
+        const up = Math.atan2(foe.pos.y + foe.high - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
+        const down = Math.atan2(player.pos.y - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
+        more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.1 - normal(), 0, 24);
+        look = seat.y + Math.tan(clamp((up + down) / 2, -1, 0.6)) * Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
+      }
+      wide += (more - wide) * near(3, dt);
+      const fov = normal() + wide * (1 - k);
+      if (Math.abs(camera.fov - fov) > 0.01) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
       if (foe && fight) {
         // Whatever the enemy does, she herself stays above the lower edge of the picture, unless that would show nothing but the floor
         const ground = Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
         const her = Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3);
         const lowest = Math.atan2(seat.y - player.pos.y - 0.25, her) - THREE.MathUtils.degToRad(camera.fov / 2) * 0.86;
-        look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, 0.6)) * ground);
+        look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, foe.flying ? 1.2 : 0.45)) * ground);
       }
       aim.set(target.x, look, target.z).lerp(led.at, k);
       camera.lookAt(aim);

@@ -87,7 +87,7 @@ const SETS = Object.fromEntries(
   Object.entries({
     frozen: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-frozen-${part}.webp`), "characters/fox-frozen.webp"],
     court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp"],
-    hall: ["characters/rival", "characters/rival-ember.webp", "characters/staff", "temple/dais", "temple/throne", "temple/fire-bowl"],
+    hall: ["characters/rival", "characters/rival-ember.webp", "characters/staff", "temple/dais", "temple/throne", "temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
     dragon: ["characters/dragon", "characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
 );

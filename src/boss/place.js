@@ -132,7 +132,8 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const disc = (r, x, z) => new THREE.CircleGeometry(r, 72).rotateX(-Math.PI / 2).translate(x, 0, z);
   floor(disc(COURT.r + 6, COURT.x, COURT.z), "floor-court", layout.floors?.court?.tile ?? 6, -0.004);
   floor(disc(HALL.r + 4.5, HALL.x, HALL.z), "floor-hall", layout.floors?.hall?.tile ?? 6);
-  floor(new THREE.PlaneGeometry(6, 9).rotateX(-Math.PI / 2).translate(0, 0, -1.8), "floor-hall", layout.floors?.hall?.tile ?? 6, 0.004);
+  // As far as the gate: in front of it lies the court's stone, because the hall's pictures are not there yet
+  floor(new THREE.PlaneGeometry(6, 6.3).rotateX(-Math.PI / 2).translate(0, 0, -3.15), "floor-hall", layout.floors?.hall?.tile ?? 6, 0.004);
   const snowfield = new THREE.Mesh(disc(120, 0, 0), new THREE.MeshStandardMaterial({ color: 0xa9bdd6, roughness: 1 }));
   snowfield.position.y = layout.ground ?? -0.06;
   snowfield.receiveShadow = true;
