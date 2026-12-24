@@ -1,7 +1,6 @@
 // Where everything in the opening stands: the woods, the way down to the gate, the main street and the square.
-// x = east, z = south, metres, all walkable ground at y = 0. She comes from the south. The story is in docs/town.md.
+// x = east, z = south, metres, all walkable ground at y = 0. She wakes up at home, north-east of the square. The story is in docs/town.md.
 
-export const START = { x: -17, z: 104, turn: Math.PI };
 export const GATE = { x: 0, z: 30, half: 1.9 };
 export const SQUARE = { x: 0, z: -2, r: 11 };
 export const CRYSTAL = { x: 0, z: -2 };
@@ -28,6 +27,8 @@ export function lampAt({ x, z }) {
   return { turn, x: x + LAMP.x * c + LAMP.z * s, y: LAMP.y, z: z - LAMP.x * s + LAMP.z * c };
 }
 
+/** Her bed at home, in the coordinates of the house. */
+export const BED = { x: -1.55, z: -1.2, high: 0.68 };
 /** What stands about: [piece, x, z, turn in degrees, y]. In a house in its own coordinates: middle of the floor, front to +z. */
 export const FURNITURE = {
   inn: [
@@ -35,7 +36,8 @@ export const FURNITURE = {
     ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
   ],
   forge: [["hearth", -0.2, -1.9, 0], ["anvil", 1.2, 0.3, 200], ["barrel", 2.9, -1.9, 0], ["table", -2.6, -1.6, 0], ["shelf", 2, -2.2, 0, 0.8]],
-  home: [["hearth", 0, -1.95, 0], ["bed", -3, -1.2, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["shelf", 2.4, -2.2, 0, 0.75]],
+  // Two beds: the one at the wall belongs to the friend who is gone
+  home: [["hearth", 0.6, -1.95, 0], ["bed", -3.05, -1.2, 0], ["bed", BED.x, BED.z, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["shelf", 2.65, -2.2, 0, 0.75]],
   workshop: [["table", -2.5, -1.7, 0], ["shelf", -0.3, -2.2, 0, 0.75], ["barrel", 1.2, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
   small: [["hearth", -1.2, -1.95, 0], ["bed", 1.6, -1.2, 0]],
 };
@@ -60,7 +62,7 @@ export const HOUSES = [
     { front: "ooo", back: "www", left: "wo", right: "ww", chimney: -2.4 },
   ] },
   { id: "home", at: [11, -17.5], turn: -28, bodies: [
-    { front: "WdW", back: "wWw", left: "wW", right: "Ww", chimney: 2.3 },
+    { front: "WdW", back: "wWw", left: "wW", right: "Ww", chimney: 0.6 },
   ] },
   { id: "workshop", at: [-10.5, -18.5], turn: 24, bodies: [
     { front: "wdW", back: "WwW", left: "Ww", right: "wW", chimney: -2.2 },
@@ -79,7 +81,7 @@ export const HOUSES = [
 // again: the line for when she comes back later and has heard everything.
 export const PEOPLE = [
   { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory", again: "jory-3" },
-  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home", again: "back-halvard" },
+  { id: "halvard", house: "home", x: 1.1, z: -0.5, turn: -60, talk: "home", again: "back-halvard" },
   { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer", again: "back-ferenc" },
   { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja", again: "back-maja" },
   { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol", again: "back-kol" },

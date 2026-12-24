@@ -281,6 +281,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       shield = draw = -1;
       speed = 0;
     },
+    rest: null, // where she lies or gets up, if the story holds her there: { x, y, z }
+    /** A move without a purpose in the fight, for the story. how: see actor.js. */
+    pose: (clip, how) => (form === "hero" ? hero.actor.play(clip, how) : 0),
     cheer: () => form === "hero" && hero.actor.play("cheer"),
 
     /**
@@ -456,7 +459,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
           pos.z = z + (dz / d) * near;
         }
       }
-      place.keepInside(pos, this.radius);
+      if (this.rest) pos.copy(this.rest);
+      else place.keepInside(pos, this.radius);
 
       // ---- Warmth of a burning bowl
       heat = 0;

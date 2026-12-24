@@ -1,10 +1,10 @@
-// Plays the whole opening by itself, from the woods to the page of the final fight, and prints what happens.
+// Plays the whole opening by itself, from her bed to the page of the final fight, and prints what happens.
 // usage: node tools/town/through.cjs <folder for pictures> [chapter to start in]
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "../..");
-const [out, at = "woods"] = process.argv.slice(2);
+const [out, at = "wake"] = process.argv.slice(2);
 
 /** Runs in the page: sets up window.play(seconds), which plays on and says what changed. */
 function bot() {
@@ -19,11 +19,11 @@ function bot() {
   const listened = (id) => () => { const p = crowd.find(id); return p.next >= p.lines.length && !crowd.partner && !story.watching; };
   // [where, until]: until is what must have happened before she walks on
   const legs = [
-    ...[[-16, 96], [-8, 86], [3, 79], [10, 70], [13, 61], [8, 51], [1, 43], [0, 34]].map((p) => [p]),
+    [inside("home", 0.2, 0.9), listened("halvard")], [[house("home").door.x, house("home").door.z]], [step("home")], [[4.5, -9]], [[6.5, 1]], [[2, 14]], [[0, 24]],
     [[0.8, 28.6], listened("jory")], [[0, 24]], [[1.5, 8]], [[3.4, 3.4], listened("child-1")], [[-3, 4]],
     [step("inn")], [inside("inn", 1.25, 1.4)], [inside("inn", 1.2, 0.5), listened("ferenc")], [inside("inn", -2.6, 1.3), () => crowd.find("korbi").gone && window.remembered && !story.watching && !crowd.partner],
     [inside("inn", 1.25, 1.4)], [step("inn")], [[-6, -6]], [[-2.4, -9], listened("berta")],
-    ...["workshop", "home"].flatMap((id) => [[step(id)], [[house(id).door.x, house(id).door.z]], [inside(id, 0.2, 0.7), listened({ workshop: "maja", home: "halvard" }[id])], [[house(id).door.x, house(id).door.z]], [step(id)], [[0, -9]]]),
+    ...["workshop"].flatMap((id) => [[step(id)], [[house(id).door.x, house(id).door.z]], [inside(id, 0.2, 0.7), listened("maja")], [[house(id).door.x, house(id).door.z]], [step(id)], [[0, -9]]]),
   ];
   const goals = {
     town: () => {
@@ -39,7 +39,7 @@ function bot() {
     feast: () => [-1.2, -12.3], attack: () => [9.6, 1], doors: () => step("inn"),
     morning: () => (place.gate > 0.9 ? [0, 40] : [0, 24]),
   };
-  goals.woods = goals.town;
+  goals.wake = goals.town;
   window.play = async (seconds) => {
     const log = [];
     for (let i = 0; i < seconds * 30; i++) {
