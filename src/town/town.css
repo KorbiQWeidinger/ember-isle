@@ -9,4 +9,13 @@
 @media (pointer: coarse) { #pause .thumbs { display: table-cell; } }
 #pause small { text-align: center; opacity: 0.5; margin-top: 18px; }
 .loading.ready { cursor: pointer; }
-.loading.ready .stone { animation-duration: 1.8s; }
+/* Let the lit crystal invite a tap without adding a prompt over the scene. */
+.loading.ready .stone { animation: none; filter: brightness(1.14); }
+@media (prefers-reduced-motion: no-preference) {
+  .loading.ready .stone { animation: kindle 2.4s ease-in-out infinite; }
+  @keyframes kindle {
+    0%, 100% { transform: scale(1); filter: brightness(1); }
+    45% { transform: scale(1.045); filter: brightness(1.32); }
+  }
+  .loading.ready:active .stone { animation: none; transform: scale(.97); }
+}
