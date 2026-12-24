@@ -1,7 +1,9 @@
 // What the player wants, from a controller, keyboard with mouse, or two thumbs. Nothing is drawn for it.
-// Controller: left stick runs, right stick looks, A jumps (again in the air: change form), X or RB strikes, LT or LB shield, Y changes form.
-// Keyboard: WASD, mouse looks, Space jumps, left button or J strikes, right button or Shift shield, F changes form, Esc pauses.
+// Controller: left stick runs, right stick looks, A jumps (again in the air: change form), X or RB strikes, LT or LB shield, Y changes form,
+//   the cross takes one of her four things.
+// Keyboard: WASD, mouse looks, Space jumps, left button or J strikes, right button or Shift shield, F changes form, 1 to 4 take a thing, Esc opens the menu.
 // Touch: left half runs. Right half: drag looks, tap strikes, flick up jumps (again in the air: change form), hold is the shield.
+// Touching the heroine herself opens the ring of her four things (src/items/ring.js).
 import { createGamepad } from "../gamepad.js";
 
 const RADIUS = 52; // px from where the thumb landed to full speed
@@ -11,12 +13,15 @@ const STEEP = 0.55; // of the way sideways it has to go up as well: about 60 deg
 const DECIDE = 190; // ms in which a movement can still turn out to be a flick
 const HOLD = 260; // ms until a resting thumb raises the shield
 
-export function createInput(el) {
-  const gamepad = createGamepad();
+/** ring: from src/items/ring.js. her(): where she is on the screen, { x, y, r } in px, or null while nothing can be chosen. */
+export function createInput(el, { ring, her }) {
+  const gamepad = createGamepad({ cross: false });
   const keys = new Set();
   const pressed = new Set(); // since the last read
   let stick = null;
   let look = null; // the right thumb
+  let choosing = null; // the thumb that chooses a thing
+  let nudged = false; // the stick has already moved the choice in the menu
   let turn = 0;
   let tilt = 0;
   let mouseShield = false;
@@ -34,6 +39,16 @@ export function createInput(el) {
     }
     device = "touch";
     el.setPointerCapture(e.pointerId);
+    if (ring.open) {
+      if (choosing !== null) return;
+      choosing = e.pointerId;
+      return ring.touch(e.clientX, e.clientY);
+    }
+    const body = her();
+    if (body && Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.r) {
+      choosing = e.pointerId;
+      return ring.begin(body, e.clientX, e.clientY);
+    }
     if (e.clientX < innerWidth / 2 && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
     else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, mode: "open" };
   });
@@ -45,7 +60,8 @@ export function createInput(el) {
       looked = 0;
       return;
     }
-    if (e.pointerId === stick?.id) {
+    if (e.pointerId === choosing) ring.move(e.clientX, e.clientY);
+    else if (e.pointerId === stick?.id) {
       let dx = e.clientX - stick.x0;
       let dy = e.clientY - stick.y0;
       const d = Math.hypot(dx, dy);
@@ -83,6 +99,12 @@ export function createInput(el) {
       if (e.button === 2 || e.type !== "pointerup") mouseShield = false;
       return;
     }
+    if (e.pointerId === choosing) {
+      choosing = null;
+      if (e.type === "pointerup") ring.release();
+      else ring.cancel();
+      return;
+    }
     if (e.pointerId === stick?.id) stick = null;
     if (e.pointerId === look?.id) {
       if (e.type === "pointerup" && look.mode === "open" && e.timeStamp - look.t0 < HOLD) {
@@ -93,11 +115,14 @@ export function createInput(el) {
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(type, end);
 
-  const KEYS = { Space: "jump", KeyJ: "strike", KeyF: "change", KeyY: "change", Escape: "pause", KeyP: "pause", Enter: "accept" };
+  const KEYS = { Space: "jump", KeyJ: "strike", KeyF: "change", KeyY: "change", Escape: "pause", KeyP: "pause", Enter: "accept", Digit1: "up", Digit2: "right", Digit3: "down", Digit4: "left", KeyQ: "last", KeyE: "next", KeyR: "move" };
+  const WAYS = ["up", "right", "down", "left"];
+  const ARROWS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
   addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     device = "keyboard";
     if (!e.repeat && KEYS[e.code]) pressed.add(KEYS[e.code]);
+    if (!e.repeat && e.code in ARROWS) pressed.add(`way${ARROWS[e.code]}`);
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     keys.add(e.code);
   });
@@ -126,8 +151,16 @@ export function createInput(el) {
       if (look?.mode === "open" && look.moved <= STILL && performance.now() - look.t0 > HOLD) look.mode = "shield";
       looked += dt;
       const has = (name, ...buttons) => pressed.has(name) || buttons.some((b) => pad.pressed.has(b));
+      // One push of the stick is one step in the menu
+      let way = [0, 1, 2, 3].find((i) => pressed.has(`way${i}`) || pressed.has(WAYS[i]) || pad.pressed.has(["Up", "Right", "Down", "Left"][i]));
+      const push = Math.hypot(pad.x, pad.y);
+      if (way === undefined && push > 0.6 && !nudged) way = Math.abs(pad.x) > Math.abs(pad.y) ? (pad.x > 0 ? 1 : 3) : pad.y < 0 ? 0 : 2;
+      nudged = push > (nudged ? 0.35 : 0.6);
+      const item = WAYS.findIndex((name, i) => has(name, ["Up", "Right", "Down", "Left"][i]));
       const out = {
         x, y,
+        item: item < 0 ? null : item, // the direction whose thing she wants
+        menu: { way, accept: has("accept", "A") || pressed.has("jump"), back: pad.pressed.has("B"), move: has("move", "X"), next: has("next", "RB"), last: has("last", "LB") },
         turn: turn + pad.look,
         tilt: tilt + pad.tilt,
         looking: looked < 1.2 || pad.looking,
