@@ -1,0 +1,4 @@
+{
+  "golem": {"slam": {"hit": 1.63}, "sweep": {"hit": 1.03}, "roar": {"hit": 1.25}, "walk": {"pace": 1.75}},
+  "fox": {"walk": {"pace": 0.47}, "run": {"pace": 2.37}, "leap": {"off": 0.27, "land": 0.7}, "bite": {"hit": 0.33}}
+}

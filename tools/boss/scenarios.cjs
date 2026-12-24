@@ -1,0 +1,61 @@
+// Each: query, seconds, shots (s at which a picture is taken) or film + fps, setup(boss), pilot(boss, t) -> what the player presses.
+
+/** Plays by itself: goes to the enemy, gets away from warnings, strikes when he is open. */
+const bot = `(boss, t) => {
+  const { player, story, cam, foes, place } = boss;
+  const f = story.foe;
+  const go = (x, z, much = 1) => {
+    const a = Math.atan2(x - player.pos.x, z - player.pos.z) - cam.yaw;
+    return { x: Math.sin(a) * much, y: Math.cos(a) * much };
+  };
+  if (story.watching) return {};
+  if (!f || !f.alive) return f === foes.golem ? go(0, 5) : go(0, -20);
+  const dx = player.pos.x - f.pos.x, dz = player.pos.z - f.pos.z, d = Math.hypot(dx, dz) || 1;
+  window.last ??= 0;
+  const every = (s) => (t - window.last > s ? ((window.last = t), true) : false);
+  if (f.open) {
+    const near = Math.min(...f.solid().map((s) => Math.hypot(s.x - player.pos.x, s.z - player.pos.z) - s.r));
+    return near > 1.1 ? go(f.pos.x, f.pos.z) : { strike: every(0.1) };
+  }
+  if (window.careless) return { ...go(f.pos.x, f.pos.z), strike: every(0.4) };
+  // Keep away and jump over what comes
+  const want = 6.4 + f.high;
+  const away = Math.atan2(dx, dz) + 0.5;
+  const jump = /slam|tail|dive/.test(f.actor.move ?? "") && !player.airborne && every(0.5);
+  return { ...go(f.pos.x + Math.sin(away) * want, f.pos.z + Math.cos(away) * want), jump };
+}`;
+
+/** Beats every enemy a second after the fight with it begins, to see the scenes. */
+const quick = `(boss, t) => {
+  const f = boss.story.foe;
+  if (f?.alive && !boss.story.watching) {
+    window.began ??= t;
+    if (t - window.began > 1) { window.began = undefined; f.hurt(99, f.pos, true); }
+  } else window.began = undefined;
+  return (${bot})(boss, t);
+}`;
+const every = (from, to, step) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+
+/** Changes form in a jump, runs and bites as the fox, then changes back and lifts the shield. */
+const forms = `(boss, t) => {
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  const { player, foes, cam } = boss;
+  const a = Math.atan2(foes.golem.pos.x - player.pos.x, foes.golem.pos.z - player.pos.z) - cam.yaw;
+  const run = { x: Math.sin(a), y: Math.cos(a) };
+  if (t < 1) return {};
+  if (t < 3) return { ...(t > 2 ? run : {}), jump: once("a", 1) || once("b", 1.35) };
+  if (t < 6) return { ...run, strike: t > 4 && (once("c", 4) || once("d", 4.6) || once("e", 5.2)) };
+  if (t < 7.5) return { jump: once("f", 6) || once("g", 6.35) };
+  return { shield: t < 16, strike: t > 16 && (once("h", 16.1) || once("i", 16.5) || once("j", 16.9)) };
+}`;
+
+module.exports = {
+  forms: { query: "at=golem", seconds: 18, pilot: forms, shots: [0.9, 1.2, 1.45, 1.6, 1.8, 2.1, 2.5, 3, 3.6, 4.1, 4.3, 4.7, 5.3, 6.45, 7, 8, 9, 11, 13, 15, 16.2, 16.6, 17.1, 17.5] },
+  scenes1: { query: "at=golem", seconds: 46, pilot: quick, shots: every(4, 45, 2.4) },
+  scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [13, 15, 31, 40] },
+  start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
+  whole: { seconds: 420, pilot: bot, shots: [] },
+  golem: { query: "at=golem", seconds: 60, pilot: bot, shots: [5, 8, 11, 14, 17, 20, 25, 30, 35, 40, 45, 50, 55] },
+  rival: { query: "at=rival", seconds: 60, pilot: bot, shots: [2, 4, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },
+  dragon: { query: "at=dragon", seconds: 60, pilot: bot, shots: [1, 3, 5, 7, 9, 12, 15, 18, 21, 25, 30, 35, 40, 50] },
+};

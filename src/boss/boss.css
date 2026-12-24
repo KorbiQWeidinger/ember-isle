@@ -1,0 +1,27 @@
+@font-face {
+  font-family: Marcellus;
+  src: url("../wardrobe/ui/marcellus.woff2") format("woff2");
+  font-display: swap;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; color: #f1dfc2; font-family: Marcellus, serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+#veil { position: fixed; inset: 0; background: #0d1118; pointer-events: none; }
+
+/* An ember that fills with light from below while the game loads */
+#ember { --lit: 0; position: fixed; inset: 0; margin: auto; width: 84px; height: 84px; pointer-events: none; transition: opacity 0.9s, scale 0.9s; }
+#ember path { fill: none; stroke: #a9d8ee; stroke-width: 3; opacity: 0.35; }
+#ember .fire { stroke: #ff8a2e; opacity: 1; clip-path: inset(calc(100% - 100% * var(--lit)) 0 0 0); filter: drop-shadow(0 0 6px #ff6a1a); transition: clip-path 0.4s; }
+#ember.lit { opacity: 0; scale: 1.7; }
+
+#trouble { position: fixed; inset: auto 0 18%; text-align: center; font-size: 18px; }
+
+#pause { position: fixed; inset: 0; border: 0; margin: 0; padding: 24px; width: 100%; color: inherit; font: inherit; background: rgb(13 17 24 / 0.72); display: grid; place-content: center; cursor: pointer; }
+#pause[hidden] { display: none; }
+#pause table { border-spacing: 28px 10px; font-size: clamp(14px, 2.2vmin + 6px, 20px); text-align: left; }
+#pause th { font-weight: 400; color: #ffd08a; }
+#pause td { opacity: 0.85; }
+#pause thead td { opacity: 0.55; font-size: 0.8em; }
+#pause .keys, #pause .pad, #pause .thumbs { display: none; }
+@media (pointer: fine) { #pause :is(.keys, .pad) { display: table-cell; } }
+@media (pointer: coarse) { #pause .thumbs { display: table-cell; } }
+#pause small { text-align: center; opacity: 0.5; margin-top: 18px; }

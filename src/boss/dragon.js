@@ -1,0 +1,207 @@
+// What the rival turns into. Big, on four feet, and in the air when it wants to be.
+import * as THREE from "three";
+import { FIRE, ICE } from "./effects.js";
+import { createFoe, pick, rand, wrap } from "./foe.js";
+import { HALL } from "./place.js";
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+export function createDragon(game, cast, { onDown }) {
+  const { hazards, fx, sound, shake, player, rumble } = game;
+  const { moves } = cast;
+  let ground = 0; // attacks since it last flew
+  const mouth = new THREE.Vector3();
+
+  function* claw(foe) {
+    const { hit, rate, clip } = moves.claw;
+    foe.actor.play(clip, { rate, out: 0.35 });
+    const zone = fx.zones.open({ shape: "fan", x: 0, z: 0, reach: 4.4, wide: 0.95 });
+    yield* foe.wait(hit / rate, (k) => {
+      if (k < 0.65) foe.turn(2.6);
+      foe.speed = k > 0.55 ? 2.6 : 0;
+      const at = foe.point(0, 0.4);
+      zone.move(at.x, at.z, foe.heading);
+      zone.warn(k * 1.15);
+    });
+    foe.speed = 0;
+    zone.end();
+    sound.play("dragon-claw", { at: foe.pos });
+    shake(0.4, foe.pos);
+    fx.mist(foe.point(0, 2.8), 10, 2.5, 0.5);
+    hazards.blow(foe, { reach: 4.4, wide: 1.05, ahead: 0.4 });
+  }
+
+  /** All around, close to the floor: jump. */
+  function* tail(foe) {
+    const { hit, rate, clip } = moves.tail;
+    foe.actor.play(clip, { rate, out: 0.4 });
+    const zone = fx.zones.open({ x: foe.pos.x, z: foe.pos.z, reach: 5.2 });
+    const spins = !foe.actor.has(clip); // without a clip the whole body turns
+    const from = foe.heading;
+    yield* foe.wait(hit / rate, (k) => zone.warn(k * 1.15));
+    zone.end();
+    sound.play("dragon-tail", { at: foe.pos });
+    fx.mist(foe.pos, 20, 5, 0.6);
+    let done = false;
+    yield* foe.wait(0.42, (k) => {
+      if (spins) foe.heading = from + k * Math.PI * 2;
+      if (!done && Math.hypot(player.pos.x - foe.pos.x, player.pos.z - foe.pos.z) < 5.2 && player.pos.y < 0.45) done = Boolean(player.hit({ from: foe.pos, heavy: true, block: false }));
+    });
+    if (spins) foe.heading = from;
+  }
+
+  /** Frost breath that sweeps from one side to the other and leaves ice on the floor. */
+  function* breath(foe) {
+    const { hit, rate, clip, over = 2 } = moves.breath;
+    const side = pick([-1, 1]);
+    const REACH = 9.5;
+    foe.actor.play(clip, { rate, out: 0.5 });
+    const zone = fx.zones.open({ shape: "fan", x: 0, z: 0, reach: REACH, wide: 0.95 });
+    sound.play("dragon-inhale", { at: foe.pos });
+    yield* foe.wait(hit / rate, (k) => {
+      if (k < 0.7) foe.turn(2.4);
+      const at = foe.point(0, 1.2);
+      zone.move(at.x, at.z, foe.heading);
+      zone.warn(k);
+      cast.look = { yaw: side * 0.8 * k, pitch: -0.25 * Math.sin(Math.PI * k) };
+    });
+    zone.end();
+    sound.play("dragon-breath", { at: foe.pos });
+    let hurt = false;
+    let laid = 0;
+    yield* foe.wait(over, (k, t) => {
+      const yaw = side * lerp(0.85, -0.85, smoothstep(k, 0, 1));
+      cast.look = { yaw, pitch: 0.22 };
+      const from = cast.mouth?.(mouth) ?? mouth.copy(foe.point(0, 1.9, 2.1));
+      const to = foe.heading + yaw;
+      for (let i = 0; i < 7; i++) {
+        const a = to + rand(-0.11, 0.11);
+        const v = rand(9, 14);
+        const kind = i < 3 ? 2 : 0;
+        fx.particles.emit(kind, from.x, from.y, from.z, Math.sin(a) * v, -from.y * rand(0.9, 1.6), Math.cos(a) * v, kind ? rand(0.4, 0.8) : rand(0.02, 0.05), rand(0.5, 0.85), ICE, { drag: 0.9 });
+      }
+      const at = foe.point(0, 1.2);
+      const dx = player.pos.x - at.x;
+      const dz = player.pos.z - at.z;
+      const far = Math.hypot(dx, dz);
+      if (!hurt && far < REACH && t > 0.15 && player.pos.y < 1.5 && Math.abs(wrap(Math.atan2(dx, dz) - to)) < 0.17 + 0.5 / Math.max(far, 1)) {
+        hurt = Boolean(player.hit({ from: at, ice: 1.4 }));
+      }
+      if (k > laid) {
+        laid += 0.2;
+        const d = rand(4, 7.5);
+        hazards.patch(at.x + Math.sin(to) * d, at.z + Math.cos(to) * d, 1.7);
+      }
+    });
+    cast.look = null;
+  }
+
+  /** Up, after her shadow, and down on her. */
+  function* dive(foe) {
+    ground = 0;
+    foe.flying = true;
+    const up = foe.actor.play("takeoff", { rate: 1.3, hold: true }) || 0.9;
+    sound.play("dragon-wing", { at: foe.pos });
+    fx.mist(foe.pos, 24, 5, 0.9);
+    yield* foe.wait(Math.min(up, 1.2), (k) => (foe.pos.y = 5.5 * k * k));
+    foe.actor.play("hover", { loop: true, fade: 0.3 });
+    const zone = fx.zones.open({ x: foe.pos.x, z: foe.pos.z, reach: 7.4 });
+    let flap = 0;
+    yield* foe.wait(2.3, (k) => {
+      const near = Math.min(1, foe.dt * lerp(2.6, 0, smoothstep(k, 0.72, 0.9)));
+      foe.pos.x += (player.pos.x - foe.pos.x) * near;
+      foe.pos.z += (player.pos.z - foe.pos.z) * near;
+      foe.pos.y = 5.5 + Math.sin(k * 14) * 0.25 + smoothstep(k, 0.75, 1) * 0.8;
+      foe.turn(2);
+      zone.move(foe.pos.x, foe.pos.z);
+      zone.warn(0.22 + 0.85 * k);
+      if ((flap += foe.dt) > 0.65) {
+        flap = 0;
+        sound.play("dragon-wing", { at: foe.pos });
+      }
+    });
+    foe.actor.play("dive", { fade: 0.12, out: 0.5 });
+    const top = foe.pos.y;
+    yield* foe.wait(0.34, (k) => (foe.pos.y = top * (1 - k * k)));
+    foe.pos.y = 0;
+    foe.flying = false;
+    sound.play("dragon-land", { at: foe.pos });
+    rumble(0.8, 300);
+    hazards.wave(zone, { speed: 9, crush: 1.8, spikes: 34, power: 1.3 });
+    yield* foe.rest(2.9);
+  }
+
+  /** The roof comes down. */
+  function* storm(foe) {
+    foe.actor.play("roar", { rate: 1.2, out: 0.5 });
+    sound.play("dragon-roar", { at: foe.pos });
+    yield* foe.wait(0.7, () => shake(0.05, foe.pos));
+    yield* foe.wait(2.2, (k) => {
+      shake(0.02, foe.pos);
+      if (Math.random() > foe.dt * 5.5) return;
+      // Every other one where she is
+      const near = Math.random() < 0.5 ? 1.2 : 6;
+      const x = player.pos.x + rand(-near, near);
+      const z = player.pos.z + rand(-near, near);
+      if (Math.hypot(x - HALL.x, z - HALL.z) < HALL.r - 0.5) hazards.icicle(x, z);
+    });
+  }
+
+  function* brain(foe) {
+    const far = foe.distance();
+    if (ground >= 3) {
+      if (foe.wounds > 0.45 && Math.random() < 0.6) yield* storm(foe);
+      yield* dive(foe);
+      return;
+    }
+    if (far > 7.5) yield* foe.go(3, 2.2, () => foe.distance() < 6.5, { most: 2.5 });
+    else yield* foe.go(1.6, 2.6, () => Math.abs(foe.off()) < 0.35, { most: 1.4 });
+    ground++;
+    const now = foe.distance();
+    const behind = Math.abs(foe.off()) > 1.2;
+    if (now < 4.6 && (behind || Math.random() < 0.4)) yield* tail(foe);
+    else if (now < 5) yield* claw(foe);
+    else yield* breath(foe);
+    if (foe.wounds > 0.6 && now < 5 && Math.random() < 0.5) {
+      yield* foe.wait(0.25);
+      yield* claw(foe);
+    }
+    yield* foe.rest(1.7);
+  }
+
+  const foe = createFoe(game, cast, {
+    radius: 1.35, health: 26, armour: 0.25, high: 2.6, reel: 5, brain,
+    onHurt: (f, through) => through && sound.play("dragon-hurt", { at: f.pos, gap: 1.1 }),
+    onDown(f) {
+      cast.look = null;
+      f.flying = false;
+      f.pos.y = 0;
+      onDown(f);
+    },
+  });
+  // A long body: three rounds in a row, none while it is in the air.
+  foe.solid = () => (foe.pos.y > 1.2 || !foe.actor.root.visible ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
+  const { update, reset } = foe;
+  foe.reset = (at) => {
+    ground = 0;
+    foe.flying = false;
+    cast.look = null;
+    reset(at);
+  };
+  let phase = 0;
+  foe.update = (dt) => {
+    update(dt);
+    const want = foe.open ? 0.1 : 0.9;
+    foe.skin.glow.value += (want - foe.skin.glow.value) * Math.min(1, dt * 5);
+    if (foe.speed > 0.8 && foe.pos.y < 0.1) {
+      phase += (foe.speed * dt) / 1.5;
+      if (phase > 1) {
+        phase -= 1;
+        sound.play("golem-step", { at: foe.pos, volume: 0.5, rate: 1.25 });
+        shake(0.12, foe.pos);
+      }
+    }
+    if (foe.wounds > 0.7 && foe.alive && Math.random() < dt * 8) fx.particles.emit(1, foe.pos.x + clamp(rand(-1, 1), -1, 1), foe.pos.y + rand(1, 2.4), foe.pos.z + rand(-1, 1), 0, 0.8, 0, rand(0.1, 0.22), 0.7, FIRE);
+  };
+  return foe;
+}

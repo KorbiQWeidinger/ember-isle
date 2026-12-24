@@ -4,11 +4,35 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Ember Isle</title>
+    <meta name="description" content="The last fight for Ember Isle: a frozen golem, a gate of ice, and the rival who becomes a dragon." />
     <meta name="theme-color" content="#0d1118" />
-    <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; height: 100%; background: #0d1118; }
-    </style>
+    <link rel="icon" type="image/png" sizes="48x48" href="/icons/icon-48.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <link rel="manifest" href="/icons/app.webmanifest" />
+    <style>html, body { margin: 0; height: 100%; background: #0d1118; }</style>
   </head>
-  <body></body>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="The ice temple. Move with W, A, S and D or the left stick; Escape or Menu shows the controls."></canvas>
+    <div id="veil"></div>
+    <svg id="ember" viewBox="0 0 84 84" role="img" aria-label="Loading">
+      <path d="M42 5 79 42 42 79 5 42Z M42 25 59 42 42 59 25 42Z" />
+      <path class="fire" d="M42 5 79 42 42 79 5 42Z M42 25 59 42 42 59 25 42Z" />
+    </svg>
+    <p id="trouble" role="alert" hidden>The temple could not be loaded. Please reload the page.</p>
+    <button type="button" id="pause" hidden aria-label="Go on">
+      <table>
+        <thead><tr><td></td><td class="pad">Controller</td><td class="keys">Keyboard and mouse</td><td class="thumbs">Touch</td></tr></thead>
+        <tbody>
+          <tr><th>Run</th><td class="pad">Left stick</td><td class="keys">W A S D</td><td class="thumbs">Left thumb</td></tr>
+          <tr><th>Look</th><td class="pad">Right stick</td><td class="keys">Mouse</td><td class="thumbs">Right thumb</td></tr>
+          <tr><th>Strike</th><td class="pad">X</td><td class="keys">Left button or J</td><td class="thumbs">Tap right</td></tr>
+          <tr><th>Shield</th><td class="pad">LT</td><td class="keys">Right button or Shift</td><td class="thumbs">Hold right</td></tr>
+          <tr><th>Jump</th><td class="pad">A</td><td class="keys">Space</td><td class="thumbs">Flick up right</td></tr>
+          <tr><th>Fox</th><td class="pad">A in the air, or Y</td><td class="keys">Space in the air, or F</td><td class="thumbs">Flick up in the air</td></tr>
+        </tbody>
+      </table>
+      <small>Music: Made with ElevenMusic</small>
+    </button>
+    <script type="module" src="/src/boss/main.js"></script>
+  </body>
 </html>

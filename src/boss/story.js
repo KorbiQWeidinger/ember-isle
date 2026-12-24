@@ -1,0 +1,426 @@
+// The evening at the temple, from the first step to the morning. Written as one routine per chapter: each `yield` waits for the next frame.
+import * as THREE from "three";
+import { FIRE, ICE } from "./effects.js";
+import { HALL } from "./place.js";
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const { smoothstep, clamp } = THREE.MathUtils;
+const START = { x: 0, z: 21, turn: Math.PI };
+const GUARD = { x: 0, z: 5.5, heading: 0 };
+const DAIS = { x: 0, y: 0.8, z: -29.5 };
+
+/** game: { player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
+export function createStory(game, { golem, rival, dragon }) {
+  const { player, cam, place, fx, sound, hazards, shake, veil } = game;
+  let routine = null;
+  let dt = 0;
+  let input = {};
+  let foe = null;
+  let watching = false; // the player only looks on
+  let chapter = "golem";
+  let over = false;
+
+  function* wait(seconds, each) {
+    for (let t = 0; t < seconds; t += dt) {
+      each?.(clamp(t / seconds, 0, 1), t);
+      yield;
+    }
+    each?.(1, seconds);
+  }
+  /** A spoken line. A press of A goes on to what follows it. */
+  function* say(name, atLeast = 1.6) {
+    const long = Math.max(sound.say(name) + 0.35, atLeast);
+    for (let t = 0; t < long; t += dt) {
+      if (t > 0.5 && input.accept) {
+        sound.quiet();
+        break;
+      }
+      yield;
+    }
+  }
+  const lookOn = (on) => {
+    watching = on;
+    if (on) player.calm();
+  };
+
+  function outside() {
+    place.gate = "shut";
+    place.swing(0);
+    place.fires = false;
+    place.dawn = 0;
+    golem.reset(GUARD);
+    golem.dark = true;
+    golem.ember = 0;
+    golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
+    rival.reset({ ...DAIS });
+    rival.actor.root.visible = false;
+    dragon.reset({ x: HALL.x, z: HALL.z });
+    dragon.actor.root.visible = false;
+  }
+  /** The golem as he is after his defeat, for starting further on. */
+  function friend() {
+    golem.reset(GUARD);
+    golem.dark = false;
+    golem.ember = 1;
+    golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
+  }
+
+  const CHAPTERS = {
+    *golem({ again = false }) {
+      outside();
+      player.place(START.x, again ? 15 : START.z, START.turn);
+      cam.place(player);
+      sound.music = "music-court";
+      sound.fetch("music-golem");
+      foe = golem;
+      if (!again) {
+        // The first look: down from the gate to her
+        lookOn(true);
+        cam.show({ from: V(3.5, 5.4, 15), at: V(0, 3.6, 0), rate: 0.5 }, true);
+        yield* wait(1.2);
+        cam.show({ from: V(1.6, 1.7, 25), at: V(0, 1.5, 8), rate: 0.75 });
+        yield* wait(3.2, (k) => input.accept && k > 0.2 && cam.show(null));
+        cam.show(null);
+        lookOn(false);
+      }
+      while (golem.distance() > (again ? 12 : 9.5)) yield;
+
+      // He wakes
+      sound.play("golem-wake", { at: golem.pos });
+      golem.dark = false;
+      fx.mist(golem.pos, 30, 2.5, 0.8);
+      const up = golem.actor.play("rise", { rate: 1.1, fade: 0.2, out: 0.3 });
+      yield* wait(Math.max(up - 0.3, 0.9), (k) => {
+        golem.skin.glow.value = k * 1.3;
+        shake(0.035, golem.pos);
+      });
+      sound.music = "music-golem";
+      const roar = golem.actor.play("roar", { rate: 1.15 }) || 1.2;
+      yield* wait(roar * 0.35);
+      sound.play("golem-roar", { at: golem.pos });
+      fx.flash(golem.point(0, 1, 2), ICE, 20);
+      yield* wait(roar * 0.55, () => shake(0.05, golem.pos));
+      golem.start();
+      while (golem.alive) yield;
+      yield* CHAPTERS.gate();
+    },
+
+    *gate() {
+      // Beaten, he kneels, and he is himself again.
+      sound.music = "music-court";
+      hazards.clear();
+      const down = golem.actor.play("sink", { hold: true, rate: 1.1, fade: 0.35 }) || 1;
+      golem.ember = 1;
+      yield* wait(down * 0.6);
+      sound.play("golem-kneel", { at: golem.pos });
+      shake(0.8, golem.pos);
+      fx.mist(golem.pos, 24, 3.5, 0.6);
+      yield* wait(1);
+      lookOn(true);
+      const side = player.pos.x > golem.pos.x ? 1 : -1;
+      cam.show({ from: V(side * 4.6, 1.9, 10.5), at: V(0, 1.7, 4), rate: 1.6 });
+      player.cheer();
+      yield* say("line-hero-gate", 2.4);
+
+      // Embers run from him to the gate
+      cam.show({ from: V(side * 2.8, 2.2, 13), at: V(0, 3, 0), rate: 1.3 });
+      sound.play("gate-open", { at: V(0, 2, 0), volume: 1.2 });
+      yield* wait(1.3, (k) => {
+        for (let i = 0; i < 4; i++) {
+          const z = 5.5 * (1 - k) + 0.6;
+          fx.particles.emit(i % 2, Math.sin(k * 16 + i * 3.14) * 0.5, 0.15 + i * 0.05, z, 0, 0.8, -0.6, 0.05 + 0.08 * (i % 2), 0.8, FIRE);
+        }
+      });
+      fx.flash(V(0, 2.5, 0.8), FIRE, 40);
+      yield* wait(2.6, (k) => {
+        place.swing(smoothstep(k, 0, 1));
+        shake(0.035, { x: 0, z: 0 });
+        if (Math.random() < 0.5) fx.mist(V((Math.random() - 0.5) * 4, 0.1, -0.5), 1, 1.5, 0.6);
+      });
+      place.gate = "open";
+      cam.show(null);
+      lookOn(false);
+      chapter = "rival";
+      foe = null;
+      player.thaw(2);
+      sound.fetch("music-rival");
+      while (player.pos.z > HALL.z + HALL.r - 2.6) yield;
+      yield* CHAPTERS.rival({});
+    },
+
+    *rival({ again = false }) {
+      chapter = "rival";
+      if (again) {
+        friend();
+        dragon.reset({ x: HALL.x, z: HALL.z });
+        dragon.actor.root.visible = false;
+        player.place(0, HALL.z + 7, Math.PI);
+        cam.place(player);
+      }
+      place.gate = "inside";
+      place.dawn = 0;
+      rival.reset(again ? { x: 0, z: HALL.z - 5 } : { ...DAIS });
+      rival.skin.gone.value = 0;
+      rival.actor.root.visible = true;
+      foe = rival;
+      sound.play("gate-shut", { at: V(0, 2, -3) });
+      yield* wait(0.5, (k) => place.swing(1 - k * k));
+      place.swing(0);
+      shake(0.7, { x: 0, z: -4 });
+      for (const [i, bowl] of place.bowls.entries()) {
+        yield* wait(again ? 0.05 : 0.22);
+        Object.assign(bowl, { wants: 1, warmth: 1 });
+        sound.play("fire-bowl-light", { at: V(bowl.x, 1, bowl.z), gap: 0, volume: i ? 0.6 : 1 });
+      }
+
+      if (!again) {
+        lookOn(true);
+        sound.music = "music-rival";
+        const face = () => ({ from: V(rival.pos.x + 1.1, rival.pos.y + 1.55, rival.pos.z + 3.1), at: V(rival.pos.x, rival.pos.y + 1.15, rival.pos.z) });
+        cam.show({ from: V(2.6, 2.3, -21), at: V(0, 2, -29.5), rate: 1.1 });
+        yield* wait(1.4);
+        cam.show({ ...face(), rate: 1 });
+        yield* say("line-rival-greet", 4);
+        const her = player.pos;
+        cam.show({ from: V(her.x + 1.2, 1.35, her.z - 2.4), at: V(her.x, 1.05, her.z) }, true);
+        yield* say("line-hero-answer", 2.3);
+        const { x, y, z } = rival.pos;
+        cam.show({ from: V(x - 1.5, y + 0.95, z + 3), at: V(x, y + 1.05, z), rate: 0.35 }, true);
+        cam.show({ from: V(x - 0.7, y + 1.1, z + 2), at: V(x, y + 1.2, z), rate: 0.35 });
+        yield* say("line-rival-offer", 4.5);
+        // Down from the dais, over the ice
+        cam.show(null);
+        sound.play("ice-shard", { at: rival.pos, rate: 0.5 });
+        const from = rival.pos.clone();
+        yield* wait(0.9, (k) => {
+          const s = smoothstep(k, 0, 1);
+          rival.pos.lerpVectors(from, V(0, 0, HALL.z - 5.5), s);
+          rival.pos.y += Math.sin(Math.PI * k) * 0.7;
+          fx.particles.emit(2, rival.pos.x, rival.pos.y + 0.4, rival.pos.z, 0, 0.3, 0, 0.5, 0.8, ICE);
+        });
+        lookOn(false);
+      } else {
+        sound.music = "music-rival";
+        yield* wait(0.6);
+      }
+      rival.start();
+      let warm = false;
+      while (rival.alive) {
+        if (!warm && rival.wounds > 0.4) {
+          warm = true;
+          sound.say("line-rival-hit");
+        }
+        yield;
+      }
+      yield* CHAPTERS.change();
+    },
+
+    *change() {
+      hazards.clear();
+      chapter = "dragon";
+      lookOn(true);
+      sound.music = "music-dragon";
+      const at = rival.pos.clone();
+      rival.actor.play("kneel", { hold: true, fade: 0.4 });
+      const side = V(player.pos.x - at.x, 0, player.pos.z - at.z).normalize();
+      const across = V(side.z, 0, -side.x);
+      cam.show({ from: at.clone().addScaledVector(side, 2.6).addScaledVector(across, 1.1).setY(1.3), at: at.clone().setY(1), rate: 2.2 });
+      yield* wait(0.9);
+      rival.actor.stop(0.3);
+      yield* say("line-rival-change", 3.2);
+
+      // One leap up, and what comes down is the dragon
+      place.fires = false;
+      sound.play("fire-bowl-out");
+      rival.actor.play("leap", { hold: true, fade: 0.1 });
+      const middle = V(HALL.x, 0, HALL.z - 1);
+      cam.show({ from: at.clone().addScaledVector(side, 9.5).addScaledVector(across, 2.5).setY(1.8), at: V(middle.x, 3.2, middle.z), rate: 3 });
+      yield* wait(0.75, (k) => {
+        rival.pos.lerpVectors(at, middle, k);
+        rival.pos.y = 4.6 * Math.sin((k * Math.PI) / 2);
+        rival.skin.gone.value = smoothstep(k, 0.45, 1);
+        rival.ember = rival.share * (1 - k);
+        fx.swirl(rival.pos, 1.4, 0.7, 5, ICE);
+      });
+      sound.play("transform-ice");
+      rival.actor.root.visible = false;
+      fx.flash(rival.pos, ICE, 90);
+      fx.swirl(rival.pos, 2.5, 1.8, 110, ICE);
+      dragon.reset({ x: middle.x, y: 4.2, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
+      dragon.flying = true;
+      dragon.skin.gone.value = 1;
+      dragon.actor.play("hover", { loop: true, fade: 0.01 });
+      foe = dragon;
+      yield* wait(1.1, (k) => {
+        dragon.skin.gone.value = 1 - smoothstep(k, 0, 0.8);
+        dragon.pos.y = 4.2 + Math.sin(k * 6) * 0.2;
+        fx.swirl(dragon.pos, 3, 2.4, 3, ICE);
+      });
+      dragon.skin.gone.value = 0;
+      dragon.actor.play("dive", { fade: 0.1, out: 0.4 });
+      yield* wait(0.36, (k) => (dragon.pos.y = 4.2 * (1 - k * k)));
+      dragon.pos.y = 0;
+      dragon.flying = false;
+      sound.play("dragon-land", { at: dragon.pos, volume: 1.3 });
+      shake(1, dragon.pos);
+      game.rumble(1, 400);
+      fx.mist(dragon.pos, 50, 7, 1);
+      fx.crown(dragon.pos.x, dragon.pos.z, 5, 9, 26);
+      yield* wait(0.5);
+      yield* CHAPTERS.dragon({});
+    },
+
+    *dragon({ again = false }) {
+      chapter = "dragon";
+      if (again) {
+        friend();
+        place.gate = "inside";
+        place.swing(0);
+        rival.reset({ ...DAIS });
+        rival.actor.root.visible = false;
+        player.place(0, HALL.z + 9, Math.PI);
+        cam.place(player);
+        dragon.reset({ x: 0, z: HALL.z - 3 });
+        foe = dragon;
+        sound.music = "music-dragon";
+        lookOn(true);
+        yield* wait(0.4);
+      }
+      const roar = dragon.actor.play("roar") || 1.8;
+      if (!again) cam.show({ from: dragon.point(1.8, 6.2, 1.2), at: dragon.point(0, 0.5, 2.1), rate: 2 });
+      yield* wait(roar * 0.25);
+      sound.play("dragon-roar", { at: dragon.pos, volume: 1.4 });
+      yield* wait(Math.min(roar * 0.65, 2), () => shake(0.055, dragon.pos));
+      cam.show(null);
+      lookOn(false);
+      place.fires = true; // her own fire answers: she can warm herself four times
+      sound.play("fire-bowl-light");
+      dragon.start();
+      while (dragon.alive) yield;
+      yield* CHAPTERS.thaw();
+    },
+
+    *thaw() {
+      hazards.clear();
+      chapter = "end";
+      dragon.ember = 1;
+      sound.music = null;
+      sound.play("dragon-fall", { at: dragon.pos });
+      lookOn(true);
+      const at = dragon.pos.clone().setY(0);
+      const side = V(player.pos.x - at.x, 0, player.pos.z - at.z).normalize();
+      const across = V(side.z, 0, -side.x);
+      cam.show({ from: at.clone().addScaledVector(side, 7.5).addScaledVector(across, 3).setY(2), at: at.clone().setY(1.2), rate: 1.4 });
+      player.heading = Math.atan2(-side.x, -side.z);
+      const fall = dragon.actor.play("fall", { hold: true }) || 1.2;
+      yield* wait(fall + 0.6, (k) => {
+        if (k > 0.55 && k < 0.6) shake(0.25, at);
+      });
+      // Fire takes the dragon away, and she is left
+      sound.play("ice-melt");
+      sound.music = "music-thaw";
+      rival.reset({ x: at.x, z: at.z, heading: Math.atan2(side.x, side.z) });
+      rival.ember = 1;
+      rival.skin.ember.value = 1;
+      rival.cast.staffModel.visible = false;
+      rival.skin.gone.value = 1;
+      rival.actor.play("kneel", { hold: true, from: Math.max(rival.actor.length("kneel") - 0.05, 0), fade: 0.01 });
+      fx.flash(V(at.x, 1.5, at.z), FIRE, 70);
+      yield* wait(2.2, (k) => {
+        dragon.skin.gone.value = smoothstep(k, 0, 0.75);
+        rival.skin.gone.value = 1 - smoothstep(k, 0.3, 1);
+        fx.swirl(at, 2.4, 1.8 * (1 - k * 0.6), 4, FIRE);
+        place.dawn = 0.25 * k;
+      });
+      rival.skin.gone.value = 0;
+      dragon.actor.root.visible = false;
+      foe = rival;
+
+      cam.show({ from: at.clone().addScaledVector(side, 2.5).addScaledVector(across, 0.9).setY(1.15), at: at.clone().setY(0.85), rate: 1.2 });
+      yield* wait(1.2, (k) => (place.dawn = 0.25 + 0.25 * k));
+      rival.actor.play("rise", { hold: false, rate: 0.8, out: 0.5 }) || rival.actor.stop(0.6);
+      yield* wait(1.4);
+      rival.actor.play("look", { out: 0.6, fade: 0.4 });
+      yield* say("line-rival-down", 4);
+      const her = player.pos;
+      cam.show({ from: V(her.x - side.x * 2.3 + across.x, 1.3, her.z - side.z * 2.3 + across.z), at: V(her.x, 1.05, her.z), rate: 2.2 });
+      yield* say("line-hero-end", 3.6);
+
+      // Morning comes in through the gate
+      sound.play("gate-open", { at: V(0, 2, -2), volume: 0.7 });
+      cam.show({ from: V(at.x * 0.9 + 0.6, 3, Math.max(at.z - 6.5, HALL.z - 9)), at: V(0, 2.1, 0), rate: 0.6 }, true);
+      player.place(at.x - 1.15, at.z + 0.35, player.heading);
+      const turn = (who) => (who.heading = Math.atan2(Math.sin(who.heading), Math.cos(who.heading)) * Math.exp(-dt * 1.5)); // both look out to the gate
+      yield* wait(6, (k) => {
+        turn(rival);
+        turn(player);
+        place.dawn = 0.5 + 0.5 * k;
+        place.swing(smoothstep(k, 0, 0.6));
+      });
+      place.gate = "open";
+      over = true;
+      while (!input.accept) yield;
+      over = false;
+      yield* wait(0.7, (k) => (veil.dark = k));
+      rival.cast.staffModel.visible = true;
+      player.reset();
+      chapter = "golem";
+      routine = CHAPTERS.golem({});
+      lookOn(false);
+      yield;
+    },
+
+    /** The cold has won. */
+    *lost() {
+      sound.music = null;
+      sound.quiet();
+      foe?.halt();
+      yield* wait(1.7);
+      yield* wait(0.9, (k) => (veil.dark = k));
+      hazards.clear();
+      player.reset();
+      yield* wait(0.3);
+      rival.cast.staffModel.visible = true;
+      lookOn(false);
+      routine = CHAPTERS[chapter]({ again: true });
+      yield;
+    },
+  };
+
+  let losing = false;
+  return {
+    get foe() {
+      return foe;
+    },
+    get chapter() {
+      return chapter;
+    },
+    get watching() {
+      return watching;
+    },
+    get over() {
+      return over;
+    },
+    /** Starts at a chapter: "golem", "rival" or "dragon". */
+    begin(name = "golem", again = false) {
+      hazards.clear();
+      player.reset();
+      outside();
+      lookOn(false);
+      cam.show(null);
+      chapter = name;
+      routine = CHAPTERS[name]({ again });
+    },
+    update(seconds, wishes) {
+      dt = seconds;
+      input = wishes;
+      if (player.frozen && !losing) {
+        losing = true;
+        routine = CHAPTERS.lost();
+      }
+      if (!player.frozen) losing = false;
+      veil.dark = Math.max(0, veil.dark - dt * 1.6);
+      routine?.next();
+    },
+  };
+}

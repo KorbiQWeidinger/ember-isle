@@ -1,0 +1,32 @@
+# The final boss fight
+
+The start page. Dusk before an ice temple: a stone golem guards the gate, and behind it the rival waits on her throne.
+
+1. **Golem.** He wakes when the heroine comes near. Every blow turns him more orange. Beaten, he kneels and his embers open the gate.
+2. **Rival.** Ice shards, spikes and leaps with her staff. Beaten, she becomes the dragon.
+3. **Dragon.** Breath, tail, wave and dive. Beaten, the dragon burns away, and morning comes into the hall.
+
+Dodge, then strike: enemies take full damage only while they catch their breath. Every hit the heroine takes turns her
+more to ice; at six she freezes and the chapter starts again. A burning bowl in the hall thaws her once. There are no bars
+and no text: colour, sound and light tell everything.
+
+| | Controller | Keyboard and mouse |
+| --- | --- | --- |
+| Jump, again in the air: change form | A | Space |
+| Change form | Y | F |
+| Strike | X, RB, RT | left button, J |
+| Shield (heroine only) | LT, LB | right button, Shift, K |
+| Pause, controls | Menu | Esc |
+
+## Code
+
+`src/boss/story.js` leads through the chapters; enemies (`golem.js`, `rival.js`, `dragon.js` on `foe.js`) and story are
+generators in which each `yield` waits for the next frame. `place.js` builds the temple from
+`public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` colours them orange or ice.
+
+`/?at=golem`, `/?at=rival` and `/?at=dragon` start at a chapter.
+
+## Check
+
+`node tools/boss/play.cjs <scenario> <folder>` plays a scenario from `tools/boss/scenarios.cjs` by itself, frame by frame,
+and saves pictures and a log.
