@@ -83,14 +83,26 @@ for a in list(bpy.data.actions):
 
 _, plain, _ = load(f"out/{sheet}.glb")
 shared = plain[0].data.materials[0]
+def spots(o):
+    """Where the corners of a shape lie on its picture."""
+    return {(round(d.uv.x, 3), round(d.uv.y, 3)) for d in o.data.uv_layers[0].data}
+
+
+laid = {}
 for o in plain:  # things that belong to the people stay as they are
     if o.name.split("_")[0] in WHO:
+        laid[o.name.split("_")[0]] = spots(o)
+        bpy.data.objects.remove(o)
+    elif o.name.startswith("ribbon"):  # not used, but it has its place on the shared pictures
         bpy.data.objects.remove(o)
 for who, (moves, wide) in WHO.items():
     rig, meshes, _ = load(f"rig/{who}-rigged.glb")
     rig.name = who
     body = meshes[0]
     body.name = body.data.name = f"{who}-body"
+    mine = spots(body)
+    if len(mine & laid[who]) < 0.8 * len(mine):  # sheet.py laid the pictures out anew after the skeleton was made
+        sys.exit(f"{who}: rig/{who}-rigged.glb does not fit the pictures of out/{sheet}.glb. Its colours would be scrambled.")
     body.data.materials.clear(); body.data.materials.append(shared)
     base = rest(rig)
     parent = {b.name: b.parent.name if b.parent else None for b in rig.data.bones}
