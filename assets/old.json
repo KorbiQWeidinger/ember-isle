@@ -5,14 +5,7 @@
       "shape": "SphereGeometry",
       "count": 1,
       "as": "old",
-      "why": "boss fight: plain sky above the painted one, with clouds from code in the morning"
-    },
-    {
-      "file": "src/boss/place.js",
-      "shape": "CircleGeometry",
-      "count": 1,
-      "as": "old",
-      "why": "boss fight: also draws the plain snowfield around the temple; the round floors with Meshy's pictures may stay"
+      "why": "boss fight: one plain colour above the painted sky, a glow in the morning"
     },
     {
       "file": "src/wardrobe/room.js",

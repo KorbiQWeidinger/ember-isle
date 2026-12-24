@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
 /** Home-made things from before the rule that still wait for a Meshy piece. This number only ever goes down. */
-const OLD = 8;
+const OLD = 7;
 
 const ASSET = new Set(".glb .gltf .fbx .obj .stl .ply .usdz .png .jpg .jpeg .webp .avif .gif .svg .ktx2 .basis .hdr .exr .mp4 .webm".split(" "));
 const CODE = new Set([".js", ".mjs", ".ts", ".jsx", ".tsx", ".html"]);
