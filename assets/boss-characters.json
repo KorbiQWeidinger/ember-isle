@@ -1,0 +1,37 @@
+{
+  "assets": [
+    {
+      "picture": "Korbi's concept pictures",
+      "meshy": "Korbi's own Meshy model, final-boss/characters/source/reduced.tar",
+      "files": [
+        "public/boss/characters/golem.glb",
+        "public/boss/characters/dragon.glb",
+        "public/boss/characters/rival.glb",
+        "public/boss/characters/staff.glb",
+        "public/boss/characters/sword.glb",
+        "public/boss/characters/shield.glb"
+      ]
+    },
+    {
+      "picture": "Korbi's picture of the rival in ember red",
+      "meshy": "second colours by Meshy on the rival's model",
+      "files": [
+        "public/boss/characters/rival-ember.webp"
+      ]
+    },
+    {
+      "picture": "Korbi's fox picture, project files, ember-belt-pouch/references/heroine-fox-form-concept-v2.png",
+      "meshy": "project files, final-boss/characters/progress/fox-meshy-original.glb",
+      "files": [
+        "public/boss/characters/fox.glb"
+      ]
+    },
+    {
+      "picture": "none, moves without a model",
+      "meshy": "moves from Meshy, project files, final-boss/characters/source/meshy-moves.tgz",
+      "files": [
+        "public/boss/characters/heroine-moves.glb"
+      ]
+    }
+  ]
+}
