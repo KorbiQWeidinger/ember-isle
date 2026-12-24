@@ -1,4 +1,5 @@
-// The ground: one flat field on which paths and the square are painted by the plan.
+// The ground: one flat field that carries Meshy's meadow and earth. The plan says where which of them lies; the stones of the square
+// and of the paths are pieces of their own (stones.js).
 import * as THREE from "three";
 import { CLEARING, GATE, HOUSES, PATH, SQUARE } from "./plan.js";
 
@@ -45,33 +46,32 @@ function paintMask() {
   return canvas;
 }
 
-export function createGround(scene, { grass, earth, paving }) {
+export function createGround(scene, { meadow, earth }) {
   const canvas = paintMask();
   const data = canvas.getContext("2d").getImageData(0, 0, PIXELS, PIXELS).data;
   const mask = new THREE.CanvasTexture(canvas);
   mask.flipY = false;
   mask.colorSpace = THREE.NoColorSpace;
   const snow = { value: 0 };
-  const material = new THREE.MeshStandardMaterial({ roughness: 1, map: grass });
+  const material = new THREE.MeshStandardMaterial({ roughness: 1, map: meadow });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { snow, mask: { value: mask }, earth: { value: earth }, paving: { value: paving } });
+    Object.assign(shader.uniforms, { snow, mask: { value: mask }, earth: { value: earth } });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nuniform sampler2D mask, earth, paving;\nuniform float snow;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nuniform sampler2D mask, earth;\nuniform float snow;")
       .replace("#include <map_fragment>", /* glsl */ `
         vec3 marks = texture2D(mask, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).rgb;
-        vec3 meadow = texture2D(map, vPlace / 5.0).rgb;
-        float broad = texture2D(map, vPlace / 37.0).g; // so that the picture does not repeat like a carpet
-        meadow *= 0.75 + broad * 0.9;
-        vec3 soil = texture2D(earth, vPlace / 4.0).rgb;
-        float rough = dot(soil, vec3(0.8)) - 0.25;
-        float worn = smoothstep(0.3, 0.75, marks.r + (rough - 0.2) * 0.5);
-        vec3 stone = texture2D(paving, vPlace / 6.0).rgb;
-        stone = mix(vec3(dot(stone, vec3(0.33))), stone, 0.3) * vec3(1.12, 0.95, 0.80); // the temple's slabs, without its cold
-        float paved = smoothstep(0.4, 0.62, marks.g + (rough - 0.2) * 0.3);
-        diffuseColor.rgb = mix(mix(meadow, soil, worn), stone, paved);
+        vec3 meadow = texture2D(map, vPlace / 4.2).rgb;
+        float broad = texture2D(map, vPlace / 31.0).g; // so that the picture does not repeat like a carpet
+        meadow *= 0.72 + broad * 0.75;
+        vec3 soil = texture2D(earth, vPlace / 3.6).rgb;
+        float rough = dot(soil, vec3(0.5)) - 0.25;
+        soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.78);
+        float worn = smoothstep(0.3, 0.7, max(marks.r, marks.g) + (rough - 0.2) * 0.8);
+        float paved = marks.g;
+        diffuseColor.rgb = mix(meadow, soil * mix(1.0, 0.72, paved), worn); // darker between the slabs
         // It lies on the grass first, less where people walk, and ash is in it
         float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 + paved * 0.22 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);`);

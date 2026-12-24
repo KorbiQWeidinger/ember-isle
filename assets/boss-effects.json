@@ -1,0 +1,43 @@
+{
+  "assets": [
+    {
+      "picture": "project files, final-boss/effects/source/fire.png",
+      "meshy": "project files, final-boss/effects/source/fire-meshy-original.glb",
+      "files": [
+        "public/boss/effects/flame-tall.glb",
+        "public/boss/effects/flame-curl.glb",
+        "public/boss/effects/flame-small.glb",
+        "public/boss/effects/ember-crystal.glb",
+        "public/boss/effects/ember-shard-a.glb",
+        "public/boss/effects/ember-shard-b.glb"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/effects/source/frost.png",
+      "meshy": "project files, final-boss/effects/source/frost-meshy-original.glb",
+      "files": [
+        "public/boss/effects/ice-shell.glb",
+        "public/boss/effects/ice-blade.glb",
+        "public/boss/effects/ice-cluster.glb",
+        "public/boss/effects/ice-shard-a.glb",
+        "public/boss/effects/ice-shard-b.glb",
+        "public/boss/effects/ice-shard-c.glb"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/effects/source/puff.png",
+      "meshy": "project files, final-boss/effects/source/puff-meshy-original.glb",
+      "files": [
+        "public/boss/effects/frost-puff.glb"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/loading/picture.jpg",
+      "meshy": "tasks 01a2a5f4-c921-71e0-9fb0-79af1be43908 (frozen) and 01a2a5f5-da61-7265-bf87-9acf398a67e5 (burning)",
+      "files": [
+        "public/loading/crystal-cold.webp",
+        "public/loading/crystal-lit.webp"
+      ]
+    }
+  ]
+}

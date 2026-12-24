@@ -1,0 +1,61 @@
+{
+  "assets": [
+    {
+      "picture": "the heroine's ice look, picture ordered from Meshy in our style",
+      "meshy": "second colours by Meshy (8k retexture) on the heroine's own model, 2026-12-24, tally in the project's Meshy notes",
+      "files": [
+        "public/boss/characters/heroine-ice-body.webp",
+        "public/boss/characters/heroine-ice-band.webp",
+        "public/boss/characters/heroine-ice-tunic.webp",
+        "public/boss/characters/heroine-ice-trousers.webp",
+        "public/boss/characters/heroine-ice-boots.webp"
+      ]
+    },
+    {
+      "picture": "the frozen heroine, picture ordered from Meshy in our style",
+      "meshy": "second colours by Meshy (retexture) on the heroine's own model, 2026-12-24, tally in the project's Meshy notes",
+      "files": [
+        "public/boss/characters/heroine-frozen-body.webp",
+        "public/boss/characters/heroine-frozen-band.webp",
+        "public/boss/characters/heroine-frozen-tunic.webp",
+        "public/boss/characters/heroine-frozen-trousers.webp",
+        "public/boss/characters/heroine-frozen-boots.webp"
+      ]
+    },
+    {
+      "picture": "the dragon in fire, picture ordered from Meshy in our style",
+      "meshy": "second colours by Meshy (retexture) on Korbi's dragon, 2026-12-24, tally in the project's Meshy notes",
+      "files": [
+        "public/boss/characters/dragon-ember.webp",
+        "public/boss/characters/dragon-ember-glow.webp"
+      ]
+    },
+    {
+      "picture": "the arctic fox and the frozen fox, pictures ordered from Meshy in our style",
+      "meshy": "second colours by Meshy (retexture) on the fox, 2026-12-24, tally in the project's Meshy notes",
+      "files": [
+        "public/boss/characters/fox-ice.webp",
+        "public/boss/characters/fox-frozen.webp"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/temple/pictures/snowdrifts.png",
+      "meshy": "01a2a72b-d6c4-71c6-bcb9-33cfc336e11a",
+      "files": [
+        "public/boss/temple/drift-a.glb",
+        "public/boss/temple/drift-b.glb",
+        "public/boss/temple/drift-c.glb",
+        "public/boss/temple/drift-d.glb",
+        "public/boss/temple/drift-e.glb"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/temple/source/snow.png",
+      "meshy": "the same picture, ordered from Meshy, 2026-12-24",
+      "files": [
+        "public/boss/temple/floor-snow.webp",
+        "public/boss/temple/floor-snow-normal.webp"
+      ]
+    }
+  ]
+}

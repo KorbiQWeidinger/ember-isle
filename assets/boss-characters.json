@@ -1,0 +1,63 @@
+{
+  "assets": [
+    {
+      "picture": "Korbi's concept pictures",
+      "meshy": "Korbi's own Meshy model, final-boss/characters/source/reduced.tar",
+      "files": [
+        "public/boss/characters/golem.glb",
+        "public/boss/characters/dragon.glb",
+        "public/boss/characters/rival.glb",
+        "public/boss/characters/staff.glb",
+        "public/boss/characters/sword.glb",
+        "public/boss/characters/shield.glb"
+      ]
+    },
+    {
+      "picture": "Korbi's picture of the rival in ember red",
+      "meshy": "second colours by Meshy on the rival's model",
+      "files": [
+        "public/boss/characters/rival-ember.webp"
+      ]
+    },
+    {
+      "picture": "Korbi's fox picture, project files, ember-belt-pouch/references/heroine-fox-form-concept-v2.png",
+      "meshy": "project files, final-boss/characters/progress/fox-meshy-original.glb",
+      "files": [
+        "public/boss/characters/fox.glb"
+      ]
+    },
+    {
+      "picture": "none, moves without a model",
+      "meshy": "moves from Meshy, project files, final-boss/characters/source/meshy-moves.tgz",
+      "files": [
+        "public/boss/characters/heroine-moves.glb"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/characters/progress/looks-heroine.jpg",
+      "meshy": "second colours by Meshy on the same model, ordered 2026-12-24 08:15 UTC",
+      "files": [
+        "public/boss/characters/heroine-ice-band.webp",
+        "public/boss/characters/heroine-ice-body.webp",
+        "public/boss/characters/heroine-ice-boots.webp",
+        "public/boss/characters/heroine-ice-trousers.webp",
+        "public/boss/characters/heroine-ice-tunic.webp",
+        "public/boss/characters/heroine-frozen-band.webp",
+        "public/boss/characters/heroine-frozen-body.webp",
+        "public/boss/characters/heroine-frozen-boots.webp",
+        "public/boss/characters/heroine-frozen-trousers.webp",
+        "public/boss/characters/heroine-frozen-tunic.webp"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/characters/progress/looks-fox-dragon.jpg",
+      "meshy": "second colours by Meshy on the same model, ordered 2026-12-24 08:15 UTC",
+      "files": [
+        "public/boss/characters/fox-ice.webp",
+        "public/boss/characters/fox-frozen.webp",
+        "public/boss/characters/dragon-ember.webp",
+        "public/boss/characters/dragon-ember-glow.webp"
+      ]
+    }
+  ]
+}

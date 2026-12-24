@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createActor } from "./actor.js";
 import { FIRE, ICE } from "./effects.js";
 import { createFitted } from "./hold.js";
+import { createMouth } from "./mouth.js";
 import { createSkin } from "./skin.js";
 import { loadCharacter } from "../wardrobe/character.js";
 import { createWardrobe } from "../wardrobe/wardrobe.js";
@@ -54,9 +55,24 @@ function attack(actor, times, clip, lead, extra = {}) {
 export async function loadCast({ scene, loader, load, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
+  /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
+  const other = (name) =>
+    texture(`characters/${name}.webp`).then(
+      (picture) => Object.assign(picture, { flipY: false }),
+      () => null,
+    );
+
   // ---- The heroine: body and clothes of the dressing room, with the moves of a fighter
   async function heroine() {
-    const [body, moves, sword, shield] = await Promise.all([loadCharacter(loader, manifest.body), load("heroine-moves"), load("sword"), load("shield")]);
+    const parts = { body: "body", band: "band", coat: "tunic", trousers: "trousers", boots: "boots" }; // material -> name of its pictures
+    const looks = {};
+    const [body, moves, sword, shield] = await Promise.all([
+      loadCharacter(loader, manifest.body), load("heroine-moves"), load("sword"), load("shield"),
+      ...Object.entries(parts).map(async ([material, name]) => {
+        const [ice, frozen] = await Promise.all([other(`heroine-ice-${name}`), other(`heroine-frozen-${name}`)]);
+        if (ice && frozen) looks[material] = { ice, frozen };
+      }),
+    ]);
     const wardrobe = createWardrobe({ character: body, items: manifest.items, loader, prepare: async () => {} });
     for (const id of manifest.body.wears) await wardrobe.equip(id);
     body.mixer.stopAllAction();
@@ -68,10 +84,11 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
     const hips = body.skeleton.bones[0].position.y;
     onTheSpot(named.find((c) => c.name === "jump"), hips);
     const fresh = moves.animations.filter((c) => !named.some((n) => n.name === c.name));
-    const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53 }, upper: ["block"] });
-    const skin = createSkin(body.root, { glow: 0, bare: ["body"] });
+    const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53, blockwalk: times.heroine?.blockwalk?.pace, blockside: times.heroine?.blockside?.pace }, guard: { still: "block", walk: "blockwalk", side: "blockside" } });
+    const skin = createSkin(body.root, { glow: 0, bare: ["body"], looks, even: 0.4 });
     const arms = [sword, shield].map((thing) => createSkin(thing.scene, { glow: 0 }));
     const t = times.heroine;
+    const mouth = createMouth(body.root, t);
     const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
     for (const thing of [sword.scene, shield.scene]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
 
@@ -86,36 +103,43 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
       return { clip, from: start, to: end, rate, hit: lands, next: lands + [0.13, 0.13, 0.3][i], length: lands + 0.34, damage: [1, 1, 2][i], speed: [4.2, 4, 5.4][i], reach: 1.35 };
     });
     const air = { from: 0.45, to: 0.82 };
-    const cast = {
-      actor, skin, body, edge,
+    return {
+      actor, skin, body, edge, mouth,
       armed: true, // false: she has no sword and no shield yet
+      voice: null, // how she sounds while she speaks
       moves: { run: 4.5, blows, air },
       update(dt, speed, blow) {
         for (const hold of holds) hold.release();
+        mouth?.before();
         actor.update(dt, speed);
+        mouth?.after(dt, skin.solid.value > 0.1 ? null : this.voice);
         actor.root.updateWorldMatrix(true, true);
-        for (const hold of holds) hold.group.visible = cast.armed;
-        if (cast.armed) for (const hold of holds) hold.close();
-        for (const one of arms) one.frost.value = skin.frost.value;
+        for (const hold of holds) hold.group.visible = this.armed;
+        if (this.armed) for (const hold of holds) hold.close();
+        for (const one of arms) {
+          one.frost.value = skin.frost.value;
+          one.solid.value = skin.solid.value;
+        }
         holds[0].point(0.16, edge.base);
         holds[0].point(0.62, edge.tip);
         edge.on = Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12);
       },
     };
-    return cast;
   }
 
   async function fox() {
-    const gltf = await load("fox");
-    const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox") });
-    const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5 });
-    const hit = times.fox?.bite?.hit ?? 0.2;
-    const rate = clamp(hit / 0.18, 0.8, 1.8);
-    const lands = hit / rate;
-    const bite = { clip: "bite", from: 0, to: actor.length("bite"), rate, hit: lands, next: lands + 0.2, length: lands + 0.3, damage: 0.5, speed: 8.5, reach: 0.95 };
+    const [gltf, ice, frozen] = await Promise.all([load("fox"), other("fox-ice"), other("fox-frozen")]);
+    const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox"), quickest: 1.7 });
+    const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5, even: 0.4, looks: ice && frozen && { fox: { ice, frozen } } });
+    const bites = ["bite", "bite2"].filter(actor.has).map((clip) => {
+      const hit = times.fox?.[clip]?.hit ?? 0.2;
+      const rate = clamp(hit / 0.2, 0.8, 1.5);
+      const lands = hit / rate;
+      return { clip, from: 0, to: actor.length(clip), rate, hit: lands, next: lands + 0.24, length: lands + 0.36, damage: 0.5, speed: 8.5, reach: 0.95 };
+    });
     return {
       actor, skin,
-      moves: { run: 7, blows: [bite], air: times.fox?.leap?.off ? { from: times.fox.leap.off, to: times.fox.leap.land } : undefined },
+      moves: { run: 5, blows: bites, air: times.fox?.leap?.off ? { from: times.fox.leap.off, to: times.fox.leap.land } : undefined },
       update: (dt, speed) => actor.update(dt, speed),
     };
   }
@@ -126,31 +150,35 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
     const t = times.golem;
     return {
       actor,
-      skin: createSkin(gltf.scene, { glow: 1, all: 1 }),
+      skin: createSkin(gltf.scene, { glow: 1, all: 1, even: 1 }),
+      push: t.push, // when and where his hands move the gate
       moves: { slam: attack(actor, t, "slam", 1.2, { ahead: 1.1 }), sweep: attack(actor, t, "sweep", 0.85) },
       update: (dt, speed) => actor.update(dt, speed),
     };
   }
 
   async function rival() {
-    const [gltf, staff, emberMap] = await Promise.all([load("rival"), load("staff"), texture("characters/rival-ember.webp").catch(() => null)]);
-    if (emberMap) emberMap.flipY = false;
+    const [gltf, staff, emberMap] = await Promise.all([load("rival"), load("staff"), other("rival-ember")]);
     const actor = createActor(gltf.scene, withSink(gltf.animations), { paces: paces("rival") });
     const skin = createSkin(gltf.scene, { emberMap, glow: 0.8 });
     staff.scene.traverse((o) => o.isMesh && (o.castShadow = true));
     const staffSkin = createSkin(staff.scene, { glow: 1.2, all: 1 });
     const t = times.rival;
     const hold = createFitted(gltf.scene, "Right", staff.scene, t.staff, t.grip);
+    const mouth = createMouth(gltf.scene, t);
     const edge = { base: new THREE.Vector3(), tip: new THREE.Vector3(), on: false, color: ICE }; // of the weapon, for fx.trail()
     const cast = {
       actor, skin, edge,
       staff: hold,
+      voice: null, // how the rival sounds while speaking
       armed: true, // false: the staff is gone
       swing: 0, // s the staff leaves a streak
       moves: { top: t.leap?.top ?? 0.75, cast: attack(actor, t, "cast", 0.95), slam: attack(actor, t, "slam", 0.95), sweep: attack(actor, t, "sweep", 0.62) },
       update(dt, speed) {
         hold.release();
+        mouth?.before();
         actor.update(dt, speed);
+        mouth?.after(dt, cast.voice);
         actor.root.updateWorldMatrix(true, true);
         const holds = cast.armed && !t.emptyHands?.includes(actor.move);
         staff.scene.visible = holds;
@@ -166,7 +194,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
   }
 
   async function dragon() {
-    const gltf = await load("dragon");
+    const [gltf, emberMap, emberGlow] = await Promise.all([load("dragon"), other("dragon-ember"), other("dragon-ember-glow")]);
     const actor = createActor(gltf.scene, gltf.animations, { paces: paces("dragon") });
     const t = times.dragon;
     const bone = (pattern) => {
@@ -184,7 +212,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
     const now = { yaw: 0, pitch: 0 };
     const cast = {
       actor,
-      skin: createSkin(gltf.scene, { glow: 0.9 }),
+      skin: createSkin(gltf.scene, { glow: 0.9, emberMap, emberGlow, even: 0.4 }),
       look: null, // { yaw, pitch }: where the head points while the breath sweeps
       mouth: (into) => snout.getWorldPosition(into),
       moves: {

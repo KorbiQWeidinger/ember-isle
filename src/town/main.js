@@ -17,8 +17,9 @@ import { createPlayer } from "../boss/player.js";
 import { createSound } from "../boss/sound.js";
 import { createStock } from "../boss/stock.js";
 import "../boss/boss.css";
+import "./town.css";
 import { createCamera } from "./camera.js";
-import { standInKit } from "./kit.js";
+import { openKit } from "./kit.js";
 import lines from "./lines.json";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
@@ -70,8 +71,9 @@ const step = (x) => {
 async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
   const STANDINS = { halvard: "standin/elder", ferenc: "standin/innkeeper" };
-  const PICTURES = { grass: "standin/grass.webp", earth: "standin/path.webp" };
-  all = 6 + PIECES.length + 3 + 5 + 40;
+  const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
+  const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
+  all = 5 + PIECES.length + SHEETS.length + 5 + 40;
   const picture = async (url) => {
     const t = await stock.picture(url);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -83,16 +85,15 @@ async function start() {
   const pieces = {};
   const textures = {};
   const people = {};
-  const [cast, rival, wolf, ...models] = await Promise.all([
-    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: null, times, ready: step, who: ["hero", "fox"] }),
+  const [cast, rival, wolf, ...sheets] = await Promise.all([
+    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path)), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
     glb(town("standin/ice-wolf.glb")),
-    ...["trees", "world", "plants"].map((name) => glb(town(`standin/${name}.glb`))),
+    ...SHEETS.map((name) => glb(town(`${name}.glb`))),
     ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
     ...Object.entries(STANDINS).map(async ([id, file]) => (people[id] = await glb(town(`${file}.glb`)))),
     ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
-    picture(address("temple/floor-court.webp")).then((t) => (textures.paving = t)),
     picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
     picture(address("characters/rival-ember.webp")).then((t) => {
       t.flipY = false;
@@ -111,9 +112,12 @@ async function start() {
 
   const sound = createSound(camera);
   sound.start();
-  const place = createPlace(renderer, scene, { kit: standInKit(), models: models.slice(0, 3).map((m) => m.scene), textures });
+  const kit = openKit(sheets.slice(0, SHEETS.length).map((s) => s.scene));
+  kit.floor = [{ geometry: new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2), material: new THREE.MeshStandardMaterial({ map: textures.planks, roughness: 0.85 }) }];
+  for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissive.set(0xffb070); // firelight
+  const place = createPlace(renderer, scene, { kit, flake: pieces["frost-puff"], textures });
   const fx = createEffects(scene, pieces);
-  const input = createInput(renderer.domElement);
+  const input = createInput(renderer.domElement, { ring: { open: false }, her: () => null });
   const cam = createCamera(camera, place);
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
   const voice = createVoice(sound);

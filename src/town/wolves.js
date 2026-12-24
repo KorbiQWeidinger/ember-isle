@@ -12,7 +12,9 @@ const PACK = 6;
 /** gltf: with idle, walk, run, leap, alert, howl. Returns the pack and its big white leader. */
 export function createWolves(game, scene, gltf) {
   const { player, fx, sound, hazards, place } = game;
-  let jumping = 0;
+  const all = [];
+  /** How many jump right now. Counted, not kept: a scene may stop a wolf in the middle of its jump. */
+  const jumping = () => all.filter((wolf) => wolf.alive && wolf.jumps).length;
   let thawed = 0;
 
   function make(size, white) {
@@ -34,22 +36,21 @@ export function createWolves(game, scene, gltf) {
     scene.add(actor.root);
     const skin = createSkin(model, { glow: 0.7, all: 1 });
     const cast = { actor, skin, moves: {}, update: (dt, speed) => actor.update(dt, speed) };
-    let mine = false; // it is one of those that jump
     const side = Math.random() < 0.5 ? -1 : 1;
 
     function* brain(foe) {
       foe.open = true; // every blow counts
+      foe.jumps = false;
       // Closer, then around her
       yield* foe.go(5.6, 5, () => foe.distance() < 4.2, { most: 4 });
       const wait = rand(0.5, 1.8);
-      for (let t = 0; t < wait || jumping >= JUMPERS; t += foe.dt) {
+      for (let t = 0; t < wait || jumping() >= JUMPERS; t += foe.dt) {
         const to = foe.towards();
         foe.turn(4, to + side * (foe.distance() < 3.4 ? 1.9 : 1.2));
         foe.speed += (2.6 - foe.speed) * Math.min(1, foe.dt * 4);
         yield;
       }
-      jumping++;
-      mine = true;
+      foe.jumps = true;
       foe.speed = 0;
       foe.actor.play("alert", { fade: 0.12 });
       sound.play("golem-raise", { at: foe.pos, rate: 1.9, volume: 0.5 });
@@ -60,16 +61,14 @@ export function createWolves(game, scene, gltf) {
         foe.speed = 8.5 * (1 - k * 0.5);
         if (!bitten && k > 0.35 && hazards.blow(foe, { reach: 1.25 * size, wide: 1, heavy: false, over: 0.9 })) bitten = true;
       });
-      jumping--;
-      mine = false;
+      foe.jumps = false;
       yield* foe.wait(rand(0.7, 1.2), () => (foe.speed *= Math.exp(-foe.dt * 7)));
     }
 
     const foe = createFoe(game, cast, {
       radius: 0.5 * size, health: 3, armour: 1, high: 0.9 * size, reel: 1, brain,
       onDown() {
-        if (mine) jumping--;
-        mine = false;
+        foe.jumps = false;
         thawed++;
         const at = foe.pos.clone().setY(0.5);
         fx.burst(at, 30, 3.5, ICE);
@@ -94,9 +93,10 @@ export function createWolves(game, scene, gltf) {
       foe.speed = 0;
       actor.root.visible = false;
     }
-    foe.release = () => {
-      if (mine) jumping--;
-      mine = false;
+    /** A scene takes over: it stands still and looks at her. */
+    foe.hold = () => {
+      foe.jumps = false;
+      foe.run((function* () { for (;;) yield (foe.speed = 0, foe.turn(4)); })());
     };
     actor.root.visible = false;
     return foe;
@@ -104,7 +104,7 @@ export function createWolves(game, scene, gltf) {
 
   const pack = Array.from({ length: PACK }, () => make(1, false));
   const leader = make(1.45, true);
-  const all = [...pack, leader];
+  all.push(...pack, leader);
   return {
     pack, leader,
     get thawed() {
@@ -125,11 +125,10 @@ export function createWolves(game, scene, gltf) {
     },
     clear() {
       for (const wolf of all) {
-        wolf.release();
+        wolf.jumps = false;
         wolf.halt();
         wolf.actor.root.visible = false;
       }
-      jumping = 0;
     },
     /** The one she turns to. */
     nearest() {

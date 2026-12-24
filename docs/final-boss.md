@@ -17,7 +17,18 @@ and no text: colour, sound and light tell everything.
 | Change form | Y | F |
 | Strike | X, RB, RT | left button, J |
 | Shield (heroine only) | LT, LB | right button, Shift, K |
-| Pause, controls | Menu | Esc |
+| Take one of her four things | the cross | 1, 2, 3, 4 |
+| Menu | Menu | Esc |
+
+On a touch screen the left thumb runs; the right one looks, taps to strike, flicks up to jump and holds for the shield. A touch on the
+heroine herself slows time and lets her four things float around her: slide towards one and let go. A dim ember in the corner opens the menu.
+
+## Items and menu
+
+`src/items/belt.js` knows the four things, where they lie on the cross and how strong they are (kept in the browser), `ring.js` lets them
+float around her, `show.js` shows a thing in 3D; one she has not found yet is a lump of ice. `src/menu/menu.js` is the menu: her own body
+as it is in the fight, and the four things in the corners of the temple's rune, cut out of `emblem.webp`. Another thing needs an entry in
+`ITEMS` with its models. `node tools/boss/menu.cjs <folder>` tries all of it and takes pictures.
 
 ## Code
 
@@ -34,6 +45,10 @@ transformations, are 3D models drawn by `pieces.js`; nothing is laid over the ch
 `node tools/boss/play.cjs <scenario> <folder>` plays a scenario from `tools/boss/scenarios.cjs` by itself, frame by frame,
 and saves pictures and a log.
 
+Hits move the colours a step: `skin.js` turns a share of an enemy's ice to fire, the golem's all over his body (`even`). What has frozen on
+the heroine grows small crystals (`skin.rime()`), drawn by `player.js`. Attacks on an area push ice up out of the floor (`zones` in `effects.js`);
+before that only a few tips break through. `loading-music.js` plays while the crystal fills, after the first tap.
+
 ## Memory and loading
 
 Unpacked, all pictures take about 1.2 GB on the graphics card, too much for a phone in one page. `src/boss/stock.js` keeps them packed,
@@ -43,3 +58,10 @@ they are seen. `boss.stock.bytes` in the console of `/?inspect` says how much is
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.
+
+## Mouths, shield, asset lists
+
+- `src/boss/mouth.js` moves `jaw`, `lipL` and `lipR` to the loudness and brightness of the spoken line (`sound.voiceOf`). The amounts are in clips.json. Teeth and tongue are the material `mouth`, which `skin.js` leaves alone.
+- Behind the shield `actor.stance` blends the clips block, blockwalk and blockside; they are the whole body.
+- `assets/boss-looks.json` says from which picture and which Meshy order the newer files come.
+- `tools/boss/scenarios.cjs`: `mash`, `flicker` and `counted` measure how hard the fight is and what the camera loses (chapter through `AS="at=rival"`); `talk`, `jaws`, `gate` and `plain` are for looking.

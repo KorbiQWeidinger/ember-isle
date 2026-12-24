@@ -71,6 +71,13 @@ export function createStory(game, leave) {
   }
   const looksAt = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 
+  const HOME = place.last.userData.home; // where the last lantern belongs
+  function hangLast() {
+    place.last.position.set(HOME.x, HOME.y, HOME.z);
+    place.last.rotation.y = HOME.turn;
+    place.last.scale.setScalar(1);
+  }
+
   /** The town on the square, waiting for the last lantern. */
   function gather() {
     crowd.stop();
@@ -99,8 +106,8 @@ export function createStory(game, leave) {
     place.hour = 1;
     place.gate = 1;
     place.last.visible = true;
-    place.last.position.set(HOOK.x, 2.45, HOOK.z);
-    place.last.material.emissive.set(0x3aa8ff);
+    hangLast();
+    place.last.userData.cold(true);
     lampsOut();
     for (const p of crowd.people) p.gone = true;
     Object.assign(crowd.put("jory", 0.9, 25, 0), { lying: 1 });
@@ -146,10 +153,12 @@ export function createStory(game, leave) {
       cam.show({ from: V(HOOK.x + 4.4, 1.9, HOOK.z + 5.8), at: V(HOOK.x - 0.4, 1.1, HOOK.z + 2.4), rate: 1.4 });
       yield* say("feast-1", berta);
       place.last.visible = true;
+      place.last.userData.cold(false);
+      place.last.scale.setScalar(0.42);
       let carried = true;
       beside((function* () {
         while (carried) {
-          place.last.position.set(player.pos.x + Math.sin(player.heading) * 0.34, player.pos.y + 0.72, player.pos.z + Math.cos(player.heading) * 0.34);
+          place.last.position.set(player.pos.x + Math.sin(player.heading) * 0.34, player.pos.y + 1.05, player.pos.z + Math.cos(player.heading) * 0.34);
           yield;
         }
       })());
@@ -163,14 +172,17 @@ export function createStory(game, leave) {
       carried = false;
       yield;
       const from = place.last.position.clone();
-      yield* wait(1, (k) => place.last.position.lerpVectors(from, V(HOOK.x, 2.45, HOOK.z), smoothstep(k, 0, 1)));
+      yield* wait(1, (k) => {
+        place.last.position.lerpVectors(from, V(HOME.x, HOME.y, HOME.z), smoothstep(k, 0, 1));
+        place.last.scale.setScalar(lerp(0.42, 1, k));
+      });
+      hangLast();
       cam.show({ from: V(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: V(HOOK.x, 1.9, HOOK.z), rate: 1.3 });
       yield* say("feast-2");
       yield* wait(1);
-      place.last.material.emissive.set(0x3aa8ff);
-      place.last.material.emissiveIntensity = 2;
+      place.last.userData.cold(true);
       sound.play("transform-ice", { volume: 0.5 });
-      fx.burst(V(HOOK.x, 2.45, HOOK.z), 14, 1.4, ICE);
+      fx.burst(V(HOME.x, HOME.y - 0.7, HOME.z), 14, 1.4, ICE);
       yield* wait(0.6);
       // The other lanterns go out, one after the other, down to the gate
       const order = place.lamps.map((lamp, i) => ({ i, d: Math.hypot(lamp.x - HOOK.x, lamp.z - HOOK.z) })).sort((a, b) => a.d - b.d);
@@ -424,7 +436,7 @@ export function createStory(game, leave) {
         yield;
       }
       lookOn(true);
-      for (const wolf of wolves.alive) wolf.run((function* () { for (;;) yield (wolf.speed = 0, wolf.turn(4)); })());
+      for (const wolf of wolves.alive) wolf.hold();
       player.place(CRYSTAL.x + 0.7, CRYSTAL.z + 1.15, Math.PI + 0.55);
       cam.show({ from: V(CRYSTAL.x + 3.4, 1.3, CRYSTAL.z + 3), at: V(CRYSTAL.x + 0.3, 1.2, CRYSTAL.z + 0.6), rate: 1.4 }, true);
       yield* say("fox-1");

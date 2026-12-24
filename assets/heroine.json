@@ -1,0 +1,23 @@
+{
+  "assets": [
+    {
+      "picture": "project files, heroine/refs/red-haired-heroine-concept.png",
+      "meshy": "project files, heroine/source/body.glb",
+      "files": [
+        "public/models/ember-heroine.glb"
+      ]
+    },
+    {
+      "picture": "project files, heroine/refs/red-haired-heroine-concept.png",
+      "meshy": "project files, heroine/source/clothes.glb",
+      "files": [
+        "public/wardrobe/ember-tunic.glb",
+        "public/wardrobe/ember-tunic.webp",
+        "public/wardrobe/puffed-trousers.glb",
+        "public/wardrobe/puffed-trousers.webp",
+        "public/wardrobe/buckled-boots.glb",
+        "public/wardrobe/buckled-boots.webp"
+      ]
+    }
+  ]
+}

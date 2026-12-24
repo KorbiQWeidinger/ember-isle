@@ -30,7 +30,7 @@ export function createDragon(game, cast, { onDown }) {
     sound.play("dragon-claw", { at: foe.pos });
     shake(0.4, foe.pos);
     fx.mist(foe.point(0, 2.8), 10, 2.5, 0.5);
-    hazards.blow(foe, { reach: 4.4, wide: 1.05, ahead: 0.4 });
+    if (hazards.blow(foe, { reach: 4.4, wide: 1.05, ahead: 0.4 }) === "perfect") yield* foe.caught(2);
   }
 
   /** All around, close to the floor: jump. */
@@ -177,7 +177,7 @@ export function createDragon(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 1.35, health: 26, armour: 0.25, high: 2.6, reel: 5, brain,
+    radius: 1.35, health: 22, armour: 0.15, high: 2.6, reel: 5, brain,
     onHurt: (f, through) => through && sound.play("dragon-hurt", { at: f.pos, gap: 1.1 }),
     onDown(f) {
       cast.look = null;

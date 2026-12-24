@@ -1,8 +1,8 @@
 {
  "body": "ember-heroine",
- "triangles": 90000,
- "vertices": 64414,
- "indexCrc32": 3446303921,
+ "triangles": 104858,
+ "vertices": 72414,
+ "indexCrc32": 486838980,
  "regions": {
   "upper-body": [
    68185,

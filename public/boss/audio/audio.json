@@ -73,13 +73,40 @@
    ],
    "use": "a blow that does little: metal on stone or ice"
   },
-  "sword-hit-full": {
+  "ice-grow": {
    "files": [
-    "sword-hit-full.mp3",
-    "sword-hit-full-2.mp3",
-    "sword-hit-full-3.mp3"
+    "ice-grow.mp3",
+    "ice-grow-2.mp3",
+    "ice-grow-3.mp3"
    ],
-   "use": "a blow in the opening: heavy, with embers"
+   "use": "soft quick crackle, ice begins to push out of the floor"
+  },
+  "ice-burst": {
+   "files": [
+    "ice-burst.mp3",
+    "ice-burst-2.mp3",
+    "ice-burst-3.mp3"
+   ],
+   "use": "thick ice breaks up out of the ground"
+  },
+  "ice-fall": {
+   "files": [
+    "ice-fall.mp3",
+    "ice-fall-2.mp3"
+   ],
+   "use": "a block of ice from above, it hits after about 0.02 s"
+  },
+  "golem-push": {
+   "files": [
+    "golem-push.mp3"
+   ],
+   "use": "the golem leans on the gate and pushes, under gate-open"
+  },
+  "golem-free": {
+   "files": [
+    "golem-free.mp3"
+   ],
+   "use": "his ice cracks and slides off"
   },
   "shield-up": {
    "files": [
@@ -388,6 +415,14 @@
    ],
    "use": "all the ice melts at the end"
   },
+  "sword-hit-full": {
+   "files": [
+    "sword-hit-full.mp3",
+    "sword-hit-full-2.mp3",
+    "sword-hit-full-3.mp3"
+   ],
+   "use": "a blow in the opening: a short dry bite with weight, no fire"
+  },
   "hero-attack": {
    "files": [
     "hero-attack-1.mp3",
@@ -443,55 +478,75 @@
   "line-rival-greet": {
    "file": "line-rival-greet.mp3",
    "text": "You broke my guardian. Do you know how long he took to freeze?",
-   "seconds": 5.01,
+   "seconds": 5.2,
    "who": "rival"
   },
   "line-hero-answer": {
    "file": "line-hero-answer.mp3",
    "text": "Then I will have to wake you up.",
-   "seconds": 2.54,
+   "seconds": 2.72,
    "who": "hero"
   },
   "line-rival-offer": {
    "file": "line-rival-offer.mp3",
    "text": "Go home, little ember. It is quiet here. It is cold. It is mine.",
-   "seconds": 6.39,
+   "seconds": 6.48,
    "who": "rival"
   },
   "line-rival-hit": {
    "file": "line-rival-hit.mp3",
    "text": "Warm. How dare you be warm!",
-   "seconds": 2.87,
+   "seconds": 3.2,
    "who": "rival"
   },
   "line-rival-change": {
    "file": "line-rival-change.mp3",
    "text": "(laughs) Enough! Let me show you what winter really looks like!",
-   "seconds": 4.91,
+   "seconds": 5.28,
    "who": "rival"
   },
   "line-rival-down": {
    "file": "line-rival-down.mp3",
    "text": "My hands... They are warm. I had forgotten.",
-   "seconds": 4.62,
+   "seconds": 4.96,
    "who": "rival"
+  },
+  "line-golem-thanks": {
+   "file": "line-golem-thanks.mp3",
+   "text": "The cold... is gone. Thank you, little flame.",
+   "seconds": 4.37,
+   "who": "golem"
+  },
+  "line-hero-farewell": {
+   "file": "line-hero-farewell.mp3",
+   "text": "Go home, old friend. You are free.",
+   "seconds": 2.96,
+   "who": "hero"
   },
   "line-hero-gate": {
    "file": "line-hero-gate.mp3",
    "text": "Thank you, old friend. Rest now.",
-   "seconds": 3.07,
+   "seconds": 3.44,
    "who": "hero"
   },
   "line-hero-end": {
    "file": "line-hero-end.mp3",
    "text": "Come on. Let us go outside. It is getting light.",
-   "seconds": 4.26,
+   "seconds": 4.4,
    "who": "hero"
   }
+ },
+ "loading": {
+  "file": "loading.mp3",
+  "start": 0.4,
+  "end": 27.8286,
+  "use": "while the crystal fills with fire",
+  "source": "https://elevenmusic.io/tracks/qOKVl6qiw5XDrNCS"
  },
  "note": "Play a file from its top; for music and loops set loopStart = start and loopEnd = end on the AudioBufferSourceNode. sounds: pick one of files at random. Music credit on the controls screen: Made with ElevenMusic.",
  "voices": {
   "hero": "Ember, ElevenLabs WtA85syCrJwasGeHGH2p, eleven_v4",
+  "golem": "The Doc, ElevenLabs yE92kjHV7JLsMwRaRjeg, eleven_v4, 3 half tones lower",
   "rival": "Kira X, ElevenLabs W3C2vBPukr5b5jvoXhPK, eleven_v4"
  }
 }

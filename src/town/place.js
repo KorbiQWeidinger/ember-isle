@@ -4,11 +4,13 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createSnow } from "../boss/place.js";
 import { createGround } from "./ground.js";
 import { createHouses } from "./kit.js";
-import { KIT, BASE, CRYSTAL, GATE, HOOKS, RIDGE, TOWN } from "./plan.js";
-import { createWoods, offPath, offTown } from "./woods.js";
+import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, RIDGE, TOWN } from "./plan.js";
+import { createStones } from "./stones.js";
+import { createWoods, offPath, offTown, outdoors } from "./woods.js";
 
 const { clamp, lerp } = THREE.MathUtils;
 
+const UP = new THREE.Vector3(0, 1, 0);
 const FLAMES = 16; // on each burning roof
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
@@ -18,7 +20,7 @@ const HOURS = [
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ];
 
-export function createPlace(renderer, scene, { kit, models, textures }) {
+export function createPlace(renderer, scene, { kit, flake, textures }) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
@@ -48,76 +50,122 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
   scene.background = new THREE.Color(0x4d58b0);
 
   const ground = createGround(scene, textures);
-  const woods = createWoods(scene, models, ground);
   const houses = createHouses(scene, kit);
+  const woods = createWoods(scene, kit, ground, houses);
+  const cover = (material) => outdoors(material, woods.time, ground.snow);
+  const stones = createStones(scene, kit, houses.houses, cover);
+  for (const piece of ["roof", "palisade", "well"]) cover(kit[piece][0].material);
 
-  // ---- Stand-ins for the pieces that are still to come: wall, gate, crystal, stone base, hooks, ridge
-  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: /^(oak|pine)/.test(kind) }));
-  const plain = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, ...more });
-  const wood = plain(0x5b4030);
-  const stone = plain(0x6f6b78);
-  const many = (geometry, material, spots) => {
+  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: kind === "tree" || kind === "conifer" }));
+  /** One piece of the kit in many places: [x, y, z, turn, size]. */
+  const many = (piece, spots, level = 0) => {
+    const { geometry, material } = kit[piece][Math.min(level, kit[piece].length - 1)];
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     const m = new THREE.Matrix4();
-    spots.forEach(([x, y, z, turn = 0], i) => mesh.setMatrixAt(i, m.makeRotationY(turn).setPosition(x, y, z)));
+    spots.forEach(([x, y, z, turn = 0, size = 1], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(size, size, size))));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     return mesh;
   };
-  const posts = [];
-  for (let a = 0; a < Math.PI * 2; a += 0.0045) {
-    // Along the edge of the town, post by post
+  const one = (piece) => {
+    const mesh = new THREE.Mesh(kit[piece][0].geometry, kit[piece][0].material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  // The town wall: one piece after the other along the edge of the town, from one side of the gate to the other
+  const gateZ = TOWN.z + TOWN.halfZ;
+  const edge = [];
+  for (let a = 0; a <= Math.PI * 2 + 1e-6; a += 0.004) {
     const dir = [Math.sin(a), Math.cos(a)];
     let d = 60;
     for (let i = 0; i < 30; i++) d -= offTown(TOWN.x + dir[0] * d, TOWN.z + dir[1] * d) * 0.7;
-    const p = [TOWN.x + dir[0] * d, TOWN.z + dir[1] * d];
-    const before = posts.at(-1);
-    if (before && Math.hypot(before[0] - p[0], before[2] - p[1]) < 0.42) continue;
-    if (p[1] > 20 && Math.abs(p[0] - GATE.x) < GATE.half + 0.5) continue;
-    posts.push([p[0], Math.sin(posts.length * 7.3) * 0.12, p[1], posts.length]);
+    edge.push([TOWN.x + dir[0] * d, TOWN.z + dir[1] * d]);
   }
-  many(new THREE.CylinderGeometry(0.19, 0.23, 3.4, 7).translate(0, 1.7, 0), wood, posts);
-  const gateZ = TOWN.z + TOWN.halfZ;
-  for (const side of [-1, 1]) solids.push({ x: GATE.x + side * (GATE.half + 0.45), z: gateZ, r: 0.45, tall: true });
-  many(new THREE.BoxGeometry(0.8, 4.6, 0.8).translate(0, 2.3, 0), wood, [-1, 1].map((s) => [GATE.x + s * (GATE.half + 0.45), 0, gateZ]));
-  many(new THREE.BoxGeometry(6.4, 0.5, 0.9), wood, [[GATE.x, 4.6, gateZ]]);
-  many(new THREE.CylinderGeometry(1.35, 1.6, 0.55, 8).translate(0, 0.275, 0), stone, [[BASE.x, 0, BASE.z]]);
-  solids.push({ x: BASE.x, z: BASE.z, r: 1.55 }, { x: CRYSTAL.x, z: CRYSTAL.z, r: 1 });
-  many(new THREE.CylinderGeometry(0.8, 1.05, 0.7, 8).translate(0, 0.35, 0), stone, [[CRYSTAL.x, 0, CRYSTAL.z]]);
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55).scale(1, 1.7, 1), plain(0xff8a30, { emissive: 0xff6a18, emissiveIntensity: 1.6, roughness: 0.3 }));
-  crystal.position.set(CRYSTAL.x, 2, CRYSTAL.z);
-  scene.add(crystal);
+  const wall = [];
+  let from = [GATE.x + GATE.half + 0.7, gateZ];
+  for (const p of edge) {
+    if (p[1] > 20 && Math.abs(p[0] - GATE.x) < GATE.half + 0.7 && p[0] >= GATE.x) continue;
+    if (Math.hypot(p[0] - from[0], p[1] - from[1]) < 1.98) continue;
+    const [dx, dz] = [p[0] - from[0], p[1] - from[1]];
+    wall.push([(p[0] + from[0]) / 2, -0.05 - (wall.length % 3) * 0.06, (p[1] + from[1]) / 2, Math.atan2(dx, dz) + Math.PI / 2]);
+    from = p;
+    if (p[1] > 20 && p[0] < GATE.x && p[0] > GATE.x - GATE.half - 1.6) break;
+  }
+  many("palisade", wall, 1);
+  // The gate: two posts, and two pieces of the wall as its leaves
+  const side = GATE.half + 0.45;
+  for (const s of [-1, 1]) {
+    solids.push({ x: GATE.x + s * side, z: gateZ, r: 0.45, tall: true });
+    const post = one("gate-post");
+    post.position.set(GATE.x + s * side, 0, gateZ);
+    post.rotation.y = s > 0 ? Math.PI : 0; // their arms reach towards each other
+  }
+  const leaves = [-1, 1].map((s) => {
+    const leaf = new THREE.Group();
+    const wood = one("palisade");
+    wood.scale.set((GATE.half + 0.05) / 2.05, 0.98, 0.7);
+    wood.position.x = -s * (GATE.half / 2);
+    leaf.add(wood);
+    leaf.position.set(GATE.x + s * GATE.half, 0, gateZ);
+    scene.add(leaf);
+    return { leaf, side: s };
+  });
+  many("base", [[BASE.x, 0, BASE.z, 0.6]]);
+  many("crystal-foot", [[CRYSTAL.x, 0, CRYSTAL.z]]);
+  solids.push({ x: BASE.x, z: BASE.z, r: 1.6 }, { x: CRYSTAL.x, z: CRYSTAL.z, r: 1.05 });
+  const crystal = one("crystal");
+  crystal.geometry = crystal.geometry.clone().translate(0, -0.75, 0); // turns and grows around its middle
+  crystal.material = crystal.material.clone();
+  crystal.castShadow = false;
+  crystal.position.set(CRYSTAL.x, 1.95, CRYSTAL.z);
   const glow = new THREE.PointLight(0xff8a3c, 26, 14, 1.8);
   glow.position.copy(crystal.position);
   scene.add(glow);
-  many(new THREE.CylinderGeometry(0.05, 0.08, 2.6, 6).translate(0, 1.3, 0), wood, HOOKS.map(({ x, z }) => [x, 0, z]));
-  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.12 });
-  const lampShape = new THREE.BoxGeometry(0.26, 0.36, 0.26);
-  const lamps = HOOKS.filter((h) => !h.empty).map(({ x, z }) => ({ x, z, lit: true }));
-  const lampSpots = lamps.map(({ x, z }) => [x, 2.45, z]);
-  const burning = many(lampShape, plain(0xffd9a0, { emissive: 0xffa040, emissiveIntensity: 1.5 }), lampSpots);
-  const dark = many(lampShape, plain(0x4a4038), lampSpots);
+  for (const [piece, x, z, turn, y = 0] of OUTDOORS) {
+    many(piece, [[x, y, z, THREE.MathUtils.degToRad(turn)]]);
+    solids.push({ x, z, r: { well: 1.15, cart: 0.95, barrel: 0.42, bench: 0.6 }[piece] });
+  }
+
+  // ---- Lanterns: a post on every hook, its lamp burning or dark
+  const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h) }));
+  many("lantern", hooks.map(({ x, z, lamp }) => [x, 0, z, lamp.turn]));
+  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.32 });
+  const lampLook = kit.lamp[0].material;
+  const darkLook = lampLook.clone();
+  darkLook.emissiveIntensity = 0;
+  darkLook.color.set(0x8a8494);
+  const lamps = hooks.filter((h) => !h.empty).map(({ lamp }) => ({ ...lamp, lit: true }));
+  const lampSpots = lamps.map(({ x, y, z, turn }) => [x, y, z, turn]);
+  // Maja's workshop is full of lanterns nobody has lit
+  const shop = houses.find("workshop");
+  const unlit = [[-3.1, -1.7, 1.35], [-2.5, -1.55, 1.38], [-1.9, -1.8, 1.35], [2.2, 1.3, 1.36], [3, 1.5, 1.35], [0.6, -2.1, 0.58], [1.9, -2, 0.58]].map(([x, z, y], i) => {
+    const p = shop.toWorld(x, z);
+    return [p.x, y, p.z, i * 1.3, 0.45];
+  });
+  const burning = many("lamp", lampSpots);
+  const dark = many("lamp", [...lampSpots, ...unlit]);
+  dark.material = darkLook;
   const none = new THREE.Matrix4().makeScale(0, 0, 0);
   function light(i, on) {
     lamps[i].lit = on;
-    const at = new THREE.Matrix4().setPosition(...lampSpots[i]);
+    const { x, y, z, turn } = lamps[i];
+    const at = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
     burning.setMatrixAt(i, on ? at : none);
     dark.setMatrixAt(i, on ? none : at);
     burning.instanceMatrix.needsUpdate = dark.instanceMatrix.needsUpdate = true;
   }
   lamps.forEach((_, i) => light(i, true));
-  // The lantern for the empty hook, at first in her hands
-  const last = new THREE.Mesh(lampShape, plain(0xffd9a0, { emissive: 0xffa040, emissiveIntensity: 1.5 }));
+  // The lamp for the empty hook, at first in her hands
+  const last = one("lamp");
+  last.material = lampLook.clone();
   last.visible = false;
-  scene.add(last);
-  // The gate has two leaves
-  const leaves = [-1, 1].map((side) => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(GATE.half + 0.05, 3.7, 0.16).translate(-side * (GATE.half / 2), 1.85, 0), wood);
-    leaf.position.set(GATE.x + side * GATE.half, 0, gateZ);
-    leaf.castShadow = leaf.receiveShadow = true;
-    scene.add(leaf);
-    return { leaf, side };
-  });
+  last.userData.home = hooks.find((h) => h.empty).lamp;
+  /** warm: Meshy's own fire. cold: the same picture in blue. */
+  last.userData.cold = (on) => {
+    last.material.emissive.set(on ? new THREE.Color(0.12, 0.75, 7) : 0xffffff);
+    last.material.color.set(on ? 0x9fc6ff : 0xffffff);
+  };
   // Two lights for the fires that are nearest to her; they stay in the scene, because a new light compiles every shader again
   const fireLights = [0, 1].map(() => {
     const l = new THREE.PointLight(0xff7a30, 0, 22, 1.5);
@@ -126,9 +174,10 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
   });
   const fires = new Map(); // house -> how strongly it burns, 0 to 1
   let time = 0;
-  const flakes = createSnow();
-  scene.add(flakes.points);
-  many(new THREE.DodecahedronGeometry(7, 1).scale(2.4, 1, 0.8), stone, [[RIDGE.x, 3, RIDGE.z], [RIDGE.x - 22, 1, RIDGE.z - 3], [RIDGE.x + 20, 0, RIDGE.z + 2]]);
+  const flakes = createSnow(flake);
+  scene.add(flakes.mesh);
+  // The ridge above the town
+  many("rock", [[RIDGE.x, -1.2, RIDGE.z, 0.2, 11.2], [RIDGE.x - 19, -2, RIDGE.z - 4, 2.1, 9.5], [RIDGE.x + 19, -2, RIDGE.z - 2, 4, 10]]);
 
   // ---- Walking
   function outOfBox(pos, room, box) {
@@ -208,7 +257,7 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
     },
     update(dt, camera, her, walkers, pieces = null) {
       time += dt;
-      for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.8;
+      for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.75;
       crystal.scale.setScalar(0.55 + 0.45 * place.ember);
       crystal.material.emissiveIntensity = 1.6 * place.ember;
       glow.intensity = 26 * place.ember;
@@ -230,10 +279,9 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
         }
       }
       ground.snow.value = place.snow;
-      flakes.points.visible = place.snow > 0 && !houses.inside;
+      flakes.mesh.visible = place.snow > 0 && !houses.inside;
       flakes.uniforms.snowTime.value = time * 0.6;
       flakes.uniforms.middle.value.copy(her);
-      flakes.uniforms.high.value = innerHeight * Math.min(devicePixelRatio, 2);
       const [a, b, k] = [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const color = (into, name) => into.set(a[name]).lerp(new THREE.Color(b[name]), k);
       const value = (name) => lerp(a[name], b[name], k);
@@ -256,6 +304,7 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
       ring.position.set(camera.position.x, 0, camera.position.z);
       crystal.rotation.y += dt * 0.5;
       woods.update(dt, camera, her);
+      stones.update(dt, camera);
       houses.update(dt, her, walkers);
     },
   };

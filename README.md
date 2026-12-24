@@ -8,6 +8,11 @@ The beginning of the story, the woods and the town, is being built at `/town/` (
 The first version of the game, with all its models, music, tools and notes, is on the branch
 [`game-v1`](https://github.com/KorbiQWeidinger/ember-isle/tree/game-v1).
 
+## Assets
+
+Every visible asset is made by Meshy from a picture in our art style ([CLAUDE.md](CLAUDE.md)). The build checks it against the lists in
+[assets/](assets/README.md) and stops when something is on none of them.
+
 ## Develop
 
 ```sh

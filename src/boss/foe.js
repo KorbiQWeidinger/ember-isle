@@ -102,6 +102,13 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       foe.open = false;
     },
 
+    /** She has caught his blow at the right moment: it throws him back, and he stands open. */
+    *caught(seconds = 1.6) {
+      foe.actor.play("hit", { fade: 0.06 });
+      sound.play("sword-hit-full", { at: pos, volume: 0.6 });
+      yield* foe.rest(seconds);
+    },
+
     inReach(from, facing, reach) {
       if (!foe.alive) return false;
       return foe.solid().some(({ x, z, r }) => {
@@ -187,8 +194,9 @@ export function createHazards({ player, fx, sound, shake }) {
       }
     },
     /** A wave that runs outwards over the floor. She has to be in the air when it passes, or far enough away. */
-    wave(zone, { speed = 8.5, crush = 1.2, spikes = 22, power = 1, stays = 1.6 } = {}) {
+    wave(zone, { speed = 8.5, crush = 1.2, spikes = 26, power = 1, stays = 0.35 } = {}) {
       zone.strike(speed, stays);
+      sound.play("ice-burst", { at: zone });
       fx.crown(zone.x, zone.z, zone.reach, speed, spikes);
       fx.mist({ x: zone.x, y: 0.1, z: zone.z }, 26, 4.5, 0.7);
       fx.flash({ x: zone.x, y: 0.5, z: zone.z }, ICE, 7 * power);
@@ -208,7 +216,7 @@ export function createHazards({ player, fx, sound, shake }) {
     },
     /** Ice breaks out along a line. */
     row(zone, speed = 15) {
-      zone.strike(speed, 1.2);
+      zone.strike(speed, 0.45);
       fx.row(zone.x, zone.z, zone.turn, zone.reach, speed);
       sound.play("ice-spikes", { at: zone });
       let front = 0;
@@ -279,35 +287,45 @@ export function createHazards({ player, fx, sound, shake }) {
         return false;
       }, () => fx.shards.remove(shard));
     },
-    /** An icicle that comes loose above a place. */
-    icicle(x, z, wait = 1.1) {
-      const zone = fx.zones.open({ x, z, reach: 1.15 });
-      const shard = fx.shards.add({ long: 1.5 });
-      shard.pos.set(x, 9.5, z);
+    /** A block of ice that falls on a place and sticks there for a moment. Snow and splinters trickle down ahead of it. */
+    icicle(x, z, wait = 0.95) {
+      const zone = fx.zones.open({ x, z, reach: 1.5 });
+      const parts = [[0, 0, 2.3], [0.22, 0.1, 1.5], [-0.17, 0.17, 1.25], [0.02, -0.22, 1.05]].map(([dx, dz, long]) => ({ dx, dz, long, turn: rand(0, 6.28), lean: rand(-0.12, 0.12) }));
+      const lean = rand(-0.16, 0.16);
+      let y = 10.5; // of its lower tip
+      let stuck = -1;
       let t = 0;
       let v = 0;
       add((dt) => {
         t += dt;
-        zone.warn(t / wait);
-        if (t < wait - 0.45) {
-          shard.pos.x = x + Math.sin(t * 40) * 0.02;
-          return false;
-        }
-        v += 60 * dt;
-        shard.pos.y -= v * dt;
-        if (shard.pos.y > 0.6) return false;
-        zone.strike(9, 0.6);
-        fx.burst({ x, y: 0.4, z }, 18, 3.4, ICE);
-        fx.mist({ x, y: 0.1, z }, 7, 1.8, 0.4);
-        sound.play("icicle-fall", { at: { x, y: 0, z } });
-        if (Math.hypot(player.pos.x - x, player.pos.z - z) < 1.15 && player.pos.y < 1) player.hit({ from: { x, z }, block: false });
-        return true;
-      }, () => fx.shards.remove(shard));
+        if (stuck < 0) {
+          zone.warn(t / wait);
+          if (Math.random() < dt * 16) fx.trickle(x, 9, z);
+          if (t > wait - 0.45) {
+            v += 60 * dt;
+            y -= v * dt;
+          }
+          if (y <= -0.55) {
+            y = -0.55;
+            stuck = 0;
+            zone.strike(9, 0.4);
+            shake(0.25, { x, z });
+            fx.burst({ x, y: 0.4, z }, 18, 3.4, ICE);
+            fx.mist({ x, y: 0.1, z }, 7, 1.8, 0.4);
+            sound.play("ice-fall", { at: { x, y: 0, z } });
+            if (Math.hypot(player.pos.x - x, player.pos.z - z) < 1.15 && player.pos.y < 1) player.hit({ from: { x, z }, block: false });
+          }
+        } else if ((stuck += dt) > 0.75) return true;
+        const grown = Math.min(1, t * 5);
+        for (const p of parts) fx.pieces.put("ice-blade", x + p.dx, y + (2.3 - p.long) * 0.35, z + p.dz, p.long * grown, { turn: p.turn, lean: p.lean + lean, wide: 1.35 });
+        return false;
+      }, () => stuck >= 0 && fx.burst({ x, y: 0.9, z }, 26, 2.8, ICE));
     },
     /** Ice that stays on the floor and slows the heroine down, not the fox. */
     patch(x, z, reach, stays = 5) {
       const zone = fx.zones.open({ x, z, reach });
       zone.strike(6, stays);
+      sound.play("ice-grow", { at: zone });
       let t = 0;
       add((dt) => {
         t += dt;

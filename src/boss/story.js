@@ -1,7 +1,7 @@
 // The evening at the temple, from the first step to the morning. Written as one routine per chapter: each `yield` waits for the next frame.
 import * as THREE from "three";
 import { FIRE, ICE } from "./effects.js";
-import { HALL } from "./place.js";
+import { GATE, HALL } from "./place.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { smoothstep, clamp } = THREE.MathUtils;
@@ -11,7 +11,7 @@ const KEPT = 0.5; // of an enemy's wounds stay when she has to try again
 const DAIS = { x: 0, y: 0.8, z: -28.2 }; // in front of her throne
 
 /** Which pictures a chapter begins with. */
-export const SCENERY = { golem: ["court"], rival: ["hall", "dragon"], dragon: ["hall", "dragon"] };
+export const SCENERY = { golem: ["court"], rival: ["hall", "rival", "burning", "dragon"], dragon: ["hall", "dragon", "fire"] };
 
 /** game: { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
 export function createStory(game, { golem, rival, dragon }) {
@@ -23,6 +23,9 @@ export function createStory(game, { golem, rival, dragon }) {
   let watching = false; // the player only looks on
   let chapter = "golem";
   let over = false;
+  let gone = false; // the golem has left
+  let still = 0; // s since the last press
+  let go = false; // a fresh press, not one of a row of blows: on with the story
 
   function* wait(seconds, each) {
     for (let t = 0; t < seconds; t += dt) {
@@ -35,7 +38,7 @@ export function createStory(game, { golem, rival, dragon }) {
   function* say(name, atLeast = 1.6) {
     const long = Math.max(sound.say(name) + 0.35, atLeast);
     for (let t = 0; t < long; t += dt) {
-      if (t > 0.5 && input.accept) {
+      if (t > 1 && go) {
         sound.quiet();
         break;
       }
@@ -50,7 +53,18 @@ export function createStory(game, { golem, rival, dragon }) {
   function show({ court, hall }) {
     place.show("court", court);
     place.show("hall", hall);
-    golem.actor.root.visible = court;
+    golem.actor.root.visible = court && !gone;
+  }
+  /** The freed golem goes his way: past her, across the court and down the stairs. */
+  function* leave(side) {
+    for (const [x, z] of [[side * 3.4, 5], [side * 2.5, 14], [0, 23.5], [0, 34]].filter(([, z]) => z > golem.pos.z + 1)) {
+      yield* golem.go(1.75, 1.8, () => {
+        golem.pos.y = -2.4 * smoothstep(golem.pos.z, 26.5, 31);
+        return Math.hypot(golem.pos.x - x, golem.pos.z - z) < 0.6;
+      }, { most: 14, to: { x, z } });
+    }
+    gone = true;
+    golem.actor.root.visible = false;
   }
   const lookOn = (on) => {
     watching = on;
@@ -58,27 +72,19 @@ export function createStory(game, { golem, rival, dragon }) {
   };
 
   function outside(keep = 0) {
+    gone = false;
     place.gate = "shut";
     place.swing(0);
     place.fires = false;
     place.dawn = 0;
     golem.reset({ ...GUARD, keep });
     golem.dark = true;
-    golem.ember = 0;
     golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
     rival.reset({ ...DAIS });
     rival.actor.root.visible = false;
     dragon.reset({ x: HALL.x, z: HALL.z });
     dragon.actor.root.visible = false;
   }
-  /** The golem as he is after his defeat, for starting further on. */
-  function friend() {
-    golem.reset(GUARD);
-    golem.dark = false;
-    golem.ember = 1;
-    golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
-  }
-
   const CHAPTERS = {
     *golem({ again = false }) {
       stock.want(SCENERY.golem);
@@ -96,7 +102,7 @@ export function createStory(game, { golem, rival, dragon }) {
         cam.show({ from: V(3.5, 5.4, 15), at: V(0, 3.6, 0), rate: 0.5 }, true);
         yield* wait(1.2);
         cam.show({ from: V(1.6, 1.7, 25), at: V(0, 1.5, 8), rate: 0.75 });
-        yield* wait(3.2, (k) => input.accept && k > 0.2 && cam.show(null));
+        yield* wait(3.2, (k) => go && k > 0.2 && cam.show(null));
         cam.show(null);
         lookOn(false);
       }
@@ -119,13 +125,13 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(roar * 0.55, () => shake(0.05, golem.pos));
       golem.start();
       while (golem.alive && golem.wounds < 0.35) yield;
-      stock.want(["court", "hall"]);
+      stock.want(["court", "hall", "rival"]);
       while (golem.alive) yield;
       yield* CHAPTERS.gate();
     },
 
     *gate() {
-      // Beaten, he kneels, and he is himself again.
+      // Beaten, he kneels, and the ice falls off him.
       sound.music = "music-court";
       hazards.clear();
       const down = golem.actor.play("sink", { hold: true, rate: 1.1, fade: 0.35 }) || 1;
@@ -134,30 +140,54 @@ export function createStory(game, { golem, rival, dragon }) {
       sound.play("golem-kneel", { at: golem.pos });
       shake(0.8, golem.pos);
       fx.mist(golem.pos, 24, 3.5, 0.6);
+      sound.play("golem-free", { at: golem.pos });
+      for (const [side, up] of [[-0.8, 2], [0.8, 2], [0, 1.4], [0, 2.4]]) fx.burst(golem.point(side, 0.3, up), 14, 3, ICE);
       yield* wait(1);
       lookOn(true);
       const side = player.pos.x > golem.pos.x ? 1 : -1;
-      cam.show({ from: V(side * 4.6, 1.9, 10.5), at: V(0, 1.7, 4), rate: 1.6 });
+      const him = golem.pos.clone();
+      // He gets up, turns to her and thanks her
+      const out = V(side * 0.55, 0, 0.84).normalize();
+      player.place(him.x + out.x * 2.9, him.z + out.z * 2.9, Math.atan2(-out.x, -out.z));
+      cam.show({ from: him.clone().addScaledVector(out, 5.4).add(V(out.z * 2.4, 1.5, -out.x * 2.4)), at: him.clone().addScaledVector(out, 0.8).setY(1.6), rate: 0.4 }, true);
+      const up = golem.actor.play("rise", { rate: 1.15, fade: 0.2, out: 0.5 }) || 1;
+      yield* wait(up, () => golem.turn(1.6));
+      const bow = golem.actor.play("thanks", { fade: 0.35, out: 0.5 });
+      yield* wait(0.5);
+      yield* say("line-golem-thanks", Math.max(bow - 0.5, 2));
       player.cheer();
-      yield* say("line-hero-gate", 2.4);
+      yield* say("line-hero-farewell", 2.4);
 
-      // Embers run from him to the gate
-      yield* there("hall");
+      // He opens the gate for her
+      stock.want(["court", "hall", "rival"]);
+      yield* there("hall", "rival");
       show({ court: true, hall: true });
-      cam.show({ from: V(side * 2.8, 2.2, 13), at: V(0, 3, 0), rate: 1.3 });
+      cam.show({ from: V(side * 4.6, 2.2, 10.5), at: V(0, 2.2, 0), rate: 1.3 });
+      const { hit = 1, from: starts = 1.3, to: ends = 4.9, end = 5.2, reach = 1.36, pace = 0.5, ramp = 0.4 } = golem.cast.push ?? {};
+      const stand = GATE.z + 0.15 + reach; // his hands lie on the leaves
+      yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - stand) < 0.2, { most: 9, to: { x: 0, z: stand } });
+      while (golem.turn(2.2, Math.PI) > 0.04) yield;
+      const stood = golem.pos.clone();
+      yield* wait(0.3, (k) => golem.pos.lerpVectors(stood, V(0, 0, stand), k));
+      golem.actor.play("push", { fade: 0.3, out: 0.6 });
+      yield* wait(hit);
+      sound.play("golem-push", { at: golem.pos });
+      shake(0.3, golem.pos);
+      yield* wait(starts - hit);
       sound.play("gate-open", { at: V(0, 2, 0), volume: 1.2 });
-      yield* wait(1.3, (k) => {
-        for (let i = 0; i < 4; i++) {
-          const z = 5.5 * (1 - k) + 0.6;
-          fx.particles.emit(i % 2, Math.sin(k * 16 + i * 3.14) * 0.5, 0.15 + i * 0.05, z, 0, 0.8, -0.6, 0.05 + 0.08 * (i % 2), 0.8, FIRE);
-        }
+      let pushed = 0; // m he has pushed
+      yield* wait(ends - starts, (k, t) => {
+        pushed += pace * smoothstep(t, 0, ramp) * (1 - smoothstep(t, ends - starts - ramp, ends - starts)) * dt;
+        golem.pos.z = stand - pushed;
+        place.swing(place.opened(pushed));
+        shake(0.03, { x: 0, z: 0 });
+        if (Math.random() < 0.4) fx.mist(V((Math.random() - 0.5) * 4, 0.1, -0.5 - pushed), 1, 1.5, 0.6);
       });
-      fx.flash(V(0, 2.5, 0.8), FIRE, 40);
-      yield* wait(2.6, (k) => {
-        place.swing(smoothstep(k, 0, 1));
-        shake(0.035, { x: 0, z: 0 });
-        if (Math.random() < 0.5) fx.mist(V((Math.random() - 0.5) * 4, 0.1, -0.5), 1, 1.5, 0.6);
-      });
+      // The leaves swing on by themselves
+      const far = place.opened(pushed);
+      yield* wait(1.5, (k) => place.swing(far + (1 - far) * (1 - (1 - k) ** 2)));
+      yield* wait(Math.max(0, golem.actor.length("push") - end - 0.6));
+      golem.run(leave(-side));
       place.gate = "open";
       cam.show(null);
       lookOn(false);
@@ -172,14 +202,14 @@ export function createStory(game, { golem, rival, dragon }) {
     *rival({ again = false }) {
       chapter = "rival";
       if (again) {
-        friend();
+        gone = true;
         dragon.reset({ x: HALL.x, z: HALL.z });
         dragon.actor.root.visible = false;
         player.place(0, HALL.z + 7, Math.PI);
         cam.place(player);
         show({ court: false, hall: true });
         stock.want(SCENERY.rival);
-        yield* there("hall");
+        yield* there("hall", "rival");
       }
       place.gate = "inside";
       place.dawn = 0;
@@ -276,6 +306,7 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(0.45, (k) => (rival.pos.y = 1.9 + Math.sin(k * 3) * 0.05));
       sound.play("transform-ice");
       rival.actor.root.visible = false;
+      stock.want(SCENERY.dragon);
       yield* wait(0.75, () => shake(0.03, heart));
       dragon.reset({ x: middle.x, y: 1.3, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
       dragon.flying = true;
@@ -306,7 +337,7 @@ export function createStory(game, { golem, rival, dragon }) {
     *dragon({ again = false }) {
       chapter = "dragon";
       if (again) {
-        friend();
+        gone = true;
         show({ court: false, hall: true });
         stock.want(SCENERY.dragon);
         yield* there("hall", "dragon");
@@ -339,7 +370,7 @@ export function createStory(game, { golem, rival, dragon }) {
     *thaw() {
       hazards.clear();
       chapter = "end";
-      stock.want(["hall", "dragon", "court"]);
+      stock.want(["hall", "dragon", "fire", "rival", "burning"]);
       dragon.ember = 1;
       sound.music = null;
       sound.play("dragon-fall", { at: dragon.pos });
@@ -353,7 +384,8 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(fall + 0.6, (k) => {
         if (k > 0.55 && k < 0.6) shake(0.25, at);
       });
-      // Fire takes the dragon away, and she is left
+      // Fire takes the dragon away, and the rival is left
+      yield* there("rival", "burning");
       sound.play("ice-melt");
       sound.music = "music-thaw";
       rival.reset({ x: at.x, z: at.z, heading: Math.atan2(side.x, side.z) });
@@ -371,7 +403,7 @@ export function createStory(game, { golem, rival, dragon }) {
       });
       rival.skin.gone.value = 0;
       dragon.actor.root.visible = false;
-      stock.want(["hall", "court"]);
+      stock.want(["hall", "rival", "burning", "court"]);
       foe = rival;
 
       cam.show({ from: at.clone().addScaledVector(side, 2.5).addScaledVector(across, 0.9).setY(1.15), at: at.clone().setY(0.85), rate: 1.2 });
@@ -387,6 +419,12 @@ export function createStory(game, { golem, rival, dragon }) {
 
       // Morning comes in through the gate
       yield* there("court");
+      // Outside the freed golem is on his way
+      gone = false;
+      golem.reset({ x: -2.5, z: 9, heading: 0 });
+      golem.ember = 1;
+      golem.dark = false;
+      golem.run(leave(-1));
       show({ court: true, hall: true });
       sound.play("gate-open", { at: V(0, 2, -2), volume: 0.7 });
       cam.show({ from: V(at.x * 0.9 + 0.6, 3, Math.max(at.z - 6.5, HALL.z - 9)), at: V(0, 2.1, 0), rate: 0.6 }, true);
@@ -399,8 +437,9 @@ export function createStory(game, { golem, rival, dragon }) {
         place.swing(smoothstep(k, 0, 0.6));
       });
       place.gate = "open";
+      yield* wait(2.5);
       over = true;
-      while (!input.accept) yield;
+      while (!go) yield;
       over = false;
       yield* wait(0.7, (k) => (veil.dark = k));
       rival.cast.armed = true;
@@ -436,6 +475,10 @@ export function createStory(game, { golem, rival, dragon }) {
     get chapter() {
       return chapter;
     },
+    /** What she cannot walk through: her enemy, or the freed golem. */
+    get solid() {
+      return (foe ?? (chapter !== "golem" && golem.actor.root.visible ? golem : null))?.solid() ?? [];
+    },
     get watching() {
       return watching;
     },
@@ -455,6 +498,8 @@ export function createStory(game, { golem, rival, dragon }) {
     update(seconds, wishes) {
       dt = seconds;
       input = wishes;
+      go = Boolean(input.accept) && still > 0.7;
+      still = input.accept || input.strike ? 0 : still + dt;
       if (player.frozen && !losing) {
         losing = true;
         routine = CHAPTERS.lost();

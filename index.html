@@ -9,6 +9,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/icons/icon-48.png" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="manifest" href="/icons/app.webmanifest" />
+    <link rel="preload" href="/loading/loading.mp3" as="fetch" crossorigin />
     <link rel="stylesheet" href="/src/boss/loading.css" />
     <style>html, body { margin: 0; height: 100%; background: #0d1118; }</style>
   </head>
@@ -33,20 +34,37 @@
       </div>
     </div>
     <p id="trouble" role="alert" hidden>The temple could not be loaded. Please reload the page.</p>
-    <button type="button" id="pause" hidden aria-label="Go on">
+    <button type="button" id="ember" aria-label="Menu"><img src="/loading/crystal-lit.webp" alt="" /></button>
+    <div id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+      <nav>
+        <span class="pad"><kbd>LB</kbd></span><span class="keys"><kbd>Q</kbd></span>
+        <button type="button" data-tab="items">Items</button>
+        <button type="button" data-tab="controls">Controls</button>
+        <span class="keys"><kbd>E</kbd></span><span class="pad"><kbd>RB</kbd></span>
+      </nav>
+      <button type="button" class="back" aria-label="Back to the game"></button>
+      <button type="button" data-slot="up"></button>
+      <button type="button" data-slot="right"></button>
+      <button type="button" data-slot="down"></button>
+      <button type="button" data-slot="left"></button>
+      <div class="what" aria-live="polite"><h2 class="name"></h2><div class="gems" role="img"></div><p class="use"></p></div>
+      <p class="help">
+        <span class="pad"><span><kbd>A</kbd> Take</span><span><kbd>X</kbd> Move</span><span><kbd>B</kbd> Back</span></span>
+        <span class="keys"><span><kbd>Enter</kbd> Take</span><span><kbd>R</kbd> Move</span><span><kbd>Esc</kbd> Back</span></span>
+      </p>
       <table>
-        <thead><tr><td></td><td class="pad">Controller</td><td class="keys">Keyboard and mouse</td><td class="thumbs">Touch</td></tr></thead>
         <tbody>
           <tr><th>Run</th><td class="pad">Left stick</td><td class="keys">W A S D</td><td class="thumbs">Left thumb</td></tr>
           <tr><th>Look</th><td class="pad">Right stick</td><td class="keys">Mouse</td><td class="thumbs">Right thumb</td></tr>
-          <tr><th>Strike</th><td class="pad">X</td><td class="keys">Left button or J</td><td class="thumbs">Tap right</td></tr>
-          <tr><th>Shield</th><td class="pad">LT</td><td class="keys">Right button or Shift</td><td class="thumbs">Hold right</td></tr>
-          <tr><th>Jump</th><td class="pad">A</td><td class="keys">Space</td><td class="thumbs">Flick up right</td></tr>
-          <tr><th>Fox</th><td class="pad">A in the air, or Y</td><td class="keys">Space in the air, or F</td><td class="thumbs">Flick up in the air</td></tr>
+          <tr><th>Strike</th><td class="pad"><kbd>X</kbd></td><td class="keys">Left button or <kbd>J</kbd></td><td class="thumbs">Tap right</td></tr>
+          <tr><th>Shield</th><td class="pad"><kbd>LT</kbd></td><td class="keys">Right button or <kbd>Shift</kbd></td><td class="thumbs">Hold right</td></tr>
+          <tr><th>Jump</th><td class="pad"><kbd>A</kbd></td><td class="keys"><kbd>Space</kbd></td><td class="thumbs">Flick up right</td></tr>
+          <tr><th>Fox</th><td class="pad"><kbd>A</kbd> in the air, or <kbd>Y</kbd></td><td class="keys"><kbd>Space</kbd> in the air, or <kbd>F</kbd></td><td class="thumbs">Flick up in the air</td></tr>
+          <tr><th>Items</th><td class="pad">The cross</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td class="thumbs">Touch her and slide</td></tr>
         </tbody>
       </table>
       <small>Music: Made with ElevenMusic</small>
-    </button>
+    </div>
     <script type="module" src="/src/boss/main.js"></script>
   </body>
 </html>

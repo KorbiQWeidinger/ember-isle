@@ -18,6 +18,32 @@ export const CLEARING = { x: 13, z: 61, r: 8 };
 export const TOWN = { x: 0, z: 1, halfX: 27, halfZ: 28, round: 12 };
 
 // ---- Houses, put together from the pieces of one kit.
+// Meshy's lantern: how far the arm of its post holds the lamp from the post, and how high.
+export const LAMP = { x: 0.47, y: 2.3, z: 0.34 };
+/** Where a post on a hook hangs its lamp, its arm turned towards the middle of the street. */
+export function lampAt({ x, z }) {
+  const [tx, tz] = Math.abs(x) < 5 && z > 8 ? [0, z] : [CRYSTAL.x, CRYSTAL.z];
+  const turn = Math.atan2(tx - x, tz - z) - Math.atan2(LAMP.x, LAMP.z);
+  const [s, c] = [Math.sin(turn), Math.cos(turn)];
+  return { turn, x: x + LAMP.x * c + LAMP.z * s, y: LAMP.y, z: z - LAMP.x * s + LAMP.z * c };
+}
+
+/** What stands about: [piece, x, z, turn in degrees, y]. In a house in its own coordinates: middle of the floor, front to +z. */
+export const FURNITURE = {
+  inn: [
+    ["hearth", -2.4, -1.95, 0], ["shelf", 2.4, -2.2, 0, 0.75], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80],
+    ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
+  ],
+  forge: [["hearth", -0.2, -1.9, 0], ["anvil", 1.2, 0.3, 200], ["barrel", 2.9, -1.9, 0], ["table", -2.6, -1.6, 0], ["shelf", 2, -2.2, 0, 0.8]],
+  home: [["hearth", 0, -1.95, 0], ["bed", -3, -1.2, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["shelf", 2.4, -2.2, 0, 0.75]],
+  workshop: [["table", -2.5, -1.7, 0], ["shelf", -0.3, -2.2, 0, 0.75], ["barrel", 1.2, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
+  small: [["hearth", -1.2, -1.95, 0], ["bed", 1.6, -1.2, 0]],
+};
+export const OUTDOORS = [
+  ["well", -7.2, 6.8, 25], ["cart", 7.4, 9.4, -140], ["cart", -13.4, 15.6, 60], ["barrel", -11.9, 1.4, 0], ["barrel", -11.7, 2.3, 50], ["barrel", 6.1, 16.6, 0],
+  ["barrel", 12.9, -4.2, 0], ["bench", -8.9, -11.6, 125], ["bench", 7.6, -11.4, 150], ["bench", -12.2, -7.4, 90],
+];
+
 export const KIT = { wide: 2.5, high: 2.7, thick: 0.24, rise: 2.75, eave: 0.55 };
 
 /**
@@ -66,7 +92,7 @@ export const PEOPLE = [
   { id: "town-5", x: 9.2, z: -8.4, turn: -40, tall: 1.7 },
 ];
 
-/** Hooks for the lanterns of the feast, from the gate to the square. The last one is the empty one. */
+/** Posts for the lanterns of the feast, from the gate to the square. The last one is the empty one. */
 export const HOOKS = [
   ...[26, 20.5, 15, 10.5].flatMap((z) => [{ x: -3.4, z }, { x: 3.4, z: z - 1.6 }]),
   { x: -8.6, z: 5.4 }, { x: 9.8, z: 6.8 }, { x: 10.4, z: -6.4 }, { x: -9.4, z: -9.8 }, { x: 4.6, z: -12.2 },

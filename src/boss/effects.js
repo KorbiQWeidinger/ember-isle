@@ -21,35 +21,32 @@ function createParticles(flying) {
   };
 }
 
-// ---- What an attack will hit: small ice that sprouts from the floor there, and shoots up when it strikes
+// ---- What an attack will hit: ice that is pushed up out of the floor when it strikes. Before that only a few tips break through
 const ZONES = 20;
-const SPROUTS = 170; // at most in one zone
-function createZones(pieces) {
-  /** Points of the shape in m, x to the left and z ahead: spread evenly, closer together along its edge. */
+const BURIED = 0.3; // of a piece of ice stays below the floor
+function createZones(pieces, flying) {
+  /** Points of the shape in m, x to the left and z ahead: rows across the way the ice runs. out: the way it leans. */
   function points(shape, reach, wide) {
     const list = [];
-    const add = (x, z, edge) => list.push({ x: x + rand(-0.12, 0.12), z: z + rand(-0.12, 0.12), d: shape === "line" ? z : Math.hypot(x, z), edge, turn: rand(6.28), lean: rand(-0.35, 0.35), high: rand(0.7, 1.25) });
+    const add = (x, z, out) => {
+      const big = rand() < 0.3;
+      list.push({
+        x: x + rand(-0.17, 0.17), z: z + rand(-0.17, 0.17), d: shape === "line" ? z : Math.hypot(x, z), out: out + rand(-0.5, 0.5), lean: rand(0.1, 0.6),
+        name: big ? "ice-cluster" : "ice-blade", high: (big ? 0.95 : 1.3) * (0.5 + 0.65 * rand() ** 1.6), late: rand(0.07), tip: rand() < 0.13,
+      });
+    };
     if (shape === "line") {
-      for (let z = 0.4; z < reach; z += 0.42) {
-        add(-wide, z, true);
-        add(wide, z + 0.2, true);
-        if (rand() < 0.7) add(rand(-wide, wide) * 0.7, z, false);
-      }
+      for (let z = 0.5; z < reach; z += 0.36) for (const side of [-0.75, 0, 0.75]) if (rand() < 0.8) add(side * wide, z, side * 0.9);
       return list;
     }
     const half = shape === "fan" ? wide : Math.PI;
-    const rim = Math.min(54, Math.ceil((2 * half * reach) / 0.5));
-    for (let i = 0; i < rim; i++) {
-      const a = lerp(-half, half, (i + 0.5) / rim);
-      add(Math.sin(a) * (reach - 0.15), Math.cos(a) * (reach - 0.15), true);
-    }
-    if (shape === "fan") for (let r = 0.8; r < reach - 0.3; r += 0.5) for (const a of [-half, half]) add(Math.sin(a) * r, Math.cos(a) * r, true);
-    const inner = Math.min(SPROUTS - list.length, Math.round(reach * reach * half * 0.8));
-    for (let i = 0; i < inner; i++) {
-      const r = (reach - 0.4) * Math.sqrt((i + 0.5) / inner);
-      const turn = i * 2.39996;
-      const a = shape === "fan" ? (((turn / 6.28318) % 1) * 2 - 1) * half * 0.95 : turn;
-      add(Math.sin(a) * r, Math.cos(a) * r, false);
+    for (let r = 0.75; r < reach; r += 0.68) {
+      const count = Math.max(3, Math.round((2 * half * r) / 0.8));
+      const from = rand(6.28);
+      for (let i = 0; i < count; i++) {
+        const a = shape === "fan" ? lerp(-half, half, (i + 0.5) / count) : from + (i / count) * 6.283;
+        add(Math.sin(a) * r, Math.cos(a) * r, a);
+      }
     }
     return list;
   }
@@ -58,14 +55,14 @@ function createZones(pieces) {
   return {
     /**
      * shape: "ring", "line" (wide: half its width) or "fan" (wide: half its angle). turn: where a line or fan points.
-     * Returns the zone: set warn 0..1 while it is announced, then strike(speed, stays), or end().
+     * Returns the zone: set warn 0..1 while it is announced, then strike(speed, stays), or end(). stays: s the ice stands.
      */
     open({ shape = "ring", x, z, turn = 0, reach, wide = 1 }) {
       const zone = zones.find((o) => o.free) ?? zones[0];
       Object.assign(zone, { free: false, x, z, turn, reach, wide, shape, age: -1, speed: 0, stays: 0, told: 0, closing: -1, points: points(shape, reach, wide) });
       zone.move = (px, pz, t = zone.turn) => Object.assign(zone, { x: px, z: pz, turn: t });
       zone.warn = (k) => (zone.told = clamp(k, 0, 1));
-      zone.strike = (speed = 9, stays = 1.6) => Object.assign(zone, { age: 0, speed, stays });
+      zone.strike = (speed = 9, stays = 0.35) => Object.assign(zone, { age: 0, speed, stays });
       zone.end = () => !zone.free && zone.closing < 0 && (zone.closing = 0);
       return zone;
     },
@@ -86,25 +83,34 @@ function createZones(pieces) {
             continue;
           }
         }
+        const before = zone.age;
         if (zone.age >= 0) zone.age += dt;
-        const over = reach / Math.max(speed, 1) + stays;
+        const low = stays > 2 ? 0.45 : 1; // ice that is there to stay is flatter
         for (const p of zone.points) {
-          let high = 0;
-          if (zone.age < 0) {
-            // It creeps outwards, and gets taller the closer the blow is
-            const k = smoothstep(reach * told * 1.08 - p.d, 0, 0.7);
-            high = k * (p.edge ? 0.26 + 0.26 * told : 0.12 + 0.14 * told);
+          const px = x + p.x * cos + p.z * sin;
+          const pz = z - p.x * sin + p.z * cos;
+          const due = p.d / speed + p.late;
+          const high = p.high * low * (1.1 - 0.35 * (p.d / reach));
+          let up; // 0 below the floor, 1 all the way out
+          if (zone.age < due) {
+            if (!p.tip) continue;
+            up = 0.2 * smoothstep(told, 0.35, 0.95) * sinks;
           } else {
-            const since = zone.age - p.d / speed;
-            const before = p.edge ? 0.52 : 0.26;
-            if (since < 0) high = before * smoothstep(told, 0, 0.2);
-            else high = 0.17 + (0.75 - 0.45 * (p.d / reach)) * smoothstep(since, 0, 0.06) * (1 - smoothstep(since, 0.12, 0.45));
-            high *= 1 - smoothstep(zone.age, over - 0.7, over);
+            const since = zone.age - due;
+            up = (since < 0.07 ? since / 0.07 : 1 + 0.14 * Math.exp((0.07 - since) * 16)) * (1 - smoothstep(since, stays, stays + 0.55));
+            if (before < due && rand() < 0.22) {
+              flying.emit("frost-puff", px, 0.1, pz, rand(-0.6, 0.6), rand(0.4, 1.4), rand(-0.6, 0.6), rand(0.18, 0.34), rand(0.4, 0.8), { drag: 2.4, spin: 1.5, swell: true });
+              flying.emit(SPARKS.ice[Math.floor(rand(3))], px, 0.3, pz, rand(-1.6, 1.6), rand(1.5, 4), rand(-1.6, 1.6), rand(0.05, 0.12), rand(0.6, 1.1), { fall: 10, drag: 0.6, spin: 11 });
+            }
           }
-          high *= p.high * sinks;
-          if (high > 0.01) pieces.put("ice-blade", x + p.x * cos + p.z * sin, -0.02, z - p.x * sin + p.z * cos, high, { turn: p.turn, lean: p.lean, wide: zone.age < 0 ? 1.1 : 0.85 });
+          // It is pushed out in one piece, along the way it leans
+          if (up > 0.01) {
+            const deep = high * (BURIED + (1 - up) * (1 - BURIED));
+            const slant = Math.sin(p.lean) * deep;
+            pieces.put(p.name, px - Math.sin(turn + p.out) * slant, -deep * Math.cos(p.lean), pz - Math.cos(turn + p.out) * slant, high, { turn: turn + p.out, lean: p.lean, wide: p.name === "ice-blade" ? 1.25 : 1 });
+          }
         }
-        if (zone.age > over) zone.free = true;
+        if (zone.age > reach / Math.max(speed, 1) + stays + 0.7) zone.free = true;
       }
     },
   };
@@ -129,15 +135,16 @@ const at = new THREE.Vector3();
 const size = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
+const SPIKES = 160;
 function createSpikes(scene, model) {
-  const mesh = crystals(scene, model, 90);
+  const mesh = crystals(scene, model, SPIKES);
   mesh.material.emissive = new THREE.Color(0x0a4a66);
   const list = [];
   return {
     /** Breaks out of the floor after `wait` seconds and melts `stays` seconds later. */
     grow(x, z, high, { wait = 0, stays = 1.1, turn = rand(6.28), lean = rand(-0.2, 0.3) } = {}) {
       list.push({ x, z, high, turn, lean, wide: rand(0.8, 1.25), stays, age: -wait });
-      if (list.length > 90) list.shift();
+      if (list.length > SPIKES) list.shift();
     },
     clear: () => (list.length = 0),
     update(dt) {
@@ -152,8 +159,8 @@ function createSpikes(scene, model) {
           list.splice(i, 1);
           continue;
         }
-        const w = s.high * s.wide * Math.min(1, k * 1.5);
-        matrix.compose(at.set(s.x, -0.05, s.z), turnQ.setFromEuler(euler.set(s.lean, s.turn, 0)), size.set(w, s.high * k, w));
+        const w = s.high * s.wide;
+        matrix.compose(at.set(s.x, -0.05 - s.high * (1 - k), s.z), turnQ.setFromEuler(euler.set(s.lean, s.turn, 0)), size.set(w, s.high, w)); // pushed up from below
         mesh.setMatrixAt(n++, matrix);
       }
       mesh.count = n;
@@ -198,7 +205,7 @@ export function createEffects(scene, models) {
   const flying = createFlying(pieces);
   const changes = createChanges(pieces, flying);
   const particles = createParticles(flying);
-  const zones = createZones(pieces);
+  const zones = createZones(pieces, flying);
   const spikes = createSpikes(scene, models.spike);
   const shards = createShards(scene, models.icicle);
   // One light for blows and changes of form. It stays in the scene, because adding a light compiles every shader again.
@@ -244,19 +251,17 @@ export function createEffects(scene, models) {
       last.tip.copy(edge.tip);
       last.on = edge.on;
     },
-    /** Fire where a blow lands: tongues of flame and embers that fly back from the enemy. away: { x, z } from him to her, length 1. power 0..1 */
+    /** Where her blade lands: a few tiny flames and embers and a breath of smoke. away: { x, z } from the enemy to her, length 1. power 0..1 */
     scorch(p, away, power = 1) {
       const from = Math.atan2(away.x, away.z);
-      for (let i = 0; i < 3 + 6 * power; i++) {
-        const a = from + rand(-1.5, 1.5);
-        const v = rand(0.8, 2.6);
-        flying.emit(i % 3 ? "flame-small" : "flame-curl", p.x, p.y + rand(-0.12, 0.12), p.z, Math.sin(a) * v, rand(0.4, 2.2), Math.cos(a) * v, rand(0.2, 0.38) * (0.6 + 0.4 * power), rand(0.3, 0.55), { drag: 2.5, spin: 3, swell: true, upright: true });
-      }
-      for (let i = 0; i < 6 + 24 * power; i++) {
-        const a = from + rand(-1.3, 1.3);
-        const v = rand(1.5, 5);
-        flying.emit(SPARKS.fire[i % 2], p.x, p.y, p.z, Math.sin(a) * v, rand(0, 4), Math.cos(a) * v, rand(0.05, 0.13), rand(0.5, 1.2), { fall: 9, drag: 1, spin: 12 });
-      }
+      const fly = (name, speed, up, high, life, how) => {
+        const a = from + rand(-1.2, 1.2);
+        const v = rand(0.4, 1) * speed;
+        flying.emit(name, p.x + rand(-0.06, 0.06), p.y + rand(-0.08, 0.08), p.z + rand(-0.06, 0.06), Math.sin(a) * v, rand(0.3, 1) * up, Math.cos(a) * v, rand(0.6, 1) * high, rand(0.6, 1) * life, how);
+      };
+      for (let i = 0; i < 1 + 3 * power; i++) fly("flame-small", 0.7, 0.9, 0.09, 0.35, { drag: 2.5, spin: 2, swell: true, upright: true });
+      for (let i = 0; i < 2 + 7 * power; i++) fly(SPARKS.fire[i % 2], 2.6, 2.4, 0.035, 0.7, { fall: 7, drag: 1, spin: 12 });
+      for (let i = 0; i < 1 + 2 * power; i++) fly("smoke", 0.35, 0.7, 0.15, 1.1, { drag: 1.2, spin: 0.8, swell: true });
     },
     /** Ice where she is hit: splinters that fly on past her, and snow. away: { x, z } from the enemy to her, length 1. */
     shatter(p, away) {
@@ -270,6 +275,15 @@ export function createEffects(scene, models) {
         const a = rand(6.28);
         flying.emit("frost-puff", p.x, p.y, p.z, Math.sin(a) * 1.7, rand(-0.3, 1), Math.cos(a) * 1.7, rand(0.16, 0.3), rand(0.35, 0.7), { drag: 2.8, spin: 1.5, swell: true });
       }
+    },
+    /** A flake that comes off something frozen and floats down. */
+    drift(p) {
+      flying.emit(SPARKS.ice[Math.floor(rand(3))], p.x, p.y, p.z, rand(-0.25, 0.25), rand(-0.1, 0.2), rand(-0.25, 0.25), rand(0.012, 0.028), rand(0.9, 1.6), { fall: 0.5, drag: 1, spin: 4 });
+    },
+    /** Snow and splinters that come down before something bigger does. */
+    trickle(x, y, z) {
+      const puff = rand() < 0.4;
+      flying.emit(puff ? "frost-puff" : SPARKS.ice[Math.floor(rand(3))], x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), 0, puff ? -5 : -3, 0, puff ? rand(0.12, 0.22) : rand(0.05, 0.12), 1.3, puff ? { drag: 0.1, spin: 1, swell: true } : { fall: 9, drag: 0.1 });
     },
     /** Snow dust from the floor. */
     mist(p, count, spread, size = 0.5) {
