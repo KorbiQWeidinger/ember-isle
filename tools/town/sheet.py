@@ -1,0 +1,205 @@
+"""One of Meshy's sheets -> all its pieces, light and in their real size, in one GLB with one shared set of pictures.
+usage: python3 sheet.py <sheet>     in a folder with <sheet>_<n>_hi.npz and <sheet>_{base,meta,norm}.png from split.py
+Nothing is drawn here: the shape is Meshy's with fewer triangles, the pictures are Meshy's, moved to the smaller shape."""
+import os, sys, time
+import bpy, numpy as np, xatlas, fast_simplification
+from PIL import Image
+
+T0 = time.time()
+sheet = sys.argv[1]
+# n: (name, size in m x/y/z with None for "as Meshy made it", triangles, triangles from further away..., options)
+# y is always given or follows from x. origin: foot (middle of the foot), hinge (left edge), ridge (roof), back (hangs on a wall)
+SHEETS = {
+    "house-1": (2048, {
+        0: ("wall", (2.5, 2.7, 0.3), 1500, [350]), 1: ("wall-window", (2.5, 2.7, 0.36), 3200, [600]), 2: ("wall-door", (2.5, 2.7, 0.32), 2000, [450]),
+        3: ("door", (1.14, 1.95, 0.14), 700, [], "hinge"), 4: ("wall-open", (2.5, 2.7, 0.42), 2000, [450])}),
+    "house-2": (2048, {
+        0: ("roof", (2.54, 4.3, 0.36), 2600, [500], "ridge"), 1: ("gable", (5.3, 3.05, 0.4), 2200, [400]), 2: ("chimney", (0.9, 2.7, 0.8), 700, [150]),
+        3: ("palisade", (2.05, 3.5, 0.45), 1200, [260]), 4: ("gate-post", (None, 5.0, None), 1800, [])}),
+    "ground": (2048, {
+        0: ("slab-square", (1.3, None, 1.3), 260, [70], "flat"), 3: ("slab-long", (1.9, None, 1.25), 300, [80], "flat"), 5: ("slab-odd", (1.4, None, 1.4), 260, [70], "flat"),
+        1: ("kerb", (1.25, None, 0.36), 200, [60], "flat"), 2: ("step-large", (1.1, None, 1.1), 240, [70], "flat"), 4: ("step-small", (0.75, None, 0.75), 180, [60], "flat"),
+        6: ("pebbles", (0.8, None, 0.75), 240, [60], "flat")}),
+    "plants": (2048, {
+        0: ("grass", (None, 0.36, None), 700, [260, 150]), 1: ("flowers", (None, 0.46, None), 1100, [350]), 2: ("grass-tall", (None, 0.8, None), 1000, [320]),
+        3: ("leaves", (1.0, None, None), 500, [160]), 4: ("fern", (None, 0.55, None), 1000, [320]), 5: ("ivy", (None, 1.7, None), 1600, [450], "back")}),
+    "woods": (2048, {
+        0: ("conifer", (None, 9.0, None), 5000, [1500, 420]), 2: ("tree", (None, 8.0, 5.6), 9000, [2600, 1300]), 4: ("bush", (None, 1.35, None), 2600, [1200]),
+        1: ("rock", (None, 1.1, None), 1200, [350, 100]), 3: ("log", (None, 0.95, None), 2200, [600, 160])}),
+    "indoors": (2048, {
+        0: ("table", (1.8, 0.8, 1.05), 1800, []), 2: ("bench", (1.7, 0.46, 0.5), 1000, []), 4: ("bed", (1.35, 1.35, 2.1), 2600, []),
+        1: ("hearth", (2.0, 2.0, 1.0), 4000, []), 3: ("shelf", (1.7, 1.3, 0.55), 3600, []), 5: ("barrel", (None, 0.95, None), 1200, [300])}),
+    "outdoors": (2048, {
+        0: ("well", (None, 2.6, None), 4200, [900]), 1: ("crystal-foot", (2.0, 0.8, 2.0), 1200, []), 3: ("crystal", (None, 1.5, None), 700, []),
+        5: ("base", (3.2, 0.55, 3.2), 1200, []), 4: ("cart", (None, 1.15, None), 3600, [800]), 6: ("anvil", (None, 0.95, None), 1200, []), 7: ("lantern", (None, 3.0, None), 2600, [600])}),
+}
+# Cut out of a finished piece, in its metres: the lamp comes off its post, and hangs from its own origin
+CUT = {"lantern": ("lamp", lambda c: (c[:, 0] > 0.15) & (c[:, 1] < 2.3), (0.47, 2.3, 0.34))}
+GLOW = {"wall-window", "crystal", "hearth", "lantern"}
+SIZE, PIECES = SHEETS[sheet]
+
+
+def turn(P):
+    """Turns a flat piece so that its longest edges lie along x and z."""
+    from scipy.spatial import ConvexHull
+    q = P[:, [0, 2]]
+    h = q[ConvexHull(q).vertices]
+    best = min(np.linspace(0, np.pi / 2, 181), key=lambda a: np.prod(np.ptp(h @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]), axis=0)))
+    R = np.array([[np.cos(best), -np.sin(best)], [np.sin(best), np.cos(best)]])
+    if np.ptp(h @ R, axis=0)[0] < np.ptp(h @ R, axis=0)[1]:
+        R = R @ np.array([[0, -1], [1, 0]])
+    out = P.copy()
+    out[:, [0, 2]] = q @ R
+    return out
+
+
+def fit(P, size, how="foot"):
+    """Meshy's units -> metres, origin where the game wants it. Front to +z, up +y."""
+    if how == "flat":
+        P = turn(P)
+    lo, hi = P.min(0), P.max(0)
+    ext = hi - lo
+    known = [s / e for s, e in zip(size, ext) if s]
+    even = size[1] / ext[1] if size[1] else known[0]
+    k = np.array([s / e if s else even for s, e in zip(size, ext)])
+    if how == "flat":
+        k[1] = 2.5
+    middle = (lo + hi) / 2
+    P = (P - [middle[0], lo[1], middle[2]]) * k
+    if how == "hinge":
+        P[:, 0] -= P[:, 0].min()
+    if how == "back":
+        P[:, 2] -= P[:, 2].min()
+    if how == "ridge":  # lies flat, from the ridge at z = 0 down towards +z, its thatch up
+        P = np.stack([P[:, 0], P[:, 2], P[:, 1].max() - P[:, 1]], 1)
+    return P
+
+
+def few(P, F, n):
+    p, f = P.astype("f4"), F.astype("i4")
+    while len(f) > n * 1.02:
+        before = len(f)
+        p, f = fast_simplification.simplify(p, f, target_reduction=min(0.985, 1 - n / len(f)), agg=4)
+        if len(f) > before * 0.97:
+            break
+    return p.astype(float), f
+
+
+def mesh(name, P, F, uv=None):
+    m = bpy.data.meshes.new(name)
+    m.vertices.add(len(P)); m.vertices.foreach_set("co", np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1).astype("f4").ravel())
+    m.loops.add(len(F) * 3); m.loops.foreach_set("vertex_index", F.astype("i4").ravel())
+    m.polygons.add(len(F)); m.polygons.foreach_set("loop_start", np.arange(0, len(F) * 3, 3, dtype="i4"))
+    if uv is not None:
+        m.uv_layers.new(name="uv").data.foreach_set("uv", uv.astype("f4").ravel())
+    m.validate(); m.update(); m.shade_smooth()
+    o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+S = bpy.context.scene
+high, low, spans, at = [], [], {}, 0
+real = {}
+for n, spec in PIECES.items():
+    name, size, tris, further, *how = spec
+    z = np.load(f"{sheet}_{n}_hi.npz")
+    P, F = z["P"].astype(float), z["F"]
+    high.append((P, F, z["UV"]))
+    p, f = few(P, F, tris)
+    # The metres follow from the reduced shape; the pictures are moved while everything still lies on Meshy's sheet
+    real[name] = (fit(p, size, *how), further)
+    low.append((p, f)); spans[name] = (at, len(f)); at += len(f)
+    print(name, len(F), "->", len(f), "size", np.ptp(real[name][0], axis=0).round(2), flush=True)
+add = lambda parts: (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + o for p, o in zip(parts, np.cumsum([0] + [len(p[0]) for p in parts]))]))
+HP, HF = add(high)
+LP, LF = add(low)
+atlas = xatlas.Atlas()
+# Charts by real size, so that every piece is equally sharp
+RP = np.concatenate([real[s[0]][0] for s in PIECES.values()])
+weight = np.concatenate([np.full(len(real[s[0]][0]), 1 / max(1.0, (np.ptp(real[s[0]][0], axis=0).max() / 2.4)) ** 0.75) for s in PIECES.values()])
+atlas.add_mesh((RP * weight[:, None]).astype("f4"), LF.astype("u4"))
+co = xatlas.ChartOptions(); co.max_iterations = 2
+po = xatlas.PackOptions(); po.padding = 5; po.resolution = SIZE; po.bruteForce = False
+atlas.generate(co, po)
+_, ix, uv = atlas[0]
+print("atlas", atlas.width, atlas.height, "use", round(float(atlas.utilization), 2) if np.isscalar(atlas.utilization) else atlas.utilization, round(time.time() - T0), "s", flush=True)
+hi = mesh("hi", HP, HF, np.concatenate([h[2] for h in high]))
+lo = mesh("lo", LP, LF, uv[ix])
+lo.data.set_sharp_from_angle(angle=np.radians(55))
+
+
+def node_material(kind, file):
+    a = bpy.data.materials.new(kind); a.use_nodes = True; nt = a.node_tree
+    x = nt.nodes.new("ShaderNodeTexImage"); x.image = bpy.data.images.load(os.path.abspath(file)); x.image.colorspace_settings.name = "sRGB" if kind == "color" else "Non-Color"
+    if kind == "normal":
+        q = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(x.outputs[0], q.inputs["Color"]); nt.links.new(q.outputs[0], nt.nodes["Principled BSDF"].inputs["Normal"])
+    else:
+        e = nt.nodes.new("ShaderNodeEmission"); nt.links.new(x.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], nt.nodes["Material Output"].inputs[0])
+    return a
+
+
+S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.use_denoising = False; S.render.threads_mode = "FIXED"; S.render.threads = 2
+bk = S.render.bake; bk.use_selected_to_active = True; bk.margin = 8
+leafy = sheet in ("plants", "woods")
+bk.cage_extrusion = 0.02 if leafy else 0.008; bk.max_ray_distance = 0.05 if leafy else 0.02
+lm = bpy.data.materials.new("lo"); lm.use_nodes = True; lo.data.materials.append(lm)
+target = lm.node_tree.nodes.new("ShaderNodeTexImage"); lm.node_tree.nodes.active = target
+hi.data.materials.append(None)
+hi.select_set(True); lo.select_set(True); bpy.context.view_layer.objects.active = lo
+os.makedirs("out", exist_ok=True)
+files = {}
+for kind, source in (("color", "base"), ("orm", "meta"), ("normal", "norm")):
+    size = SIZE if kind != "orm" else SIZE // 2
+    hi.data.materials[0] = node_material(kind, f"{sheet}_{source}.png")
+    i = bpy.data.images.new(kind, size, size); i.colorspace_settings.name = "sRGB" if kind == "color" else "Non-Color"
+    target.image = i; S.cycles.samples = 4
+    bpy.ops.object.bake(type="NORMAL" if kind == "normal" else "EMIT")
+    files[kind] = os.path.abspath(f"out/{sheet}_{kind}.png"); i.filepath_raw = files[kind]; i.file_format = "PNG"; i.save()
+print("baked", round(time.time() - T0), "s", flush=True)
+bpy.data.objects.remove(hi); bpy.data.objects.remove(lo)
+
+final = bpy.data.materials.new(f"town-{sheet}"); final.use_nodes = True; nt = final.node_tree; B = nt.nodes["Principled BSDF"]
+def picture(file, space):
+    x = nt.nodes.new("ShaderNodeTexImage"); x.image = bpy.data.images.load(file); x.image.colorspace_settings.name = space
+    return x
+nt.links.new(picture(files["color"], "sRGB").outputs[0], B.inputs["Base Color"])
+q = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(picture(files["orm"], "Non-Color").outputs[0], q.inputs[0])
+nt.links.new(q.outputs[1], B.inputs["Roughness"]); nt.links.new(q.outputs[2], B.inputs["Metallic"])
+k = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(picture(files["normal"], "Non-Color").outputs[0], k.inputs["Color"]); nt.links.new(k.outputs[0], B.inputs["Normal"])
+luv = uv[ix].reshape(-1, 3, 2)
+if GLOW & set(spans):  # window panes, lanterns, crystal, fire: the bright warm part of Meshy's own picture shines
+    from PIL import ImageDraw
+    c = np.asarray(Image.open(files["color"]).convert("RGB")).astype("f4") / 255
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    shine = np.clip((r - 0.72) / 0.12, 0, 1) * np.clip((r - b - 0.35) / 0.15, 0, 1) * np.clip((g - 0.33) / 0.12, 0, 1)
+    only = Image.new("L", (SIZE, SIZE)); d = ImageDraw.Draw(only)
+    for name in GLOW & set(spans):
+        a, n = spans[name]
+        for t in luv[a:a + n]:
+            d.polygon([(x * SIZE, (1 - y) * SIZE) for x, y in t], fill=255)
+    e = c * (shine * (np.asarray(only) / 255))[..., None]
+    files["glow"] = os.path.abspath(f"out/{sheet}_glow.png")
+    Image.fromarray((e * 255).astype("u1")).resize((SIZE // 2,) * 2, Image.LANCZOS).save(files["glow"])
+    nt.links.new(picture(files["glow"], "sRGB").outputs[0], B.inputs["Emission Color"]); B.inputs["Emission Strength"].default_value = 1
+start = 0
+for spec, (p, f) in zip(PIECES.values(), low):
+    name = spec[0]; P, further = real[name]; a, n = spans[name]
+    levels = [None, *further]
+    parts = [(name, np.ones(len(f), bool), (0, 0, 0))]
+    if name in CUT:
+        other, inside, origin = CUT[name]
+        k = inside(P[f].mean(1))
+        parts = [(name, ~k, (0, 0, 0)), (other, k, origin)]
+    for (name, k, origin), (level, tris) in [(part, x) for part in parts for x in enumerate(levels)]:
+        o = mesh(f"{name}_{level}", P - origin, f[k], luv[a:a + n][k].reshape(-1, 2))
+        o.data.materials.append(final)
+        bpy.context.view_layer.objects.active = o
+        if tris:
+            d = o.modifiers.new("d", "DECIMATE"); d.ratio = tris / n; d.use_collapse_triangulate = True
+            for x in S.objects: x.select_set(x is o)
+            bpy.ops.object.modifier_apply(modifier="d")
+        o.data.set_sharp_from_angle(angle=np.radians(180 if leafy else 55))
+for x in S.objects: x.select_set(True)
+bpy.ops.export_scene.gltf(filepath=f"out/{sheet}.glb", use_selection=True, export_format="GLB", export_image_format="WEBP", export_image_quality=80, export_yup=True, export_animations=False)
+print(sheet, "MB", round(os.path.getsize(f"out/{sheet}.glb") / 1e6, 2), round(time.time() - T0), "s")
