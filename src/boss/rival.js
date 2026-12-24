@@ -161,12 +161,16 @@ export function createRival(game, cast, { onDown }) {
     yield* foe.go(0, 7, () => Math.abs(wrap(foe.towards() - foe.heading)) < 0.25, { most: 0.6 });
 
     const angry = foe.wounds > 0.5;
+    const { cold } = player;
     if (foe.distance() < 2.8) yield* sweep(foe);
     else if (foe.wounds > 0.2 && Math.random() < 0.35) yield* hail(foe, angry ? 6 : 4);
     else if (Math.random() < 0.55) yield* shards(foe, angry ? 5 : 3);
     else yield* spikes(foe, angry ? 3 : 1);
     tired++;
-    if (tired >= 2) {
+    if (player.cold > cold) {
+      // It has landed: no reason to rest
+      yield* foe.wait(0.25, () => foe.turn(5));
+    } else if (tired >= 2) {
       tired = 0;
       yield* foe.rest(1.9);
     } else yield* foe.wait(0.35, () => foe.turn(4));

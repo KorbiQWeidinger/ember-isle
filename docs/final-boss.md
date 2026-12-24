@@ -76,6 +76,9 @@ Nothing is made smaller for phones. If the browser takes the graphics card away,
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.
 
+In the hall the camera may stand outside the walls. `cut` in `place.js` then leaves out the walls, columns and steps that are nearer to it
+than she is, always whole pieces. So it looks down 40 degrees at most in a fight (`calm` measures it, `pillar` looks at the dragon's fall all around).
+
 ## Mouths, shield, asset lists
 
 - `src/boss/mouth.js` moves `jaw`, `lipL` and `lipR` to the loudness and brightness of the spoken line (`sound.voiceOf`). The amounts are in clips.json. Teeth and tongue are the material `mouth`, which `skin.js` leaves alone.
@@ -87,7 +90,8 @@ The loading crystal is two pictures of a Meshy model, frozen and burning (`publi
 
 From 30 and from 65 percent of its wounds on the dragon takes to the air (`soar` in `src/boss/dragon.js`), but only while `player.bow` is true,
 so nobody without a bow ever waits below it. It flies rounds, stops, its crystals flare for 1.7 s, then its breath draws a line of ice
-over the floor. An arrow in the flare goes through and stops the breath; one from a fully drawn bow always goes through head and chest.
+over the floor. An arrow in the flare goes through and stops the breath; one from a fully drawn bow also goes
+through head and chest at any other time, but only once in a flight.
 Three bring it down for 5.2 s, the longest opening. After five breaths it comes down by itself. Arrows never kill it.
 
 - `foe.aloft`: out of the sword's reach. (`foe.flying` is also true while it dives.)
