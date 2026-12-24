@@ -30,7 +30,8 @@
       "picture": "none, moves without a model",
       "meshy": "moves from Meshy, project files, final-boss/characters/source/meshy-moves.tgz",
       "files": [
-        "public/boss/characters/heroine-moves.glb"
+        "public/boss/characters/heroine-moves.glb",
+        "public/boss/characters/heroine-item-moves.glb"
       ]
     }
   ]

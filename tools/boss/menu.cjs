@@ -123,7 +123,7 @@ async function screen(browser, port, name) {
   page.on("console", (m) => m.type() === "error" && console.log("!", name, m.text().slice(0, 600)));
   page.on("pageerror", (e) => (failed++, console.log("ERROR", name, e.stack.slice(0, 900))));
   const open = async (query) => {
-    await page.goto(`http://localhost:${port}/?inspect&${query}`);
+    await page.goto(`http://localhost:${port}/?inspect&found&${query}`);
     await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 200 });
     await page.evaluate(() => document.getElementById("loading")?.remove());
   };

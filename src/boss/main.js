@@ -21,6 +21,7 @@ import { createLoadingMusic } from "./loading-music.js";
 import { createSound } from "./sound.js";
 import { createStock } from "./stock.js";
 import { SCENERY, createStory } from "./story.js";
+import { createArrows } from "../items/arrows.js";
 import { createBelt } from "../items/belt.js";
 import { createRing, SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
@@ -106,7 +107,7 @@ const SETS = Object.fromEntries(
     hall: ["temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
     dragon: ["characters/dragon"],
     menu: ["items/rune", "items/pedestal"],
-    bow: ["items/bow", "items/arrow", "items/quiver"],
+    bow: ["items/bow", "items/quiver"],
     hammer: ["items/hammer"],
     lantern: ["items/lantern"],
     fire: ["characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
@@ -132,6 +133,8 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
 
 const THINGS = ["bow", "arrow", "quiver", "hammer", "lantern", "rune", "pedestal"]; // what she carries, and the stones of the menu
 
+const TIGHT = 1130 * 1024 * 1024; // bytes on the graphics card above which the open menu makes room for itself
+
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
@@ -141,8 +144,9 @@ async function start() {
   const sound = createSound(camera, tune.ctx);
   const pieces = {};
   const textures = {};
+  const things = Object.fromEntries(THINGS.map((name) => [name, load(`items/${name}`)]));
   const [cast] = await Promise.all([
-    loadCast({ scene, loader, load: (file) => load(`characters/${file}`), texture: async (path) => {
+    loadCast({ scene, loader, items: things, load: (file) => load(`characters/${file}`), texture: async (path) => {
       const t = await texture(path);
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
@@ -156,7 +160,7 @@ async function start() {
       const piece = await load(`effects/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
       step(piece && (pieces[name] = piece.scene));
     }),
-    ...THINGS.map(async (name) => step(await load(`items/${name}`))),
+    ...Object.values(things).map(async (thing) => step(await thing)),
     ...pictures.map(async (name) => {
       const t = await texture(`temple/${name}.webp`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -169,20 +173,41 @@ async function start() {
 
   const place = createPlace(renderer, scene, { pieces, layout, textures });
   const fx = createEffects(scene, pieces);
-  const belt = createBelt();
-  // Only what she has found takes room on the graphics card
-  const fetchFound = () => ["bow", "hammer", "lantern"].forEach((id) => belt.strength(id) && stock.keep(id));
-  belt.watch(fetchFound);
-  fetchFound();
+  const belt = createBelt(params.has("found") ? { found: { sword: 2 } } : {});
+  // Only what she holds takes room on the graphics card, and what she has found while she chooses
+  const BIG = ["bow", "hammer", "lantern"];
+  const here = (id) => !BIG.includes(id) || stock.has(id);
+  let carried = "";
+  function carry(all) {
+    const sets = BIG.filter((id) => (all ? belt.strength(id) : belt.hand === id));
+    if (sets.join() !== carried) stock.carry(sets);
+    carried = sets.join();
+  }
+  carry(false);
   const models = (file) => loaded[file];
-  const ring = createRing({ belt, models });
+  const ring = createRing({ belt, models, ready: here });
   over.scene = ring.scene;
   over.camera = ring.camera;
   const input = createInput(renderer.domElement, { ring, her: () => (belt.slots.filter((id) => id && belt.strength(id)).length > 1 ? whereSheIs() : null) });
   const cam = createCamera(camera, place);
   const { rumble } = input;
-  const player = createPlayer({ ...cast, place, fx, sound, rumble, onCold: (cold) => cold >= 2 && stock.keep("frozen") });
   const shake = (power, at) => cam.shake(power, at);
+  let standstill = 0; // s of near standstill at the moment of a hit
+  const arrows = createArrows({
+    scene, model: models("items/arrow"), fx, sound, place,
+    onHit(through, at) {
+      standstill = through ? 0.05 : 0;
+      shake(through ? 0.3 : 0.08, at);
+    },
+  });
+  const player = createPlayer({ ...cast, arrows, view: (into) => camera.getWorldDirection(into), place, fx, sound, rumble, onCold: (cold) => cold >= 2 && stock.keep("frozen") });
+  const takeUp = () => {
+    player.hold(belt.hand, belt.strength(belt.hand));
+    player.bow = belt.slots.includes("bow") && belt.strength("bow") > 0;
+    input.aims = belt.hand === "bow";
+  };
+  belt.watch(takeUp);
+  takeUp();
   const hazards = createHazards({ player, fx, sound, shake });
   const veil = {
     dark: 1,
@@ -191,7 +216,6 @@ async function start() {
   const game = { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil };
   const foes = { golem: createGolem(game, cast.golem, {}), rival: createRival(game, cast.rival, {}), dragon: createDragon(game, cast.dragon, { onDown() {} }) };
   const story = createStory(game, foes);
-  let standstill = 0; // s of near standstill at the moment of a hit
 
   function onLand(blow) {
     const foe = story.foe;
@@ -201,7 +225,8 @@ async function start() {
     const dz = player.pos.z - near.z;
     const d = Math.hypot(dx, dz) || 1;
     const at = new THREE.Vector3(near.x + (dx / d) * near.r * 0.8, player.pos.y + (player.form === "hero" ? 0.95 : 0.6), near.z + (dz / d) * near.r * 0.8);
-    const through = foe.hurt(blow.damage, at);
+    if (blow.staggers && !foe.open) foe.stagger?.();
+    const through = foe.hurt(blow.damage * (foe.open ? 1 : (blow.breaks ?? 1)), at);
     fx.scorch(at, { x: dx / d, z: dz / d }, through ? 0.7 + 0.3 * (blow.damage > 1) : 0.25);
     fx.flash(at, FIRE, through ? 1.6 : 0.6);
     sound.play(through ? "sword-hit-full" : "sword-hit", { at });
@@ -220,6 +245,15 @@ async function start() {
   }
   menu = createMenu({
     ready: () => stock.has("menu"),
+    /** May the menu go? First everything of the world has to be back. */
+    leave() {
+      if (!stock.resting) return true;
+      stock.giveBack("menu");
+      carry(false);
+      stock.wake();
+      return !stock.missing;
+    },
+    here,
     renderer, belt, models, sound,
     device: () => input.device,
     hero() {
@@ -239,8 +273,9 @@ async function start() {
     ring.cancel();
     sound.hush(true);
     $("ember").hidden = true;
-    stock.borrow("menu");
     menu.show(scene, camera);
+    if (stock.bytes > TIGHT) stock.rest("throne"); // nobody sees it behind the menu
+    stock.borrow("menu");
     world.scene = menu.scene;
     world.camera = menu.camera;
     document.exitPointerLock?.();
@@ -251,6 +286,8 @@ async function start() {
   /** One moment of the world. */
   function step1(real) {
     const wishes = input.read(real);
+    if (!menu.leaving) carry(menu.open || ring.open);
+    cast.hero.hold(belt.hand, here(belt.hand));
     if (menu.open) return menu.update(real, wishes);
     if (wishes.pause) return pause();
     if (wishes.item !== null && whereSheIs()) belt.take(wishes.item);
@@ -267,6 +304,7 @@ async function start() {
     player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, solid: story.solid, free: !watching, onLand });
     for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);
     fx.trail(cast.rival.edge);
+    arrows.update(dt, story.foe);
     hazards.update(dt);
     fx.update(dt);
     cam.update(real, { player, foe, input: wishes, fight: Boolean(foe?.alive) });
@@ -313,7 +351,7 @@ async function start() {
   if (!params.has("inspect")) stock.calm();
   if (params.has("inspect")) {
     // For tools/boss/: the clock is turned by hand.
-    window.boss = { menu, ring, belt, pause, stock, THREE, scene, camera, renderer, composer, player, story, foes, cam, place, fx, hazards, cast, sound, input, veil, step: step1, draw };
+    window.boss = { menu, ring, belt, arrows, pause, stock, THREE, scene, camera, renderer, composer, player, story, foes, cam, place, fx, hazards, cast, sound, input, veil, step: step1, draw };
     return;
   }
   const clock = new THREE.Clock();

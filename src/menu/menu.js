@@ -41,8 +41,9 @@ function stoneOf(model) {
 }
 
 /** hero(): { root, update(dt), take(), back() }, whoever she is at the moment. models(file): a loaded model. ready(): are the
- *  pictures of the stones there? */
-export function createMenu({ renderer, belt, models, ready, hero, sound, device, onClose }) {
+ *  pictures of the stones there? here(id): those of a thing?
+ *  leave(): may the menu go? It is asked again and again until it says yes. */
+export function createMenu({ renderer, belt, models, ready, here, leave, hero, sound, device, onClose }) {
   const el = document.getElementById("menu");
   const labels = [...el.querySelectorAll("[data-slot]")];
   const scene = new THREE.Scene();
@@ -253,8 +254,11 @@ export function createMenu({ renderer, belt, models, ready, hero, sound, device,
     el.style.setProperty("--y", `${(1 - spot.y) * 0.5 * h}px`);
   }
 
+  let leaving = false;
   function close() {
     if (!open) return;
+    leaving = !leave();
+    if (leaving) return;
     open = false;
     held = drag = null;
     el.hidden = true;
@@ -269,6 +273,10 @@ export function createMenu({ renderer, belt, models, ready, hero, sound, device,
     arrange,
     get open() {
       return open;
+    },
+    /** It has been closed, but the world is not ready yet. */
+    get leaving() {
+      return leaving;
     },
     /** world, eye: what the player saw last. */
     show(world, eye) {
@@ -301,6 +309,7 @@ export function createMenu({ renderer, belt, models, ready, hero, sound, device,
     /** wishes: from input.js, with the buttons that only the menu knows. */
     update(dt, wishes) {
       time += dt;
+      if (leaving) return close();
       if (el.dataset.device !== device()) write();
       const { menu: m = {} } = wishes;
       if (wishes.pause || m.back) {
@@ -336,6 +345,7 @@ export function createMenu({ renderer, belt, models, ready, hero, sound, device,
         stone.group.position.z = damp(stone.group.position.z, on ? 0.16 : 0, 12, dt);
         const { thing } = stone;
         if (!thing) return;
+        thing.visible = thing.userData.frozen || here(belt.slots[i]);
         const unit = (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 14) / innerHeight / rune.scale.x; // m in a pixel
         const [dx, dy] = lifted && drag ? [drag.dx * unit, -drag.dy * unit] : [0, 0];
         thing.position.x = drag?.slot === i ? dx : damp(thing.position.x, 0, 14, dt);
