@@ -1,6 +1,6 @@
 # The opening: woods and town
 
-Page `/town/`. The story, its scenes and its 90 lines are Korbi's to approve; names are working names.
+Start at `/` (also reachable from `/town/`). The story, its scenes and its 90 lines are Korbi's to approve; names are working names.
 Rules: no text and no controls on the screen, nobody chooses an answer. People speak when she comes close, she answers by herself, and she may walk away at any time.
 
 ## The place (`src/town/plan.js`)
@@ -15,7 +15,7 @@ Every house can be entered. While she is inside, its roof, upper floor and front
 ## What happens (`src/town/story.js`)
 
 One routine per chapter: `woods`, `town` (free, until she has listened to five people), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
-`/town/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
+`/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
 The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at most two jump at the same time, and a beaten one thaws and runs away. The first six never leave her a way out in `ember`: there she is meant to nearly freeze before the crystal helps her.
 
 ## The people (`src/town/people.js`)

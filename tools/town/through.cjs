@@ -83,7 +83,7 @@ function bot() {
   page.on("console", (m) => m.type() === "error" && (errors++, console.log("!", m.text().slice(0, 600))));
   page.on("pageerror", (e) => (errors++, console.log("ERROR", e.stack.slice(0, 900))));
   const home = `http://localhost:${server.httpServer.address().port}`;
-  await page.goto(`${home}/town/?inspect&at=${at}`);
+  await page.goto(`${home}/?inspect&at=${at}`);
   await page.waitForFunction(() => window.town || !document.getElementById("trouble").hidden, null, { timeout: 100000, polling: 300 });
   fs.mkdirSync(out, { recursive: true });
   await page.evaluate(bot);
@@ -94,10 +94,10 @@ function bot() {
     if (!part) { reached = true; break; }
     console.log(part.log.join("\n") || "...", ` she ${part.at} peak ${part.peak.toFixed(2)} MiB`);
     fs.writeFileSync(path.join(out, `${String(n++).padStart(2, "0")}-${part.chapter}.jpg`), Buffer.from(part.picture.split(",")[1], "base64"));
-    reached = !page.url().includes("/town/");
+    reached = new URL(page.url()).pathname === "/fight/";
   }
   if (reached) {
-    await page.waitForLoadState("load");
+    await page.waitForURL(home + "/fight/", { waitUntil: "load" });
     await page.waitForTimeout(12000);
     await page.screenshot({ path: path.join(out, "fight.jpg"), type: "jpeg" });
   }

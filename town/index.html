@@ -2,51 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Ember Isle</title>
-    <meta name="description" content="The beginning of Ember Isle: golden woods, and a small town on the Night of Lanterns." />
-    <meta name="theme-color" content="#0d1118" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/icons/icon-48.png" />
-    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
-    <link rel="manifest" href="/icons/app.webmanifest" />
-    <link rel="stylesheet" href="/src/boss/loading.css" />
-    <style>html, body { margin: 0; height: 100%; background: #0d1118; }</style>
+    <script>location.replace("../" + location.search + location.hash);</script>
   </head>
-  <body>
-    <canvas id="view" tabindex="0" aria-label="The woods and the town. Move with W, A, S and D or the left stick; Escape or Menu shows the controls."></canvas>
-    <div id="veil"></div>
-    <div id="loading" class="loading" role="img" aria-label="Loading">
-      <div class="warmth"></div>
-      <div class="stone">
-        <img src="/loading/crystal-cold.webp" alt="" />
-        <img class="lit" src="/loading/crystal-lit.webp" alt="" />
-        <div class="embers">
-          <i style="--x:-46px;animation-delay:-0.2s;animation-duration:4.2s"></i>
-          <i style="--x:31px;animation-delay:-1.1s;animation-duration:3.7s"></i>
-          <i style="--x:-12px;animation-delay:-1.9s;animation-duration:4.9s"></i>
-          <i style="--x:58px;animation-delay:-2.6s;animation-duration:4.4s"></i>
-          <i style="--x:-70px;animation-delay:-3.1s;animation-duration:5.2s"></i>
-          <i style="--x:12px;animation-delay:-3.6s;animation-duration:4.0s"></i>
-          <i style="--x:-30px;animation-delay:-2.2s;animation-duration:5.6s"></i>
-          <i style="--x:44px;animation-delay:-0.7s;animation-duration:5.0s"></i>
-        </div>
-      </div>
-    </div>
-    <p id="trouble" role="alert" hidden>The town could not be loaded. Please reload the page.</p>
-    <button type="button" id="pause" hidden aria-label="Go on">
-      <table>
-        <thead><tr><td></td><td class="pad">Controller</td><td class="keys">Keyboard and mouse</td><td class="thumbs">Touch</td></tr></thead>
-        <tbody>
-          <tr><th>Run</th><td class="pad">Left stick</td><td class="keys">W A S D</td><td class="thumbs">Left thumb</td></tr>
-          <tr><th>Look</th><td class="pad">Right stick</td><td class="keys">Mouse</td><td class="thumbs">Right thumb</td></tr>
-          <tr><th>Strike</th><td class="pad">X</td><td class="keys">Left button or J</td><td class="thumbs">Tap right</td></tr>
-          <tr><th>Shield</th><td class="pad">LT</td><td class="keys">Right button or Shift</td><td class="thumbs">Hold right</td></tr>
-          <tr><th>Jump</th><td class="pad">A</td><td class="keys">Space</td><td class="thumbs">Flick up right</td></tr>
-          <tr><th>Fox</th><td class="pad">A in the air, or Y</td><td class="keys">Space in the air, or F</td><td class="thumbs">Flick up in the air</td></tr>
-        </tbody>
-      </table>
-      <small>Music: Made with ElevenMusic</small>
-    </button>
-    <script type="module" src="/src/town/main.js"></script>
-  </body>
+  <body><a href="../">Start Ember Isle</a></body>
 </html>

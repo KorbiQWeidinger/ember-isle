@@ -16,7 +16,7 @@ export default {
   define: { __BOSS_FILES__: JSON.stringify(versions) },
   build: {
     target: "es2022",
-    // The boss fight as the start page, the opening at /town/, and the dressing room at /wardrobe/.
-    rollupOptions: { input: ["index.html", "town/index.html", "wardrobe/index.html"].map((page) => resolve(import.meta.dirname, page)) },
+    // The opening at / and its old /town/ link, the boss at /fight/, and the dressing room at /wardrobe/.
+    rollupOptions: { input: ["index.html", "town/index.html", "fight/index.html", "wardrobe/index.html"].map((page) => resolve(import.meta.dirname, page)) },
   },
 };
