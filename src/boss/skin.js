@@ -35,7 +35,7 @@ vec3 skinLight = vec3(0.0);
     #ifdef EMBER_MAP
       vec3 warm = texture2D(emberMap, vMapUv).rgb;
     #else
-      vec3 warm = mix(mix(c * vec3(1.35, 0.80, 0.52), dot(c, vec3(0.3, 0.6, 0.1)) * vec3(3.9, 1.2, 0.18), stoneFire), vec3(c.b * 1.05, mix(c.g * 0.42, c.g * 0.50, crystal), c.r * 0.55), blue);
+      vec3 warm = mix(mix(c * vec3(1.35, 0.80, 0.52), dot(c, vec3(0.3, 0.6, 0.1)) * vec3(4.6, 1.05, 0.10), stoneFire), vec3(c.b * 1.05, mix(c.g * 0.42, c.g * 0.50, crystal), c.r * 0.55), blue);
     #endif
     float m = turned(ember, vRest.y);
     diffuseColor.rgb = mix(c, warm, m);

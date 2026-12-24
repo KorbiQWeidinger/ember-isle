@@ -6,6 +6,8 @@ import { HALL } from "./place.js";
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
+const HIGHER = 1.2; // m on top of the 3 m that its clips fly by themselves
+
 export function createDragon(game, cast, { onDown }) {
   const { hazards, fx, sound, shake, player, rumble } = game;
   const { moves } = cast;
@@ -72,7 +74,7 @@ export function createDragon(game, cast, { onDown }) {
     yield* foe.wait(over, (k, t) => {
       const yaw = side * lerp(0.85, -0.85, smoothstep(k, 0, 1));
       cast.look = { yaw, pitch: 0.22 };
-      const from = cast.mouth?.(mouth) ?? mouth.copy(foe.point(0, 1.9, 2.1));
+      const from = cast.mouth(mouth);
       const to = foe.heading + yaw;
       for (let i = 0; i < 7; i++) {
         const a = to + rand(-0.11, 0.11);
@@ -103,7 +105,7 @@ export function createDragon(game, cast, { onDown }) {
     const up = foe.actor.play("takeoff", { rate: 1.3, hold: true }) || 0.9;
     sound.play("dragon-wing", { at: foe.pos });
     fx.mist(foe.pos, 24, 5, 0.9);
-    yield* foe.wait(Math.min(up, 1.2), (k) => (foe.pos.y = 5.5 * k * k));
+    yield* foe.wait(Math.min(up, 1.2), (k) => (foe.pos.y = HIGHER * k * k));
     foe.actor.play("hover", { loop: true, fade: 0.3 });
     const zone = fx.zones.open({ x: foe.pos.x, z: foe.pos.z, reach: 7.4 });
     let flap = 0;
@@ -116,7 +118,7 @@ export function createDragon(game, cast, { onDown }) {
       const out = Math.min(1, 6.2 / Math.max(Math.hypot(ox, oz), 0.1));
       foe.pos.x = HALL.x + ox * out;
       foe.pos.z = HALL.z + oz * out;
-      foe.pos.y = 5.5 + Math.sin(k * 14) * 0.25 + smoothstep(k, 0.75, 1) * 0.8;
+      foe.pos.y = HIGHER + Math.sin(k * 14) * 0.15 + smoothstep(k, 0.75, 1) * 0.8;
       foe.turn(2);
       zone.move(foe.pos.x, foe.pos.z);
       zone.warn(0.22 + 0.85 * k);
@@ -185,7 +187,7 @@ export function createDragon(game, cast, { onDown }) {
     },
   });
   // A long body: three rounds in a row, none while it is in the air.
-  foe.solid = () => (foe.pos.y > 1.2 || !foe.actor.root.visible ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
+  foe.solid = () => (foe.flying || !foe.actor.root.visible ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
   const { update, reset } = foe;
   foe.reset = (at) => {
     ground = 0;

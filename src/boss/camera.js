@@ -71,7 +71,8 @@ export function createCamera(camera, place) {
         far = lerp(far, 4.4 + foe.high * 0.75, 1) + clamp(apart - 4, 0, 6) * 0.22;
         mix = clamp(1.7 / Math.max(apart, 1.7), 0.14, 0.3);
         far += mix * apart * 0.5; // she stays as far from the lower edge as when they are close
-        high += foe.high * 0.14 + clamp(foe.pos.y, 0, 5) * 0.12;
+        high += foe.high * 0.14 + (foe.flying ? 1.1 : 0);
+        if (foe.flying) far += 2.8; // room for both, one above the other
         if (!input.looking) {
           // Slowly over her shoulder towards the enemy, faster when it would leave the picture
           // With a wall behind her it goes to the side instead of climbing up
@@ -121,9 +122,17 @@ export function createCamera(camera, place) {
       const k = lead * lead * (3 - 2 * lead);
       camera.position.lerpVectors(seat, led.from, k);
       // A tall enemy close by: the look goes up so that his head stays in the picture
-      const lift = foe && fight ? foe.high * 0.18 * clamp(1.4 - Math.hypot(foe.pos.x - target.x, foe.pos.z - target.z) / 9, 0, 1) : 0;
+      const lift = foe && fight && !foe.flying ? foe.high * 0.18 * clamp(1.4 - Math.hypot(foe.pos.x - target.x, foe.pos.z - target.z) / 9, 0, 1) : 0;
       raise += (lift - raise) * near(3, dt);
-      aim.set(target.x, target.y + raise, target.z).lerp(led.at, k);
+      let look = target.y + raise;
+      if (foe && fight) {
+        // Whatever the enemy does, she herself stays above the lower edge of the picture
+        const ground = Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
+        const her = Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3);
+        const lowest = Math.atan2(seat.y - player.pos.y - 0.25, her) - THREE.MathUtils.degToRad(camera.fov / 2) * 0.86;
+        look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, 1.2)) * ground);
+      }
+      aim.set(target.x, look, target.z).lerp(led.at, k);
       camera.lookAt(aim);
       if (trauma > 0) {
         const s = trauma * trauma * (still.matches ? 0 : 1);

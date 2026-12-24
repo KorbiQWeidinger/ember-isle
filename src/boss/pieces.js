@@ -60,8 +60,8 @@ export function createPieces(scene, models) {
       // Fire is its own light: the colours of its picture, brighter than anything the evening lights
       material.emissive = new THREE.Color(1, 1, 1);
       material.emissiveMap ??= material.map;
-      material.emissiveIntensity = still ? 0.8 : 1.25;
-      material.color.multiplyScalar(still ? 0.6 : 0.08); // hardly takes the violet of the sky
+      material.emissiveIntensity = still ? 0.9 : 1.4;
+      material.color.multiplyScalar(still ? 0.8 : 0.55); // takes only a little of the violet of the sky
       if (!material.map) material.emissive.copy(material.color);
       if (!still) {
         material.onBeforeCompile = (shader) => {
@@ -168,7 +168,7 @@ export function createFlying(pieces) {
 // ---- Changes of form
 /** Flames that whirl up around a body and close over it, then embers fly apart. high and wide may change to `to` on the way. */
 function* whirl(pieces, flying, at, { high, wide, to = { high, wide }, seconds = 0.6 }, tick) {
-  const curls = 16;
+  const flames = 24;
   const from = rand(6.28);
   let burst = false;
   for (let t = 0; t < seconds; t += yield) {
@@ -177,15 +177,21 @@ function* whirl(pieces, flying, at, { high, wide, to = { high, wide }, seconds =
     const w = lerp(wide, to.wide, smoothstep(k, 0, 1));
     const up = Math.min(1, k * 5) * (1 - smoothstep(k, 0.62, 1)); // how strongly it burns
     const y = Math.max(at.y, 0);
-    for (let i = 0; i < curls; i++) {
-      const level = i / curls;
-      const a = from + i * 2.4 + t * 9;
-      const r = w * (0.95 - 0.35 * level) * (0.75 + 0.25 * Math.sin(t * 11 + i));
-      pieces.put("flame-curl", at.x + Math.sin(a) * r, y + level * h * 0.75 - 0.05, at.z + Math.cos(a) * r, h * 0.62 * up, { turn: a + Math.PI / 2, wide: 0.9, lean: -0.15 });
+    // A rising spiral, two and a half times around
+    for (let i = 0; i < flames; i++) {
+      const level = i / flames;
+      const a = from + level * 15.7 + t * 10;
+      const r = w * lerp(1.15, 0.75, level) * (0.92 + 0.08 * Math.sin(t * 11 + i));
+      const lick = up * (0.85 + 0.2 * Math.sin(t * 15 + i * 2.1));
+      const [name, size] = [["flame-tall", 0.42], ["flame-curl", 0.36], ["flame-small", 0.3]][i % 3];
+      pieces.put(name, at.x + Math.sin(a) * r, y + level * h * 0.95 - 0.05, at.z + Math.cos(a) * r, h * size * lick, { turn: a + (name === "flame-curl" ? 0 : t * 3), roll: name === "flame-curl" ? 0.15 : 0 });
     }
-    for (let i = 0; i < 7; i++) {
-      const a = from - i * 0.9 - t * 4;
-      pieces.put("flame-tall", at.x + Math.sin(a) * w * 0.45, y - 0.05, at.z + Math.cos(a) * w * 0.45, h * (1.05 + 0.2 * Math.sin(i * 5 + t * 14)) * up, { turn: a * 2, wide: 0.75 });
+    // For a moment they close over the body
+    const over = smoothstep(k, 0.12, 0.28) * (1 - smoothstep(k, 0.42, 0.62));
+    for (let i = 0; i < 8; i++) {
+      const a = from - i * 0.785 - t * 5;
+      const r = w * (i % 2 ? 0.55 : 0.3);
+      pieces.put("flame-tall", at.x + Math.sin(a) * r, y - 0.05, at.z + Math.cos(a) * r, h * (i % 2 ? 0.95 : 1.25) * (1 + 0.12 * Math.sin(i * 5 + t * 14)) * over, { turn: a * 2, wide: 0.85 });
     }
     for (let i = 0; i < 9; i++) {
       const a = from + (i / 9) * 6.283 + t * 13;
@@ -207,7 +213,7 @@ function* whirl(pieces, flying, at, { high, wide, to = { high, wide }, seconds =
 /** Ice that closes around a body like a bud, grows with it and breaks open. */
 function* cocoon(pieces, flying, at, { high, wide, to = { high, wide }, close = 0.45, seconds = 1.4 }) {
   const plates = [];
-  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) plates.push({ row, a: ((i + row * 0.5) / 6) * 6.283, late: rand(0.35) });
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 8; i++) plates.push({ row, a: ((i + row * 0.5) / 8) * 6.283, late: rand(0.35) });
   const blades = Array.from({ length: 12 }, (_, i) => ({ a: (i / 12) * 6.283 + rand(-0.15, 0.15), long: rand(0.55, 1), late: rand(0.3) }));
   let h = high;
   let w = wide;
@@ -219,11 +225,13 @@ function* cocoon(pieces, flying, at, { high, wide, to = { high, wide }, close = 
     const grown = smoothstep(t, close, seconds - 0.1);
     h = lerp(high, to.high, grown);
     w = lerp(wide, to.wide, grown);
+    // Snow dust around its foot
+    if (Math.random() < 0.5) flying.emit("frost-puff", at.x + rand(-w, w), at.y, at.z + rand(-w, w), rand(-0.5, 0.5), rand(-0.6, 0), rand(-0.5, 0.5), 0.14 * h, 0.7, { swell: true, spin: 1 });
     const shiver = smoothstep(t, seconds - 0.35, seconds) * 0.03 * w;
     const round = t * lerp(4, 0.4, smoothstep(t, 0, close));
     for (const p of plates) {
       const k = smoothstep(t / close, p.late, p.late + 0.65);
-      plate({ row: p.row, a: p.a + round }, w * lerp(3.2, [0.92, 1, 0.72][p.row], k) + rand(-shiver, shiver), h * 0.46 * Math.min(1, k * 1.6));
+      plate({ row: p.row, a: p.a + round }, w * lerp(3.2, [0.92, 1, 0.72][p.row], k) + rand(-shiver, shiver), Math.max(h * 0.46, w * 0.95) * Math.min(1, k * 1.6));
     }
     for (const b of blades) {
       const k = smoothstep(t / close, b.late + 0.2, b.late + 0.8);

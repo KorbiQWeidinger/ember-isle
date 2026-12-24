@@ -65,15 +65,15 @@ const fox = `(boss, t) => {
 }`;
 
 module.exports = {
-  fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.75, 0.87, 1, 1.15, 1.3, 1.6] },
-  dragonform: { query: "at=rival", seconds: 11, pilot: quick, shots: [7.35, 7.6, 7.9, 8.5, 8.8, 9.2] },
+  fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.7, 0.86, 0.93, 1.05, 1.2, 1.35] },
+  dragonform: { query: "at=rival", seconds: 12, pilot: quick, shots: [7.1, 8.4, 9.1, 9.55, 10.5, 11.3] },
   moves: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1/60); boss.player.place(0, 15, 0.1); }", pilot: moves, shots: [0.3, 0.6, 0.7, 0.8, 0.95, 1.05, 1.2, 1.35, 1.5, 1.8, 2.7, 3.2, 5.15, 5.4, 6, 6.6] },
   forms: { query: "at=golem", seconds: 7, pilot: forms, shots: [0.5, 1.5, 1.8, 2, 2.3, 3] },
   scenes1: { query: "at=golem", seconds: 46, pilot: quick, shots: every(4, 45, 2.4) },
-  scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [6, 6.6, 7, 7.4, 7.8, 8.2, 8.5, 9, 10, 13.5, 14.5, 15.3, 16, 16.5, 17] },
+  scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [3, 5, 7.2, 9.2, 10.5, 12, 15, 16.5, 17.5, 18.3, 19.5, 21, 23, 27, 33, 40] },
   start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
   whole: { seconds: 420, pilot: bot, shots: [] },
   golem: { query: "at=golem", seconds: 60, pilot: bot, shots: [5, 8, 11, 14, 17, 20, 25, 30, 35, 40, 45, 50, 55] },
   rival: { query: "at=rival", seconds: 60, pilot: bot, shots: [2, 4, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },
-  dragon: { query: "at=dragon", seconds: 60, pilot: bot, shots: [1, 3, 5, 7, 9, 12, 15, 18, 21, 25, 30, 35, 40, 50] },
+  dragon: { query: "at=dragon", seconds: 60, pilot: bot, shots: [5, 7, 13, 15, 16, 17, 18, 19, 20, 30, 31, 32, 33, 34, 35, 50] },
 };

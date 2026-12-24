@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { createActor } from "./actor.js";
 import { FIRE, ICE, createStreak } from "./effects.js";
-import { createFitted, createHold } from "./hold.js";
+import { createFitted } from "./hold.js";
 import { createSkin } from "./skin.js";
 import { loadCharacter } from "../wardrobe/character.js";
 import { createWardrobe } from "../wardrobe/wardrobe.js";
@@ -136,24 +136,25 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const skin = createSkin(gltf.scene, { emberMap, glow: 0.8 });
     staff.scene.traverse((o) => o.isMesh && (o.castShadow = true));
     const staffSkin = createSkin(staff.scene, { glow: 1.2 });
-    const hold = createHold(gltf.scene, "Right", staff.scene, { out: 0.025 });
+    const t = times.rival;
+    const hold = createFitted(gltf.scene, "Right", staff.scene, t.staff, t.grip);
     const streak = createStreak(scene, ICE);
     const [base, tip] = [new THREE.Vector3(), new THREE.Vector3()];
-    const t = times.rival;
     const cast = {
       actor, skin,
-      staff: hold.point ? hold : null,
-      staffModel: staff.scene,
+      staff: hold,
+      armed: true, // false: the staff is gone
       swing: 0, // s the staff leaves a streak
-      moves: { cast: attack(actor, t, "cast", 0.95), slam: attack(actor, t, "slam", 0.95), sweep: attack(actor, t, "sweep", 0.62) },
+      moves: { top: t.leap?.top ?? 0.75, cast: attack(actor, t, "cast", 0.95), slam: attack(actor, t, "slam", 0.95), sweep: attack(actor, t, "sweep", 0.62) },
       update(dt, speed) {
         hold.release();
         actor.update(dt, speed);
         actor.root.updateWorldMatrix(true, true);
-        hold.close();
+        const holds = cast.armed && !t.emptyHands?.includes(actor.move);
+        staff.scene.visible = holds;
+        if (holds) hold.close();
         staffSkin.ember.value = skin.ember.value;
         cast.swing -= dt;
-        if (!hold.point) return;
         hold.point(0.35, base);
         hold.point(0.95, tip);
         streak.update(dt, base, tip, cast.swing > 0);
@@ -172,6 +173,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
       return found;
     };
     const head = bone(/^head$|Head$/i);
+    const snout = bone(/^mouth$/i) ?? head;
     const necks = [];
     for (let b = head; b?.isBone && necks.length < 4 && /head|neck/i.test(b.name); b = b.parent) necks.push(b);
     const clean = necks.map((b) => b.quaternion.clone());
@@ -182,7 +184,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
       actor,
       skin: createSkin(gltf.scene, { glow: 0.9 }),
       look: null, // { yaw, pitch }: where the head points while the breath sweeps
-      mouth: head && ((into) => head.getWorldPosition(into).add(axis.set(Math.sin(actor.root.rotation.y + now.yaw) * 0.55, -0.12, Math.cos(actor.root.rotation.y + now.yaw) * 0.55))),
+      mouth: (into) => snout.getWorldPosition(into),
       moves: {
         claw: attack(actor, t, "claw", 0.8), tail: attack(actor, t, "tail", 0.85), breath: attack(actor, t, "breath", 1.0), dive: t?.dive?.hit ?? 0.34,
       },
