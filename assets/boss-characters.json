@@ -32,6 +32,32 @@
       "files": [
         "public/boss/characters/heroine-moves.glb"
       ]
+    },
+    {
+      "picture": "project files, final-boss/characters/progress/looks-heroine.jpg",
+      "meshy": "second colours by Meshy on the same model, ordered 2026-12-24 08:15 UTC",
+      "files": [
+        "public/boss/characters/heroine-ice-band.webp",
+        "public/boss/characters/heroine-ice-body.webp",
+        "public/boss/characters/heroine-ice-boots.webp",
+        "public/boss/characters/heroine-ice-trousers.webp",
+        "public/boss/characters/heroine-ice-tunic.webp",
+        "public/boss/characters/heroine-frozen-band.webp",
+        "public/boss/characters/heroine-frozen-body.webp",
+        "public/boss/characters/heroine-frozen-boots.webp",
+        "public/boss/characters/heroine-frozen-trousers.webp",
+        "public/boss/characters/heroine-frozen-tunic.webp"
+      ]
+    },
+    {
+      "picture": "project files, final-boss/characters/progress/looks-fox-dragon.jpg",
+      "meshy": "second colours by Meshy on the same model, ordered 2026-12-24 08:15 UTC",
+      "files": [
+        "public/boss/characters/fox-ice.webp",
+        "public/boss/characters/fox-frozen.webp",
+        "public/boss/characters/dragon-ember.webp",
+        "public/boss/characters/dragon-ember-glow.webp"
+      ]
     }
   ]
 }
