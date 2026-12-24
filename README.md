@@ -1,6 +1,7 @@
 # Ember Isle
 
-A free browser game. This branch is a fresh start: one empty page and the setup that puts it online.
+A free browser game. This branch is a fresh start: an empty start page, the setup that puts it online, and a
+dressing room for the heroine at `/wardrobe/` ([how she is made](tools/heroine/README.md)).
 
 The first version of the game, with all its models, music, tools and notes, is on the branch
 [`game-v1`](https://github.com/KorbiQWeidinger/ember-isle/tree/game-v1).

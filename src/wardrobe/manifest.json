@@ -1,0 +1,70 @@
+{
+  "body": {
+    "id": "ember-heroine",
+    "rig": "ember-heroine-68-joints",
+    "asset": "/models/ember-heroine.glb",
+    "regions": "/wardrobe/ember-heroine-regions.json",
+    "wears": [
+      "ember-tunic",
+      "puffed-trousers",
+      "buckled-boots"
+    ],
+    "moves": {
+      "idle": "Idle_3",
+      "walk": "Walking",
+      "run": "Running",
+      "jump": "Regular_Jump",
+      "crouch": "Cautious_Crouch_Walk_Forward_inplace"
+    }
+  },
+  "items": [
+    {
+      "id": "ember-tunic",
+      "name": "Ember Tunic",
+      "slot": "upper-body",
+      "assets": [
+        "/wardrobe/ember-tunic.glb"
+      ],
+      "picture": "/wardrobe/ember-tunic.webp",
+      "fits": {
+        "body": "ember-heroine",
+        "rig": "ember-heroine-68-joints"
+      },
+      "covers": [
+        "upper-body"
+      ]
+    },
+    {
+      "id": "puffed-trousers",
+      "name": "Puffed Trousers",
+      "slot": "legs",
+      "assets": [
+        "/wardrobe/puffed-trousers.glb"
+      ],
+      "picture": "/wardrobe/puffed-trousers.webp",
+      "fits": {
+        "body": "ember-heroine",
+        "rig": "ember-heroine-68-joints"
+      },
+      "covers": [
+        "legs"
+      ]
+    },
+    {
+      "id": "buckled-boots",
+      "name": "Buckled Boots",
+      "slot": "feet",
+      "assets": [
+        "/wardrobe/buckled-boots.glb"
+      ],
+      "picture": "/wardrobe/buckled-boots.webp",
+      "fits": {
+        "body": "ember-heroine",
+        "rig": "ember-heroine-68-joints"
+      },
+      "covers": [
+        "feet"
+      ]
+    }
+  ]
+}

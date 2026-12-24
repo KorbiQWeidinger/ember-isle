@@ -1,0 +1,20 @@
+{
+ "body": "ember-heroine",
+ "triangles": 90000,
+ "vertices": 64414,
+ "indexCrc32": 3446303921,
+ "regions": {
+  "upper-body": [
+   68185,
+   9427
+  ],
+  "legs": [
+   77612,
+   6390
+  ],
+  "feet": [
+   84002,
+   5998
+  ]
+ }
+}

@@ -1,0 +1,45 @@
+@font-face { font-family: Marcellus; font-weight: 400; font-display: swap; src: url("./ui/marcellus.woff2"); }
+:root { --ink: #2a211a; --faint: #3d342b; --ember: #7a2c00; --grey: #968e8b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--grey); color: var(--ink); font-family: Marcellus, serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#trouble { position: fixed; inset: max(24px, env(safe-area-inset-top)) 24px auto; margin: 0; text-align: center; pointer-events: none; }
+
+button {
+  min-width: 48px; min-height: 48px; padding: 8px 18px; border: 0; background: none; color: var(--faint);
+  font: inherit; font-size: 20px; line-height: 1.15; cursor: pointer; touch-action: manipulation;
+}
+button:hover { color: var(--ink); }
+button:focus-visible, .garment.chosen { outline: 2px solid var(--ember); outline-offset: -4px; border-radius: 6px; }
+button[aria-pressed="true"] { color: var(--ember); }
+[hidden] { display: none !important; }
+
+#open, #close { padding: 10px; }
+#open svg, #close svg { display: block; }
+#open { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); color: var(--ink); opacity: 0.75; }
+#open:hover { opacity: 1; }
+
+/* The menu lies over the picture of him and only its parts catch the pointer. */
+#menu { position: fixed; inset: 0; pointer-events: none; }
+#menu button { pointer-events: auto; }
+#close { position: absolute; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); }
+#clothes {
+  position: absolute; inset: 0 max(3vw, env(safe-area-inset-right)) 0 56%;
+  display: grid; grid-template-columns: repeat(2, 1fr); align-content: center; justify-items: center; gap: 2vh 0.5vw;
+}
+.garment { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 6px; font-size: 16px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.garment img, .dragged { height: min(20vh, 12vw); max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #2a211a40); }
+.garment img { transition: opacity 0.2s; }
+.garment[aria-pressed="true"] { cursor: pointer; }
+.garment[aria-pressed="true"] img, .lifted img { opacity: 0.2; }
+.garment[aria-busy="true"] img { animation: wait 0.6s infinite alternate; }
+.garment:disabled { opacity: 0.35; cursor: default; }
+.dragged { position: fixed; z-index: 1; max-width: none; pointer-events: none; }
+body:has(.dragged), body:has(.dragged) * { cursor: grabbing !important; }
+@keyframes wait { from { opacity: 0.2; } to { opacity: 0.6; } }
+
+@media (max-aspect-ratio: 4 / 5) {
+  #clothes { left: 58%; right: 4px; gap: 2vh 2px; }
+  .garment { padding: 6px 2px; font-size: 13px; }
+  .garment img, .dragged { height: 13vh; }
+}
