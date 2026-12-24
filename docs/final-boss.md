@@ -34,6 +34,10 @@ transformations, are 3D models drawn by `pieces.js`; nothing is laid over the ch
 `node tools/boss/play.cjs <scenario> <folder>` plays a scenario from `tools/boss/scenarios.cjs` by itself, frame by frame,
 and saves pictures and a log.
 
+Hits move the colours a step: `skin.js` turns a share of an enemy's ice to fire, the golem's all over his body (`even`). What has frozen on
+the heroine grows small crystals (`skin.rime()`), drawn by `player.js`. Attacks on an area push ice up out of the floor (`zones` in `effects.js`);
+before that only a few tips break through. `loading-music.js` plays while the crystal fills, after the first tap.
+
 ## Memory and loading
 
 Unpacked, all pictures take about 1.2 GB on the graphics card, too much for a phone in one page. `src/boss/stock.js` keeps them packed,
@@ -43,3 +47,10 @@ they are seen. `boss.stock.bytes` in the console of `/?inspect` says how much is
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.
+
+## Mouths, shield, asset lists
+
+- `src/boss/mouth.js` moves `jaw`, `lipL` and `lipR` to the loudness and brightness of the spoken line (`sound.voiceOf`). The amounts are in clips.json. Teeth and tongue are the material `mouth`, which `skin.js` leaves alone.
+- Behind the shield `actor.stance` blends the clips block, blockwalk and blockside; they are the whole body.
+- `assets/boss-looks.json` says from which picture and which Meshy order the newer files come.
+- `tools/boss/scenarios.cjs`: `mash`, `flicker` and `counted` measure how hard the fight is and what the camera loses (chapter through `AS="at=rival"`); `talk`, `jaws`, `gate` and `plain` are for looking.

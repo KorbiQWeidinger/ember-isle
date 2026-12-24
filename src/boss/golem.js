@@ -41,7 +41,7 @@ export function createGolem(game, cast, { onDown }) {
     sound.play("golem-sweep", { at: foe.pos });
     fx.mist(foe.point(0, 2), 14, 3, 0.5);
     shake(0.35, foe.pos);
-    hazards.blow(foe, { reach: 3.6, wide: 1.2 });
+    if (hazards.blow(foe, { reach: 3.6, wide: 1.2 }) === "perfect") yield* foe.caught();
   }
 
   let before = null;
@@ -60,7 +60,7 @@ export function createGolem(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 1.05, health: 14, armour: 0.25, high: 3, reel: 4, brain, onDown,
+    radius: 1.05, health: 16, armour: 0.15, high: 3, reel: 4, brain, onDown,
     onHurt: (f, through) => through && sound.play("golem-hurt", { at: f.pos, gap: 0.5 }),
   });
   let phase = 0;

@@ -9,13 +9,15 @@ const LIFT = 4.6; // a change of form in the air carries her up again
 const JUMP_MEMORY = 0.14; // s a press just before landing still counts
 const STRIKE_MEMORY = 0.28;
 const CHANGE = 0.6; // s
+const SAFE = 0.25; // s of it in which nothing can hurt her
+const BETWEEN = 1.1; // s from one change to the next
 const AIM = 5; // m within which she turns to an enemy by herself
 const PERFECT = 0.25; // s after raising the shield in which it throws things back
 const { clamp, smoothstep } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** hero, fox: { actor, skin, moves, ... } from cast.js. */
-export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
+/** hero, fox: { actor, skin, moves, ... } from cast.js. onCold(hits): she has got colder. */
+export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   const forms = { hero, fox };
   const pos = new THREE.Vector3();
   const spot = new THREE.Vector3();
@@ -29,6 +31,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
   let wantsJump = 0;
   let wantsStrike = 0;
   let change = -1; // s into the change of form, or -1
+  let sinceChange = 9; // s
   let blow = null; // the attack she is in: { ...move, time, landed }
   let step = 0; // which blow of the row comes next
   let since = 9; // s since the last blow
@@ -41,13 +44,15 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
   let slip = 0; // s she is slowed by ice on the floor
   let foot = 0;
   const push = new THREE.Vector3();
+  const pace = new THREE.Vector3(); // m/s she steps behind the shield
+  let rime = 0;
   let heat = 0; // the warmth of a fire bowl, 0 to 1
 
   const body = () => forms[form];
   const middle = () => spot.set(pos.x, pos.y + (form === "hero" ? 0.75 : 0.4), pos.z);
 
   function toggle() {
-    change = 0;
+    change = sinceChange = 0;
     changed = true;
     form = form === "hero" ? "fox" : "hero";
     shield = -1;
@@ -86,7 +91,23 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       blow.speed *= clamp((Math.hypot(dx, dz) - foe.radius - 0.7) / 1.2, 0.1, 1);
     }
     sound.play(form === "fox" ? "fox-bite" : "sword-swing", { rate: 1 + step * 0.05 });
-    if (Math.random() < 0.55 && form === "hero") sound.play("hero-attack", { volume: 0.8 });
+    if (Math.random() < 0.55 && form === "hero") {
+      sound.play("hero-attack", { volume: 0.8 });
+      hero.mouth?.cry(0.28);
+    }
+  }
+
+  /** Small crystals grow on what has turned to ice, bigger ones once she is frozen, and a little of it drifts away. */
+  function frosty(dt) {
+    if (chill < 0.01 || change >= 0) return;
+    const { skin } = body();
+    const grown = skin.rime(chill, (at, k, i) => {
+      const out = Math.atan2(at.x - pos.x, at.z - pos.z);
+      const size = (0.016 + 0.02 * ((i * 0.37) % 1)) * k * (1 + solid);
+      fx.pieces.put(["ice-blade", "frost-puff", "ice-cluster"][i % 3], at.x - Math.sin(out) * size * 0.3, at.y - size * 0.2, at.z - Math.cos(out) * size * 0.3, size, { turn: out + ((i * 0.71) % 1) - 0.5, lean: 0.35 + 0.9 * ((i * 0.53) % 1), wide: 1.3 });
+      if (Math.floor(rime) !== Math.floor(rime + dt * 9 * chill) && i === Math.floor(Math.random() * 40)) fx.drift(at);
+    });
+    rime += dt * 9 * chill * Boolean(grown);
   }
 
   const player = {
@@ -164,7 +185,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
      * block: the shield helps. Returns "hit", "block", "perfect" or null if it missed her.
      */
     hit({ from, heavy = false, block = true, ice = 0, share = 1 }) {
-      if (safe > 0 || down > 0 || change >= 0 || frozen) return null;
+      if (safe > 0 || down > 0 || (change >= 0 && change < SAFE) || frozen) return null;
       const dx = pos.x - from.x;
       const dz = pos.z - from.z;
       const d = Math.hypot(dx, dz) || 1;
@@ -176,10 +197,12 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         fx.flash(spot, perfect ? FIRE : ICE, perfect ? 18 : 7);
         sound.play(perfect ? "shield-reflect" : "shield-block");
         rumble(perfect ? 0.7 : 0.4, 120);
+        hero.actor.play("blockhit", { fade: 0.05, out: 0.14 });
         safe = 0.25;
         return perfect ? "perfect" : "block";
       }
       cold = Math.min(HITS, cold + share);
+      onCold?.(cold);
       blow = null;
       shield = -1;
       slip = Math.max(slip, ice);
@@ -188,9 +211,10 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       push.set(dx / d, 0, dz / d).multiplyScalar(heavy ? 7 : 3.5);
       if (heavy) heading = Math.atan2(-dx, -dz);
       fx.shatter(middle(), { x: dx / d, z: dz / d });
-      fx.flash(middle(), ICE, 14);
+      fx.flash(middle(), ICE, 5);
       sound.play(form === "fox" ? "fox-hurt" : "hero-hurt");
       sound.play("ice-break", { volume: 0.5 });
+      if (form === "hero") hero.mouth?.cry(0.35);
       rumble(1, heavy ? 320 : 180);
       if (cold >= HITS) {
         frozen = true;
@@ -207,7 +231,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         actor.play("hit", { rate: 1.3, fade: 0.05 });
         down = heavy ? 0.7 : 0.32;
       }
-      safe = down + 1.1;
+      safe = down + 0.75;
       return "hit";
     },
     /** Ice on the floor below her. */
@@ -215,12 +239,13 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       if (form === "hero" && !airborne) slip = Math.max(slip, 0.15);
     },
 
-    /** foe: whom she fights, or null. free: she may act. onLand(blow): asks whether a blow hits. */
-    update(dt, input, yaw, { foe, free, onLand }) {
+    /** foe: whom she fights, or null. solid: rounds she cannot walk through. free: she may act. onLand(blow): asks whether a blow hits. */
+    update(dt, input, yaw, { foe, solid = foe?.solid() ?? [], free, onLand }) {
       const { moves, actor } = body();
       safe -= dt;
       slip -= dt;
       since += dt;
+      sinceChange += dt;
       const wasDown = down > 0;
       down -= dt;
       if (wasDown && down <= 0.9 && actor.move === "knockdown" && !frozen) actor.play("getup", { rate: actor.length("getup") / 0.95, fade: 0.2 }) || actor.stop(0.3);
@@ -228,6 +253,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
 
       // ---- Which way
       let want = 0;
+      let stepped = false;
       const tilt = Math.min(1, Math.hypot(input.x, input.y));
       const busy = blow && blow.time < blow.next;
       if (can && tilt > 0.12 && !busy) {
@@ -235,11 +261,13 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         const to = Math.atan2(sin * input.y + cos * input.x, cos * input.y - sin * input.x);
         const holds = shield >= 0 && foe?.alive;
         if (!holds) heading += wrap(to - heading) * Math.min(1, dt * (airborne ? 5 : 13));
-        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.42 : 1) * (slip > 0 ? 0.5 : 1);
+        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.27 : 1) * (slip > 0 ? 0.5 : 1);
         if (holds) {
           // Behind the shield she faces the enemy and steps where the stick points.
-          push.x += Math.sin(to) * want * dt * 9;
-          push.z += Math.cos(to) * want * dt * 9;
+          const across = 1 - 0.3 * Math.abs(Math.sin(wrap(to - heading))); // slower to the side
+          spot.set(Math.sin(to), 0, Math.cos(to)).multiplyScalar(want * across);
+          pace.lerp(spot, Math.min(1, dt * 9));
+          stepped = true;
           want = 0;
         }
       }
@@ -248,6 +276,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         const dz = foe.pos.z - pos.z;
         if (shield >= 0 || Math.hypot(dx, dz) < AIM + foe.radius) heading += wrap(Math.atan2(dx, dz) - heading) * Math.min(1, dt * 14);
       }
+      if (!stepped) pace.multiplyScalar(Math.exp(-dt * 12));
       if (blow) want = blow.time < blow.hit ? blow.speed : 0;
       speed += (want - speed) * Math.min(1, dt * (airborne ? 3 : blow ? 20 : 11));
       if (frozen) speed = 0;
@@ -256,11 +285,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       const up = can && input.shield && form === "hero" && !airborne && !busy;
       if (up && shield < 0) {
         shield = 0;
-        actor.play("block", { hold: true, fade: 0.09 });
         sound.play("shield-up", { volume: 0.6 });
       } else if (!up && shield >= 0) {
         shield = -1;
-        if (actor.move === "block") actor.stop(0.18);
       } else if (up) shield += dt;
 
       // ---- Jumping and changing
@@ -268,7 +295,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       if (can && change < 0) {
         if (input.change || (input.jump && airborne && !changed)) {
           wantsJump = 0;
-          if (!airborne || !changed) toggle();
+          if ((!airborne || !changed) && sinceChange > BETWEEN) toggle();
         } else if (wantsJump > 0 && !airborne) {
           wantsJump = 0;
           blow = null;
@@ -309,19 +336,17 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       }
 
       // ---- Where she ends up
-      pos.x += (Math.sin(heading) * speed + push.x) * dt;
-      pos.z += (Math.cos(heading) * speed + push.z) * dt;
+      pos.x += (Math.sin(heading) * speed + push.x + pace.x) * dt;
+      pos.z += (Math.cos(heading) * speed + push.z + pace.z) * dt;
       push.multiplyScalar(Math.exp(-dt * (shield >= 0 ? 9 : 4)));
-      if (foe?.solid) {
-        for (const { x, z, r } of foe.solid()) {
-          const dx = pos.x - x;
-          const dz = pos.z - z;
-          const d = Math.hypot(dx, dz) || 1e-3;
-          const near = r + this.radius;
-          if (d < near && pos.y < 1.2) {
-            pos.x = x + (dx / d) * near;
-            pos.z = z + (dz / d) * near;
-          }
+      for (const { x, z, r } of solid) {
+        const dx = pos.x - x;
+        const dz = pos.z - z;
+        const d = Math.hypot(dx, dz) || 1e-3;
+        const near = r + this.radius;
+        if (d < near && pos.y < 1.2) {
+          pos.x = x + (dx / d) * near;
+          pos.z = z + (dz / d) * near;
         }
       }
       place.keepInside(pos, this.radius);
@@ -356,11 +381,13 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         if (k === 1) {
           change = -1;
           forms[form].skin.gone.value = 0;
-          safe = Math.max(safe, 0.15);
         }
       }
       chill += (clamp(cold / HITS, 0, 1) - chill) * Math.min(1, dt * 7);
       const shake = heat * 0.004;
+      // Behind the shield she steps where the stick points and keeps facing the enemy
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      Object.assign(hero.actor.stance, { on: shield >= 0, ahead: pace.x * sin + pace.z * cos, aside: pace.x * cos - pace.z * sin });
       for (const name in forms) {
         const { actor, skin } = forms[name];
         actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
@@ -368,18 +395,24 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y, pos.z);
         actor.root.rotation.y = heading;
         skin.frost.value = chill < 0.004 ? 0 : chill;
+        skin.solid.value = solid < 0.01 ? 0 : solid;
         skin.flash.value *= Math.exp(-dt * 9);
         if (!actor.root.visible) continue;
-        const stepping = shield >= 0 ? push.length() * 0.4 : speed;
-        forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : stepping, blow && name === form ? blow : null);
+        forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : speed, blow && name === form ? blow : null);
       }
+      frosty(dt);
       // Frozen: ice closes around her feet
-      solid += ((frozen ? 1 : 0) - solid) * Math.min(1, dt * (frozen ? 7 : 20));
+      solid += ((frozen ? 1 : 0) - solid) * Math.min(1, dt * (frozen ? 3.5 : 20));
       if (solid > 0.02) {
-        for (let i = 0; i < 7; i++) {
-          const a = i * 0.898 + 0.3;
-          const r = form === "hero" ? 0.34 : 0.42;
-          fx.pieces.put(i % 2 ? "ice-blade" : "ice-cluster", pos.x + Math.sin(a) * r, -0.03, pos.z + Math.cos(a) * r, (i % 2 ? 0.75 : 0.5) * (1 - 0.06 * i) * solid, { turn: a, lean: 0.25 });
+        // Pushed up out of the floor: a low, broken ring, higher behind her than in front
+        for (let i = 0; i < 16; i++) {
+          const a = i * 2.39996;
+          const r = (form === "hero" ? 0.24 : 0.3) + 0.2 * ((i * 0.618) % 1);
+          const behind = 0.5 - 0.5 * Math.cos(a);
+          const high = (0.2 + 0.2 * ((i * 0.377) % 1) + 0.26 * behind) * (i % 3 ? 1.25 : 0.8);
+          const up = clamp(solid * 1.5 - 0.5 * ((i * 0.271) % 1), 0, 1);
+          const turn = heading + a;
+          fx.pieces.put(i % 3 ? "ice-blade" : "ice-cluster", pos.x + Math.sin(turn) * r, -high * (1.05 - 0.75 * up), pos.z + Math.cos(turn) * r, high, { turn, lean: 0.3 + 0.35 * ((i * 0.53) % 1), wide: i % 3 ? 1.3 : 1 });
         }
       }
       // Steps
