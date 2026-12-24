@@ -1,0 +1,14 @@
+{
+  "assets": [
+    {
+      "picture": "Korbi's picture for the app icon",
+      "korbi": "sent by Korbi on 2026-12-24, only scaled",
+      "files": [
+        "public/icons/icon-48.png",
+        "public/icons/icon-180.png",
+        "public/icons/icon-192.png",
+        "public/icons/icon-512.png"
+      ]
+    }
+  ]
+}
