@@ -143,6 +143,7 @@ export function createHouses(scene, kit) {
       mesh.castShadow = piece !== "floor";
       mesh.receiveShadow = true;
       mesh.userData.base = part.matrix ?? new THREE.Matrix4();
+      for (let i = 0; i < entries.length; i++) mesh.setColorAt(i, new THREE.Color(1, 1, 1));
       scene.add(mesh);
       return mesh;
     }));
@@ -164,6 +165,17 @@ export function createHouses(scene, kit) {
 
   let inside = null;
   return {
+    /** Blackens a house, 0 to 1. Its roof the most. */
+    char(house, k) {
+      const tint = new THREE.Color();
+      for (const entry of house.pieces) {
+        const left = 1 - k * (entry.part === "roof" ? 0.86 : 0.6);
+        for (const mesh of meshes.get(entry.piece) ?? []) {
+          mesh.setColorAt(entry.index, tint.setRGB(left, left * 0.97, left * 0.95));
+          mesh.instanceColor.needsUpdate = true;
+        }
+      }
+    },
     houses,
     walls,
     find: (id) => houses.find((h) => h.id === id),

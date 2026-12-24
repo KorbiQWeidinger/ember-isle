@@ -76,13 +76,14 @@ function tufts(ground) {
 }
 
 /** Leaves cut out of a picture, lit from both sides. */
-function leaves(material, time) {
+function leaves(material, time, snow) {
   material.alphaTest = 0.45;
   material.alphaToCoverage = true;
   material.side = THREE.DoubleSide;
   material.roughness = 1;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wind = time;
+    shader.uniforms.snow = snow;
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float wind;").replace("#include <project_vertex>", /* glsl */ `
       #ifdef USE_INSTANCING
         vec3 rooted = (instanceMatrix * vec4(transformed, 1.0)).xyz - instanceMatrix[3].xyz;
@@ -91,6 +92,8 @@ function leaves(material, time) {
       #endif
       #include <project_vertex>`);
     shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float snow;")
+      .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.45, 0.52), snow * 0.7 * smoothstep(-0.1, 0.8, dot(normalize(vNormal), normalize(viewMatrix[1].xyz))));")
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.0);\nmaterial.specularF90 = 0.0;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.12;");
@@ -119,7 +122,7 @@ export function createWoods(scene, models, ground) {
     for (const { material } of levels) {
       if (prepared.has(material)) continue;
       prepared.add(material);
-      if (small || /^(oak|pine)/.test(kind)) leaves(material, time);
+      if (small || /^(oak|pine)/.test(kind)) leaves(material, time, ground.snow);
     }
     const make = (level, caster) => {
       const mesh = new THREE.InstancedMesh(level.geometry, level.material, list.length);

@@ -59,6 +59,12 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
   let pause = 0; // s until the next line
   let speaking = null; // the line
 
+  /** Sends someone somewhere, in a straight line that slides along walls. then: at the end. */
+  function send(person, x, z, pace = 1.6, then = null) {
+    person.goal = { x, z, pace, then, time: 0 };
+    person.play?.(pace > 2.5 && person.moves.run ? "run" : "walk");
+  }
+
   function stop() {
     voice.stop();
     partner?.play?.("idle");
@@ -67,6 +73,16 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
   return {
     people,
     find: (id) => people.find((p) => p.id === id),
+    send,
+    quiet: false, // nobody starts to talk by themselves
+    /** Puts someone somewhere at once. */
+    put(id, x, z, turn = 0, y = 0) {
+      const p = this.find(id);
+      Object.assign(p, { goal: null, rest: turn, heading: turn, gone: false, lying: 0, house: undefined });
+      p.pos.set(x, y, z);
+      p.play?.("idle");
+      return p;
+    },
     get partner() {
       return partner;
     },
@@ -83,20 +99,20 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
       for (const p of people) {
         const [dx, dz] = [pos.x - p.pos.x, pos.z - p.pos.z];
         const d = Math.hypot(dx, dz);
-        if (p.pos.y < 0.3 && d < 0.3 + room && d > 1e-4) {
+        if (p.pos.y < 0.3 && !p.gone && !p.lying && d < 0.3 + room && d > 1e-4) {
           pos.x = p.pos.x + (dx / d) * (0.3 + room);
           pos.z = p.pos.z + (dz / d) * (0.3 + room);
         }
       }
     },
-    update(dt, her, { inside }) {
+    update(dt, her, { inside }, place = null) {
       const far = (p) => Math.hypot(p.pos.x - her.pos.x, p.pos.z - her.pos.z);
       if (partner && far(partner) > LOSE) {
         if (speaking) partner.next = partner.lines.indexOf(speaking); // said again when she comes back
         stop();
       }
       if (!partner) {
-        const near = people.filter((p) => p.next < p.lines.length && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === (p.house ?? null)).sort((a, b) => far(a) - far(b))[0];
+        const near = people.filter((p) => !this.quiet && !p.gone && !p.goal && p.next < p.lines.length && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === (p.house ?? null)).sort((a, b) => far(a) - far(b))[0];
         if (near) {
           partner = near;
           pause = 0.25;
@@ -120,13 +136,31 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
         }
       }
       for (const p of people) {
+        if (p.goal) {
+          const { goal } = p;
+          const [dx, dz] = [goal.x - p.pos.x, goal.z - p.pos.z];
+          const left = Math.hypot(dx, dz);
+          p.rest = Math.atan2(dx, dz);
+          goal.time += dt;
+          if (left < 0.4 || goal.time > 20) {
+            p.goal = null;
+            p.play?.("idle");
+            goal.then?.(p);
+          } else {
+            const go = Math.min(left, goal.pace * dt);
+            p.pos.x += (dx / left) * go;
+            p.pos.z += (dz / left) * go;
+            place?.keepInside(p.pos, 0.25);
+          }
+        }
         // Whoever is near looks at her
         const d = far(p);
-        const want = p === partner || (d < 3 && !partner) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
+        const want = p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         p.root.position.copy(p.pos);
-        p.root.rotation.y = p.heading;
-        p.root.visible = d < 60;
+        p.fallen = (p.fallen ?? 0) + ((p.lying ?? 0) - (p.fallen ?? 0)) * Math.min(1, dt * 6);
+        p.root.rotation.set(-p.fallen * 1.5, p.heading, 0, "YXZ");
+        p.root.visible = d < 60 && !p.gone;
         if (d < 45) p.mixer?.update(dt);
       }
     },

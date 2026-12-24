@@ -51,14 +51,15 @@ export function createGround(scene, { grass, earth, paving }) {
   const mask = new THREE.CanvasTexture(canvas);
   mask.flipY = false;
   mask.colorSpace = THREE.NoColorSpace;
+  const snow = { value: 0 };
   const material = new THREE.MeshStandardMaterial({ roughness: 1, map: grass });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { mask: { value: mask }, earth: { value: earth }, paving: { value: paving } });
+    Object.assign(shader.uniforms, { snow, mask: { value: mask }, earth: { value: earth }, paving: { value: paving } });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nuniform sampler2D mask, earth, paving;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nuniform sampler2D mask, earth, paving;\nuniform float snow;")
       .replace("#include <map_fragment>", /* glsl */ `
         vec3 marks = texture2D(mask, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).rgb;
         vec3 meadow = texture2D(map, vPlace / 5.0).rgb;
@@ -70,12 +71,16 @@ export function createGround(scene, { grass, earth, paving }) {
         vec3 stone = texture2D(paving, vPlace / 6.0).rgb;
         stone = mix(vec3(dot(stone, vec3(0.33))), stone, 0.3) * vec3(1.12, 0.95, 0.80); // the temple's slabs, without its cold
         float paved = smoothstep(0.4, 0.62, marks.g + (rough - 0.2) * 0.3);
-        diffuseColor.rgb = mix(mix(meadow, soil, worn), stone, paved);`);
+        diffuseColor.rgb = mix(mix(meadow, soil, worn), stone, paved);
+        // It lies on the grass first, less where people walk, and ash is in it
+        float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 + paved * 0.22 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);`);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2), material);
   mesh.receiveShadow = true;
   scene.add(mesh);
   return {
+    snow, // uniform, 0 to 1
     /** How free of grass a place is, 0 to 1. */
     bare(x, z) {
       const u = Math.floor(((x - MIDDLE.x) / SIZE + 0.5) * PIXELS);

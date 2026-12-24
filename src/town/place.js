@@ -1,12 +1,15 @@
 // The world of the opening: light, sky, ground, woods, wall and houses, and where one can walk.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { createSnow } from "../boss/place.js";
 import { createGround } from "./ground.js";
 import { createHouses } from "./kit.js";
-import { BASE, CRYSTAL, GATE, HOOKS, RIDGE, TOWN } from "./plan.js";
+import { KIT, BASE, CRYSTAL, GATE, HOOKS, RIDGE, TOWN } from "./plan.js";
 import { createWoods, offPath, offTown } from "./woods.js";
 
 const { clamp, lerp } = THREE.MathUtils;
+
+const FLAMES = 16; // on each burning roof
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
 const HOURS = [
@@ -89,7 +92,42 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
   scene.add(glow);
   many(new THREE.CylinderGeometry(0.05, 0.08, 2.6, 6).translate(0, 1.3, 0), wood, HOOKS.map(({ x, z }) => [x, 0, z]));
   for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.12 });
-  const lamps = many(new THREE.BoxGeometry(0.26, 0.36, 0.26), plain(0xffd9a0, { emissive: 0xffa040, emissiveIntensity: 1.5 }), HOOKS.filter((h) => !h.empty).map(({ x, z }) => [x, 2.45, z]));
+  const lampShape = new THREE.BoxGeometry(0.26, 0.36, 0.26);
+  const lamps = HOOKS.filter((h) => !h.empty).map(({ x, z }) => ({ x, z, lit: true }));
+  const lampSpots = lamps.map(({ x, z }) => [x, 2.45, z]);
+  const burning = many(lampShape, plain(0xffd9a0, { emissive: 0xffa040, emissiveIntensity: 1.5 }), lampSpots);
+  const dark = many(lampShape, plain(0x4a4038), lampSpots);
+  const none = new THREE.Matrix4().makeScale(0, 0, 0);
+  function light(i, on) {
+    lamps[i].lit = on;
+    const at = new THREE.Matrix4().setPosition(...lampSpots[i]);
+    burning.setMatrixAt(i, on ? at : none);
+    dark.setMatrixAt(i, on ? none : at);
+    burning.instanceMatrix.needsUpdate = dark.instanceMatrix.needsUpdate = true;
+  }
+  lamps.forEach((_, i) => light(i, true));
+  // The lantern for the empty hook, at first in her hands
+  const last = new THREE.Mesh(lampShape, plain(0xffd9a0, { emissive: 0xffa040, emissiveIntensity: 1.5 }));
+  last.visible = false;
+  scene.add(last);
+  // The gate has two leaves
+  const leaves = [-1, 1].map((side) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(GATE.half + 0.05, 3.7, 0.16).translate(-side * (GATE.half / 2), 1.85, 0), wood);
+    leaf.position.set(GATE.x + side * GATE.half, 0, gateZ);
+    leaf.castShadow = leaf.receiveShadow = true;
+    scene.add(leaf);
+    return { leaf, side };
+  });
+  // Two lights for the fires that are nearest to her; they stay in the scene, because a new light compiles every shader again
+  const fireLights = [0, 1].map(() => {
+    const l = new THREE.PointLight(0xff7a30, 0, 22, 1.5);
+    scene.add(l);
+    return l;
+  });
+  const fires = new Map(); // house -> how strongly it burns, 0 to 1
+  let time = 0;
+  const flakes = createSnow();
+  scene.add(flakes.points);
   many(new THREE.DodecahedronGeometry(7, 1).scale(2.4, 1, 0.8), stone, [[RIDGE.x, 3, RIDGE.z], [RIDGE.x - 22, 1, RIDGE.z - 3], [RIDGE.x + 20, 0, RIDGE.z + 2]]);
 
   // ---- Walking
@@ -114,13 +152,20 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
     const town = offTown(x, z) + 0.35;
     const path = offPath(x, z);
     // The wall can only be passed at the gate.
-    const way = Math.abs(x - GATE.x) < GATE.half && z > 24 && z < 40 ? Math.abs(x - GATE.x) - GATE.half : 1;
+    const way = place.gate > 0.5 && Math.abs(x - GATE.x) < GATE.half && z > 24 && z < 40 ? Math.abs(x - GATE.x) - GATE.half : 1;
     const beyond = town > 0 && town < 1.2 ? 1 : path;
     return Math.min(town, beyond, way);
   };
 
   const place = {
-    ground, woods, houses, sun, crystal, lamps,
+    ground, woods, houses, sun, crystal, lamps, light, last, glow,
+    gate: 1, // how far it stands open
+    ember: 1, // how strongly the crystal burns
+    /** Sets a house on fire, or puts it out with k = 0. */
+    burn(id, k = 1) {
+      fires.set(houses.find(id), k);
+    },
+    fires,
     bowls: [], // fires she can warm herself at
     hour: 0,
     snow: 0,
@@ -161,7 +206,34 @@ export function createPlace(renderer, scene, { kit, models, textures }) {
       }
       return 1;
     },
-    update(dt, camera, her, walkers) {
+    update(dt, camera, her, walkers, pieces = null) {
+      time += dt;
+      for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.8;
+      crystal.scale.setScalar(0.55 + 0.45 * place.ember);
+      crystal.material.emissiveIntensity = 1.6 * place.ember;
+      glow.intensity = 26 * place.ember;
+      const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: Math.hypot(house.x - her.x, house.z - her.z) })).sort((a, b) => a.d - b.d);
+      fireLights.forEach((l, i) => {
+        const f = near[i];
+        l.intensity = f ? f.k * (75 + 10 * Math.sin(time * 11 + i) + 9 * Math.sin(time * 23 + i)) : 0;
+        if (f) l.position.set(lerp(f.house.x, her.x, 0.3), 4.5, lerp(f.house.z, her.z, 0.3));
+      });
+      if (pieces) for (const { house, k } of near.slice(0, 5)) {
+        // On both sides of the roof, from the ridge down
+        const { half, floors = 1 } = house.bodies[0];
+        for (let i = 0; i < FLAMES; i++) {
+          const s = ((i * 0.618) % 1) * 2 - 1;
+          const down = ((i * 0.38) % 1) * 0.85 * (i % 2 ? 1 : -1);
+          const p = house.toWorld(s * half, down * KIT.wide, floors * KIT.high + KIT.rise * (1 - Math.abs(down)) - 0.15);
+          const high = 2.2 + 1.1 * Math.sin(i * 5.1) + 0.35 * Math.sin(time * 5 + i * 1.7);
+          pieces.put("flame-tall", p.x, p.y, p.z, k * high, { turn: time * 0.7 + i, wide: 1.15 });
+        }
+      }
+      ground.snow.value = place.snow;
+      flakes.points.visible = place.snow > 0 && !houses.inside;
+      flakes.uniforms.snowTime.value = time * 0.6;
+      flakes.uniforms.middle.value.copy(her);
+      flakes.uniforms.high.value = innerHeight * Math.min(devicePixelRatio, 2);
       const [a, b, k] = [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const color = (into, name) => into.set(a[name]).lerp(new THREE.Color(b[name]), k);
       const value = (name) => lerp(a[name], b[name], k);

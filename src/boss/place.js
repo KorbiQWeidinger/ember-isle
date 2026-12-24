@@ -44,7 +44,7 @@ function createSky(top) {
   return { mesh, uniforms };
 }
 
-function createSnow() {
+export function createSnow() {
   const COUNT = 1400;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(Float32Array.from({ length: COUNT * 3 }, () => Math.random()), 3));

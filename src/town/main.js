@@ -6,9 +6,11 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { createEffects } from "../boss/effects.js";
+import { createHazards } from "../boss/foe.js";
 import { createInput } from "../boss/input.js";
 import { PIECES } from "../boss/pieces.js";
 import { createPlayer } from "../boss/player.js";
@@ -20,8 +22,10 @@ import { standInKit } from "./kit.js";
 import lines from "./lines.json";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
-import { START } from "./plan.js";
+import { RIDGE } from "./plan.js";
+import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
+import { createWolves } from "./wolves.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -63,18 +67,11 @@ const step = (x) => {
   return x;
 };
 
-/** A body that is never there: she does not know the fox yet. */
-function noFox() {
-  const nothing = () => 0;
-  const value = () => ({ value: 0 });
-  return { actor: { root: new THREE.Group(), play: nothing, stop: nothing, has: () => false, length: nothing }, skin: { gone: value(), frost: value(), flash: value() }, moves: { run: 0, blows: [] }, update: nothing };
-}
-
 async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
   const STANDINS = { halvard: "standin/elder", ferenc: "standin/innkeeper" };
   const PICTURES = { grass: "standin/grass.webp", earth: "standin/path.webp" };
-  all = 4 + PIECES.length + 3 + 5 + 40;
+  all = 6 + PIECES.length + 3 + 5 + 40;
   const picture = async (url) => {
     const t = await stock.picture(url);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -86,9 +83,10 @@ async function start() {
   const pieces = {};
   const textures = {};
   const people = {};
-  const [cast, maja, ...models] = await Promise.all([
-    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: null, times, ready: step, who: ["hero"] }),
+  const [cast, rival, wolf, ...models] = await Promise.all([
+    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: null, times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
+    glb(town("standin/ice-wolf.glb")),
     ...["trees", "world", "plants"].map((name) => glb(town(`standin/${name}.glb`))),
     ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
@@ -101,8 +99,14 @@ async function start() {
       textures.maja = t;
     }),
   ]);
-  maja.scene.traverse((o) => o.isMesh && (o.material.map = textures.maja));
-  people.maja = maja;
+  // Until Maja has a model of her own, she is Sunna as she was before the ice
+  const red = clone(rival.scene);
+  red.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    o.material.map = textures.maja;
+  });
+  people.maja = { scene: red, animations: rival.animations };
   textures.sky.wrapT = THREE.ClampToEdgeWrapping;
 
   const sound = createSound(camera);
@@ -111,13 +115,38 @@ async function start() {
   const fx = createEffects(scene, pieces);
   const input = createInput(renderer.domElement);
   const cam = createCamera(camera, place);
-  const player = createPlayer({ hero: cast.hero, fox: noFox(), place, fx, sound, rumble: input.rumble });
-  cast.hero.armed = false; // sword and shield come later, from Kol
+  const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
   const voice = createVoice(sound);
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
   const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice });
   const walk = place.keepInside;
   place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
+
+  const can = { sword: false, fox: false }; // both come in the course of the story
+  const veil = { dark: 0, shown: -1 };
+  const shake = (power, at) => cam.shake(power, at);
+  const hazards = createHazards({ player, fx, sound, shake });
+  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf);
+  const sunna = rival.scene;
+  const sunnaMoves = new THREE.AnimationMixer(sunna);
+  sunnaMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();
+  sunna.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
+  sunna.visible = false;
+  scene.add(sunna);
+  const game = {
+    player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, shake, veil, can,
+    sunna: { show: (on) => (sunna.visible = on) },
+    become: false, // she turns into the fox without being asked
+  };
+  const story = createStory(game, () => (location.href = import.meta.env.BASE_URL));
+  let standstill = 0;
+  function onLand(blow) {
+    if (!wolves.strike(blow)) return;
+    sound.play("sword-hit-full");
+    standstill = 0.06;
+    shake(0.3);
+    input.rumble(0.6, 110);
+  }
 
   let paused = false;
   function pause(on) {
@@ -138,16 +167,32 @@ async function start() {
     }
     if (wishes.pause) return pause(true);
     // What she cannot do yet
-    if (!cast.hero.armed) wishes.strike = wishes.shield = false;
-    wishes.change = false;
-    if (player.airborne) wishes.jump = false;
-    player.update(real, wishes, cam.yaw, { foe: null, free: true, onLand() {} });
+    const dt = standstill > 0 ? real * 0.07 : real;
+    standstill -= real;
     voice.update(real);
-    crowd.update(real, player, place.houses);
-    fx.update(real);
+    story.update(dt, wishes);
+    const { watching } = story;
+    const act = watching ? { x: 0, y: 0 } : { ...wishes };
+    cast.hero.armed = can.sword;
+    if (!can.sword) act.strike = act.shield = false;
+    if (!can.fox) {
+      act.change = false;
+      if (player.airborne) act.jump = false;
+    }
+    if (game.become) act.change = true;
+    player.update(dt, act, cam.yaw, { foe: wolves.nearest(), free: !watching || game.become, onLand });
+    game.become = false;
+    wolves.update(dt);
+    fx.trail(cast.hero.edge);
+    hazards.update(dt);
+    crowd.update(dt, player, place.houses, place);
+    if (sunna.visible) sunnaMoves.update(dt);
+    fx.update(dt);
     cam.update(real, { player, input: wishes, partner: crowd.partner });
-    place.update(real, camera, player.pos, crowd.people);
-    fx.pieces.flush(real);
+    place.update(dt, camera, player.pos, crowd.people, fx.pieces);
+    fx.pieces.flush(dt);
+    if (veil.dark !== veil.shown) $("veil").style.opacity = veil.shown = veil.dark;
+    sound.loop("fire", [...place.fires.values()].some((k) => k > 0.1) ? 0.3 : 0);
     sound.loop("wind", place.houses.inside ? 0.05 : 0.16);
     sound.update();
   }
@@ -156,18 +201,20 @@ async function start() {
   const coming = stock.want([], step);
   all = done + stock.missing;
   await coming;
-  player.place(START.x, START.z, START.turn);
-  cam.place(player);
+  story.begin(params.get("at") ?? "woods");
   step1(1 / 60);
+  // What comes later is compiled now, so that nothing stutters when it first comes into view
+  const hidden = [];
+  scene.traverse((o) => !o.visible && hidden.push(o));
+  for (const o of hidden) o.visible = true;
   await renderer.compileAsync(scene, camera);
+  for (const o of hidden) o.visible = false;
   draw();
   $("loading").classList.add("done");
-  $("veil").style.transition = "opacity 1.2s";
-  $("veil").style.opacity = 0;
   setTimeout(() => $("loading").remove(), inspect ? 0 : 2300);
   if (inspect) {
     // For tools/town/: the clock is turned by hand.
-    window.town = { THREE, scene, camera, renderer, player, cam, place, crowd, fx, input, cast, stock, voice, step: step1, draw };
+    window.town = { story, wolves, can, veil, sound, hazards, THREE, scene, camera, renderer, player, cam, place, crowd, fx, input, cast, stock, voice, step: step1, draw };
     return;
   }
   stock.calm();

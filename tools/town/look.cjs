@@ -1,10 +1,10 @@
 // Pictures of the opening without a graphics card.
-// usage: node tools/town/look.cjs <folder> <views.json | '[{"name":"gate","at":[0,40],"turn":180}]'> [width height]
+// usage: node tools/town/look.cjs <folder> <views.json | '[{"name":"gate","at":[0,40],"turn":180}]'> [width height] [chapter]
 // A view: at, turn: where she stands. from, to: camera instead of the game's own. seconds: to let pass first. run: code with `town`.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
-const [, , out, list, width = "1280", height = "720"] = process.argv;
+const [, , out, list, width = "1280", height = "720", at = "woods"] = process.argv;
 const root = path.resolve(__dirname, "../..");
 const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : list);
 
@@ -16,7 +16,7 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
   const page = await browser.newPage({ viewport: { width: +width, height: +height } });
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && console.log("!", m.text().slice(0, 900)));
   page.on("pageerror", (e) => console.log("ERROR", e.stack.slice(0, 900)));
-  await page.goto(`http://localhost:${server.httpServer.address().port}/town/?inspect`);
+  await page.goto(`http://localhost:${server.httpServer.address().port}/town/?inspect&at=${at}`);
   await page.waitForFunction(() => window.town || !document.getElementById("trouble").hidden, null, { timeout: 100000, polling: 300 });
   if (!(await page.evaluate(() => Boolean(window.town)))) process.exit(1);
   fs.mkdirSync(out, { recursive: true });
