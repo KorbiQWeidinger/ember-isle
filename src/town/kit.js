@@ -123,7 +123,12 @@ export function createHouses(scene, kit) {
         house.pieces.push(entry);
         house.doors.push(entry);
         house.door = house.toWorld(x, W);
+        house.gap = x;
+        house.hall = house.toWorld(x, W - 1.1); // where one stands after coming in
         house.step = house.toWorld(x, W + 1.6); // where one stands in front of it
+        house.out = house.toWorld(x, W + 2.7); // where one stands after coming out, with room for the camera
+        block(x, W, W / 2, 0.1);
+        walls.at(-1).door = true; // only the camera doesn't get through
       }
     }
     house.door ??= house.toWorld(0, W);
@@ -158,6 +163,7 @@ export function createHouses(scene, kit) {
     }));
     for (const entry of entries) entry.tint = new THREE.Color(1, 1, 1);
   }
+  let inside = null;
   const changed = new Set(lists.keys()); // pieces to be written anew
   function show(entry, on) {
     entry.shown = on;
@@ -168,6 +174,8 @@ export function createHouses(scene, kit) {
       const list = meshes.get(piece);
       const n = list.map(() => 0);
       for (const { house, part, shown, matrix, tint } of lists.get(piece)) {
+        // In a room one sees that room and nothing else, and without the wall one looks through
+        if (inside && (house !== inside || part === "roof" || part === "front")) continue;
         if (!shown || (part === "room" && !house.near)) continue;
         const level = Math.min(list.length - 1, house.level ?? 0);
         list[level].setColorAt(n[level], tint);
@@ -187,8 +195,10 @@ export function createHouses(scene, kit) {
     for (const entry of house.pieces) show(entry, true);
   }
 
-  let inside = null;
+  const was = new THREE.Vector3(NaN);
   return {
+    drawn: new Set([...meshes.values()].flat()),
+    shut: false, // nobody gets in
     /** Blackens a house, 0 to 1. Its roof the most. */
     char(house, k) {
       for (const entry of house.pieces) {
@@ -211,14 +221,47 @@ export function createHouses(scene, kit) {
         return house.bodies.some(({ half }) => Math.abs(p.x) < half + more && Math.abs(p.z) < W + more);
       }) ?? null;
     },
+    /** From now on she is in this house, or outside with null. */
+    enter(house) {
+      house = house?.gap === undefined ? null : house; // the forge is open, there is no room
+      if (house === inside) return;
+      inside = house;
+      for (const piece of lists.keys()) changed.add(piece);
+    },
+    /** She has come through a door. */
+    arrive(pos) {
+      was.copy(pos);
+    },
+    /** The door she is walking through right now: { house, to: the room or null }. heading: where she looks. */
+    crossing(her, heading) {
+      if (inside) {
+        const p = inside.toLocal(her.x, her.z);
+        const out = Math.cos(heading - inside.turn) > 0.35;
+        return out && p.z > W - 0.62 && Math.abs(p.x - inside.gap) < 1.1 ? { house: inside, to: null } : null;
+      }
+      const house = houses.find((h) => {
+        if (h.gap === undefined || Math.hypot(her.x - h.door.x, her.z - h.door.z) > 1.2) return false;
+        const p = h.toLocal(her.x, her.z);
+        return p.z < W + 0.4 && Math.abs(p.x - h.gap) < 0.8;
+      });
+      return house && Math.cos(heading - house.turn) < -0.35 ? { house, to: house } : null;
+    },
+    /** With the doors shut she stays in front of them. */
+    keepOut(pos) {
+      for (const h of houses) {
+        if (h.gap === undefined || Math.hypot(pos.x - h.door.x, pos.z - h.door.z) > 1.5) continue;
+        const p = h.toLocal(pos.x, pos.z);
+        if (Math.abs(p.x - h.gap) > 0.8 || p.z > W + 0.45) continue;
+        const out = h.toWorld(p.x, W + 0.45);
+        pos.x = out.x;
+        pos.z = out.z;
+      }
+    },
     /** walkers: everybody who opens a door by coming close to it. */
     update(dt, her, walkers = []) {
-      // Once in, she is in until she is well out again, so that nothing flickers on the doorstep.
-      const now = this.at(her.x, her.z, inside ? 0.35 : -0.3);
-      if (now !== inside) {
-        for (const house of [inside, now]) if (house) for (const entry of house.pieces) if (["roof", "front"].includes(entry.part)) show(entry, house !== now);
-        inside = now;
-      }
+      // The story has put her somewhere else: no way through a door
+      if (!(was.distanceTo(her) < 1.2)) this.enter(this.at(her.x, her.z));
+      was.copy(her);
       for (const house of houses) {
         const away = Math.hypot(her.x - house.x, her.z - house.z);
         const level = away > FAR + (house.level ? -1 : 1) ? 1 : 0;
@@ -229,7 +272,7 @@ export function createHouses(scene, kit) {
           for (const entry of house.pieces) changed.add(entry.piece);
         }
         if (!house.doors.length) continue;
-        const near = [her, ...walkers].some((p) => Math.hypot(p.x - house.door.x, p.z - house.door.z) < 2.1);
+        const near = [...(this.shut ? [] : [her]), ...walkers].some((p) => Math.hypot(p.x - house.door.x, p.z - house.door.z) < 2.1);
         const open = THREE.MathUtils.clamp(house.open + (near ? dt * 2.6 : -dt * 1.6), 0, 1);
         if (open === house.open) continue;
         house.open = open;

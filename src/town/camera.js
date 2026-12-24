@@ -27,9 +27,11 @@ export function createCamera(camera, place) {
     },
     place(player, turn = player.heading + Math.PI) {
       yaw = turn;
-      pitch = 0.2;
-      short = 1;
+      pitch = place.houses.inside ? 0.62 : 0.2;
+      dist = place.houses.inside ? 6.4 : 4.2;
       target.set(player.pos.x, 0.95, player.pos.z);
+      seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+      short = place.houses.inside ? 1 : place.clearView(target, seat);
       scene = null;
       lead = 0;
     },

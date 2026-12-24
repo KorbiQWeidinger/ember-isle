@@ -20,9 +20,11 @@ const HOURS = [
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ];
 
+const OUT = 1; // layer
 const GOLD = new THREE.Color(0xffbd6b);
 
 export function createPlace(renderer, scene, { kit, flake, textures }) {
+  const before = new Set(scene.children);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
@@ -146,8 +148,9 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     return [p.x, y, p.z, i * 1.3, 0.45];
   });
   const burning = many("lamp", lampSpots);
-  const dark = many("lamp", [...lampSpots, ...unlit]);
-  dark.material = darkLook;
+  const dark = many("lamp", lampSpots);
+  const wares = many("lamp", unlit);
+  dark.material = wares.material = darkLook;
   const none = new THREE.Matrix4().makeScale(0, 0, 0);
   function light(i, on) {
     lamps[i].lit = on;
@@ -208,6 +211,11 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     return Math.min(town, beyond, way);
   };
 
+  // Everything out of doors is on a layer of its own, which the camera does not see from a room
+  const SKY = scene.background.clone();
+  const DARK = new THREE.Color(0x0a0706);
+  for (const o of scene.children) if (!o.isLight && !houses.drawn.has(o) && o !== wares && !before.has(o)) o.traverse((part) => part.layers.set(OUT));
+
   const place = {
     ground, woods, houses, sun, crystal, lamps, light, last, glow,
     gate: 1, // how far it stands open
@@ -229,7 +237,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
         pos.x = s.x + (dx / d) * (s.r + room);
         pos.z = s.z + (dz / d) * (s.r + room);
       }
-      for (const wall of houses.walls) if (Math.abs(wall.x - pos.x) < 3 && Math.abs(wall.z - pos.z) < 3) outOfBox(pos, room, wall);
+      for (const wall of houses.walls) if (!wall.door && Math.abs(wall.x - pos.x) < 3 && Math.abs(wall.z - pos.z) < 3) outOfBox(pos, room, wall);
       // Back over the edge the way it slopes
       for (let i = 0; i < 6; i++) {
         const out = outside(pos.x, pos.z) + room * 0.6;
@@ -263,14 +271,21 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.75;
       crystal.scale.setScalar(0.55 + 0.45 * place.ember);
       crystal.material.emissiveIntensity = 1.6 * place.ember;
-      glow.intensity = 26 * place.ember;
+      const room = houses.inside;
+      if (room) camera.layers.disable(OUT);
+      else camera.layers.enable(OUT);
+      scene.background.copy(room ? DARK : SKY);
+      // In a room the crystal's light is the daylight that comes in at the door
+      glow.position.copy(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
+      glow.color.set(room ? 0xffe2b8 : 0xff8a3c);
+      glow.intensity = room ? 9 : 26 * place.ember;
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: Math.hypot(house.x - her.x, house.z - her.z) })).sort((a, b) => a.d - b.d);
       fireLights.forEach((l, i) => {
         const f = near[i];
         l.intensity = f ? f.k * (75 + 10 * Math.sin(time * 11 + i) + 9 * Math.sin(time * 23 + i)) : 0;
         if (f) l.position.set(lerp(f.house.x, her.x, 0.3), 4.5, lerp(f.house.z, her.z, 0.3));
       });
-      if (pieces) for (const { house, k } of near.slice(0, 5)) {
+      if (pieces && !room) for (const { house, k } of near.slice(0, 5)) {
         // On both sides of the roof, from the ridge down
         const { half, floors = 1 } = house.bodies[0];
         for (let i = 0; i < FLAMES; i++) {

@@ -63,6 +63,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     return person;
   });
 
+  const roomOf = (p) => (p.house && houses.find(p.house).gap !== undefined ? p.house : null); // the forge is open
   let partner = null; // whom she talks to
   let pause = 0; // s until the next line
   let speaking = null; // the line
@@ -116,14 +117,14 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     },
     update(dt, her, { inside }, place = null) {
       const far = (p) => Math.hypot(p.pos.x - her.pos.x, p.pos.z - her.pos.z);
-      if (partner && far(partner) > LOSE) {
+      if (partner && (far(partner) > LOSE || roomOf(partner) !== (inside?.id ?? null))) {
         if (speaking && speaking !== partner.again) partner.next = partner.lines.indexOf(speaking); // said again when she comes back
         stop();
       }
       for (const p of people) if (p !== partner && p.next >= p.lines.length && far(p) > LOSE) p.missed = true;
       const words = (p) => p.lines[p.next] ?? (this.greets && p.missed ? p.again : undefined);
       if (!partner) {
-        const near = people.filter((p) => !this.quiet && !p.gone && !p.goal && words(p) && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === (p.house ?? null)).sort((a, b) => far(a) - far(b))[0];
+        const near = people.filter((p) => !this.quiet && !p.gone && !p.goal && words(p) && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === roomOf(p)).sort((a, b) => far(a) - far(b))[0];
         if (near) {
           partner = near;
           pause = 0.25;
@@ -175,7 +176,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
           p.play("fall", { fade: 0.12, once: true });
         }
         p.root.rotation.y = p.heading;
-        p.root.visible = d < 45 && !p.gone;
+        p.root.visible = !p.gone && (inside ? p.house === inside.id : d < (roomOf(p) ? 9 : 45)); // behind a door only from near
         if (!p.root.visible) continue;
         p.mixer.update(dt);
         if (p.pole) { // stands upright on the ground wherever her hand is

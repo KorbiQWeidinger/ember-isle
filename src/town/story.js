@@ -92,10 +92,9 @@ export function createStory(game, leave) {
     crowd.put("jory", 0.9, 26.6, Math.PI);
   }
   /** The first time she comes out of the door: the town lies before her. */
-  function* stepOut(home) {
+  function* stepOut() {
     while (houses.inside || crowd.partner) yield;
     place.snow = 0.15; // the first flakes
-    cam.place(player, home.turn + Math.PI);
     yield* say("wake-2");
   }
   /** As the attack left it. */
@@ -112,6 +111,7 @@ export function createStory(game, leave) {
     crowd.send(p, inn.step.x, inn.step.z, pace, () => (p.gone = true));
   }
   function setUpAttack() {
+    houses.shut = true;
     crowd.stop();
     crowd.quiet = true;
     place.hour = 1;
@@ -166,7 +166,7 @@ export function createStory(game, leave) {
       cam.show(null);
       lookOn(false);
       crowd.quiet = false;
-      beside(stepOut(home));
+      beside(stepOut());
       yield* CHAPTERS.town();
     },
 
@@ -250,6 +250,7 @@ export function createStory(game, leave) {
 
     *feast() {
       chapter = "feast";
+      houses.shut = true; // until the morning
       stock.want(["wolves", "frozen", "fox-ice"]);
       lookOn(true);
       yield* dark(1);
@@ -617,6 +618,7 @@ export function createStory(game, leave) {
     /** Snow on ash. People speak again when she comes close, and now they tell her the truth. */
     *morning() {
       chapter = "morning";
+      houses.shut = false;
       stock.want(["fox-ice"]);
       wolves.clear();
       hazards.clear();
