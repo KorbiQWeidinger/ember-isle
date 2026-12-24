@@ -24,6 +24,7 @@ export function createStory(game, leave) {
   let losing = false;
   const byId = Object.fromEntries(lines.map((l) => [l.id, l]));
   const side = []; // routines that run beside the chapter
+  const speech = []; // The chapter and its side routines share one voice.
 
   function* wait(seconds, each) {
     for (let t = 0; t < seconds; t += dt) {
@@ -36,6 +37,8 @@ export function createStory(game, leave) {
   function* say(id, by = null) {
     const line = byId[id];
     if (!line) return;
+    speech.push(line);
+    while (speech[0] !== line || voice.speaking) yield;
     by?.play("talkhands");
     voice.say(line);
     for (let t = 0; voice.speaking; t += dt) {
@@ -44,6 +47,7 @@ export function createStory(game, leave) {
     }
     by?.play("stand");
     yield* wait(0.25);
+    speech.shift();
   }
   const beside = (what) => side.push(what);
   const lookOn = (on) => {
@@ -121,11 +125,21 @@ export function createStory(game, leave) {
     *woods() {
       player.place(START.x, START.z, START.turn);
       cam.place(player);
-      crowd.quiet = false;
+      crowd.quiet = true;
+      if (voice.hasOpening) {
+        veil.dark = 1;
+        lookOn(true);
+        yield* wait(0.65); // Let the browser resume audio before the first knock.
+        yield* knock();
+        for (const id of ["pro-1", "pro-2", "pro-3", "pro-4"]) yield* say(id);
+        yield* dark(0);
+        lookOn(false);
+      }
       yield* wait(2.5);
       yield* say("wood-1");
       while (player.pos.z > 48) yield;
       yield* say("wood-3");
+      crowd.quiet = false;
       yield* CHAPTERS.town();
     },
 
@@ -408,14 +422,15 @@ export function createStory(game, leave) {
         while (wolves.alive.length) yield;
         for (const [k, person] of people.entries()) {
           const p = crowd.put(person, house.door.x + k * 0.6, house.door.z, house.turn);
-          if (person !== "berta") flee(p.id, 3.2);
+          if (person !== "berta" && person !== "halvard") flee(p.id, 3.2);
         }
         player.thaw(1);
-        if (id === "workshop") beside(say("att-5", who("halvard")));
         if (id === "home") {
           // Berta does not run. She lights the way.
           const berta = who("berta");
           beside((function* () {
+            yield* say("att-5", who("halvard"));
+            flee("halvard", 3.2);
             yield* say("att-7", berta);
             const street = place.lamps.map((lamp, n) => ({ ...lamp, n })).filter((l) => l.z > 8).sort((a, b) => a.z - b.z);
             for (const lamp of street) {
@@ -435,8 +450,9 @@ export function createStory(game, leave) {
       const keeper = crowd.put("ferenc", inn.step.x - 0.4, inn.step.z + 1, inn.turn);
       const maja = crowd.put("maja", inn.step.x - 0.3, inn.step.z - 1.1, inn.turn);
       yield* glance(V(inn.step.x + 5, 2, inn.step.z + 2.5), V(inn.step.x - 0.4, 1.3, inn.step.z), 1.6);
-      beside(say("att-6", keeper));
-      while (far(inn.step.x, inn.step.z) > 3.2 || voice.speaking) yield;
+      while (speech.length) yield; // Let Halvard and Berta finish even if the last pack fell quickly.
+      yield* say("att-6", keeper);
+      while (far(inn.step.x, inn.step.z) > 3.2) yield;
       lookOn(true);
       cam.show({ from: V(maja.pos.x + 2.6, 1.5, maja.pos.z - 1.4), at: V(maja.pos.x, 1.2, maja.pos.z), rate: 2 });
       yield* say("att-8", maja);
@@ -620,12 +636,13 @@ export function createStory(game, leave) {
 
     /** The cold has won: once more from the last quiet moment. */
     *lost() {
-      sound.quiet();
+      side.length = 0;
+      speech.length = 0;
+      voice.stop();
       yield* wait(1.6);
       yield* dark(1);
       wolves.clear();
       hazards.clear();
-      side.length = 0;
       player.reset();
       yield* wait(0.3);
       routine = CHAPTERS[chapter]({ again: true });

@@ -40,9 +40,9 @@ export function createSound(camera, ctx = new AudioContext()) {
 
   const entry = (name) => list.sounds[name] ?? list.music[name] ?? list.loops[name] ?? list.lines[name];
   const files = (name) => entry(name)?.files ?? [entry(name)?.file ?? `${name}.mp3`];
-  function load(file) {
+  function load(file, url = address(`audio/${file}`)) {
     if (buffers.has(file)) return Promise.resolve(buffers.get(file));
-    const loading = fetch(address(`audio/${file}`))
+    const loading = fetch(url)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${file}`))))
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => (buffers.set(file, buffer), buffer));
@@ -99,7 +99,12 @@ export function createSound(camera, ctx = new AudioContext()) {
       } catch (error) {
         console.warn("No list of sounds", error);
       }
-      await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).flatMap(files)).map(load));
+      await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).flatMap(files)).map((file) => load(file)));
+    },
+    /** Town dialogue is bundled separately so the fight never fetches it. */
+    async loadLine(id, url) {
+      const buffer = await load(`${id}.mp3`, url);
+      return buffer.duration;
     },
     /** Loads a piece of music before it is needed. */
     fetch: (name) => load(files((coming = name))[0]).catch(() => {}),
@@ -121,7 +126,7 @@ export function createSound(camera, ctx = new AudioContext()) {
       source.start();
     },
     /** A spoken line. Returns the s it takes; the music steps back for it. */
-    say(name) {
+    say(name, who = name.split("-")[1]) {
       const buffer = ready(name);
       speaking?.stop();
       speaking = null;
@@ -129,7 +134,7 @@ export function createSound(camera, ctx = new AudioContext()) {
       const source = (speaking = new AudioBufferSourceNode(ctx, { buffer }));
       source.connect(voices);
       source.connect(ear);
-      speaker = name.split("-")[1];
+      speaker = who;
       source.onended = () => speaking === source && (speaking = null);
       source.start();
       return buffer.duration;
