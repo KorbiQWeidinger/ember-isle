@@ -33,13 +33,16 @@ export function createStock(renderer) {
   const kept = new Set(); // sets that stay from now on
   let hurry = true; // nobody is playing yet
   const borrowed = new Set(); // sets that are kept only for the moment, while the world stands still
+  const asleep = new Set(); // sets that are away for the moment, although the world needs them
+  let awake = true; // or on their way back
+  let carried = []; // the sets of what she holds or looks at
   let working = null;
 
   function keep(texture, blob, set = "always") {
     all.set(texture, { blob, set, here: false });
     return texture;
   }
-  const wanted = ({ set }) => set === "always" || kept.has(set) || borrowed.has(set) || near.has(set);
+  const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
 
   async function bring(texture, one) {
     const image = await unpack(one.blob, texture.flipY);
@@ -66,7 +69,7 @@ export function createStock(renderer) {
         next[1].here = true; // the fight goes on without it
       });
       step?.();
-      if (!hurry && !borrowed.size) await new Promise((done) => setTimeout(done, PAUSE));
+      if (!hurry && !borrowed.size && awake) await new Promise((done) => setTimeout(done, PAUSE));
     }
   }
 
@@ -130,6 +133,28 @@ export function createStock(renderer) {
     borrow(set) {
       borrowed.add(set);
       bringAll();
+    },
+    /** Only these of her things are needed now. */
+    carry(sets) {
+      carried = sets;
+      clear();
+      bringAll();
+    },
+    /** Away for the moment, to make room. wake() brings all of these back. */
+    rest(set) {
+      asleep.add(set);
+      awake = false;
+      clear();
+    },
+    wake() {
+      if (asleep.size) {
+        asleep.clear();
+        bringAll();
+      }
+      awake = !this.missing;
+    },
+    get resting() {
+      return !awake;
     },
     giveBack(set) {
       borrowed.delete(set);

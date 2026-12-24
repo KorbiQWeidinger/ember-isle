@@ -90,6 +90,39 @@ async function tryAll() {
   await go(0.05);
   is("key 2 takes the bow", belt.hand === "bow");
 
+  const right = innerWidth * 0.8;
+  finger("pointerdown", right, 90);
+  await new Promise((done) => setTimeout(done, 230));
+  for (let i = 1; i <= 7; i++) finger("pointermove", right - i * 6, 90);
+  await go(0.1);
+  is("with the bow a moving thumb only looks", player.drawn < 0);
+  await new Promise((done) => setTimeout(done, 400));
+  await go(0.4);
+  is("and draws once it rests", player.drawn > 0);
+  const { shoot } = boss.arrows;
+  let shots = 0;
+  boss.arrows.shoot = (...how) => (shots++, shoot(...how));
+  finger("pointerup", right - 42, 90);
+  await go(0.05);
+  is("lifting it shoots", shots === 1);
+  boss.arrows.shoot = shoot;
+  await go(1);
+  belt.find("lantern");
+  belt.take(3);
+  await go(0.1);
+  key("KeyJ");
+  await go(0.05);
+  is("a strike with the lantern is one with the sword", belt.hand === "sword" && struck());
+  await go(1);
+  const { foe } = boss.story;
+  const aloft = foe.aloft;
+  foe.aloft = true;
+  key("KeyJ");
+  await go(0.05);
+  is("a strike at one out of reach takes the bow", belt.hand === "bow");
+  foe.aloft = aloft;
+  await go(1);
+
   const root = boss.cast.hero.actor.root;
   const home = root.parent;
   key("Escape");
@@ -123,7 +156,7 @@ async function screen(browser, port, name) {
   page.on("console", (m) => m.type() === "error" && console.log("!", name, m.text().slice(0, 600)));
   page.on("pageerror", (e) => (failed++, console.log("ERROR", name, e.stack.slice(0, 900))));
   const open = async (query) => {
-    await page.goto(`http://localhost:${port}/?inspect&${query}`);
+    await page.goto(`http://localhost:${port}/?inspect&found&${query}`);
     await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 200 });
     await page.evaluate(() => document.getElementById("loading")?.remove());
   };

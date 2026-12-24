@@ -31,6 +31,22 @@ as it is in the fight, on a stone pedestal, and the four things on rune stones, 
 holds the scripts that split, level and reduce Meshy's originals: `parts.py`, `straight.py`, `reduce.py`, `pack.py`. Another thing needs an entry in
 `ITEMS` with its models. `node tools/boss/menu.cjs <folder>` tries all of it and takes pictures.
 
+What she holds decides what the buttons do (`player.hold`, from the belt). For now she has all four from the beginning (`START` in `belt.js`;
+`/?inspect&found` starts with the sword alone).
+
+| | Strike | Shield button held | Good for |
+| --- | --- | --- | --- |
+| Sword | three blows | shield | close fights, throwing ice back |
+| Bow | a quick shot, by itself at the enemy | draws; strike (on touch: lifting the thumb) shoots, fully drawn after 0.75 s | the dragon over the hall |
+| Hammer | three slow blows; a little more goes through armour, less in an opening | nothing | enemies that are not open: the last blow staggers them (`foe.stagger`) |
+| Lantern | takes the sword back and strikes | no slipping on ice; lights a bowl that has burnt out, each once | getting warm again |
+
+Striking while the dragon is out of reach (`foe.aloft`) makes her take the bow by herself: that is how one finds it without a word. Once he is
+down and she strikes right in front of him, she has back what she held before.
+`src/items/arrows.js` flies the arrows (`node tools/items/arrows.mjs` tries them without a picture). A burning bowl lights an arrow. The string
+is part of the bow's mesh and follows the arrow's nock (`createString` in `cast.js`). Hand places and times: `heroine.items` in `clips.json`.
+Pictures: only those of the thing in her hand are on the graphics card (`stock.carry`), all four while she chooses.
+
 ## Code
 
 `src/boss/story.js` leads through the chapters; enemies (`golem.js`, `rival.js`, `dragon.js` on `foe.js`) and story are

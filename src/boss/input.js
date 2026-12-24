@@ -1,8 +1,8 @@
 // What the player wants, from a controller, keyboard with mouse, or two thumbs. Nothing is drawn for it.
 // Controller: left stick runs, right stick looks, A jumps (again in the air: change form), X or RB strikes, LT or LB shield, Y changes form,
-//   the cross takes one of her four things.
+//   the cross takes one of her four things. With the bow LT draws and X or RT shoots; X alone is a quick shot.
 // Keyboard: WASD, mouse looks, Space jumps, left button or J strikes, right button or Shift shield, F changes form, 1 to 4 take a thing, Esc opens the menu.
-// Touch: left half runs. Right half: drag looks, tap strikes, flick up jumps (again in the air: change form), hold is the shield.
+// Touch: left half runs. Right half: drag looks, tap strikes, flick up jumps (again in the air: change form), hold is the shield. With the bow: hold draws and looks, lifting shoots, tap is a quick shot.
 // A thumb that rests on the heroine herself opens the ring of her four things (src/items/ring.js); a tap on her strikes like any other.
 import { createGamepad } from "../gamepad.js";
 
@@ -28,6 +28,7 @@ export function createInput(el, { ring, her }) {
   let turn = 0;
   let tilt = 0;
   let mouseShield = false;
+  let aims = false; // the thumb that holds also looks: she has the bow
   let looked = 0; // s since the player last turned the camera
   let device = matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
 
@@ -50,7 +51,7 @@ export function createInput(el, { ring, her }) {
     const body = her();
     if (body && !resting && Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.r) resting = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp };
     if (e.clientX < innerWidth / 2 && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
-    else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, mode: "open" };
+    else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, x1: e.clientX, y1: e.clientY, t1: e.timeStamp, moved: 0, mode: "open" };
   });
   el.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") {
@@ -86,11 +87,12 @@ export function createInput(el, { ring, her }) {
           pressed.add("jump");
         } else if (look.moved > STILL && (!quick || (!flick && look.moved > STILL * 2))) look.mode = "look";
       }
-      if (look.mode === "look") {
+      if (look.mode === "look" || (look.mode === "shield" && aims)) {
         turn += (e.clientX - look.x) * 0.008;
         tilt += (e.clientY - look.y) * 0.005;
         looked = 0;
       }
+      if (Math.hypot(e.clientX - look.x1, e.clientY - look.y1) > CALM / 2) Object.assign(look, { x1: e.clientX, y1: e.clientY, t1: e.timeStamp });
       look.x = e.clientX;
       look.y = e.clientY;
     }
@@ -112,6 +114,7 @@ export function createInput(el, { ring, her }) {
       if (e.type === "pointerup" && look.mode === "open" && e.timeStamp - look.t0 < HOLD) {
         if (look.moved <= STILL) pressed.add("strike");
       }
+      if (e.type === "pointerup" && look.mode === "shield") pressed.add("loose");
       look = null;
     }
   };
@@ -152,6 +155,9 @@ export function createInput(el, { ring, her }) {
       return device;
     },
     rumble: gamepad.rumble,
+    set aims(on) {
+      aims = on;
+    },
     /** x and y: where to, y towards the camera. turn and tilt: of the camera, in radians. looking: the player steers the camera. */
     read(dt) {
       rest();
@@ -165,6 +171,8 @@ export function createInput(el, { ring, her }) {
       }
       if (!x && !y) ({ x, y } = stick ?? pad);
       if (look?.mode === "open" && look.moved <= STILL && performance.now() - look.t0 > HOLD && look.id !== resting?.id) look.mode = "shield";
+      // With the bow she looks around first and draws as soon as the thumb rests
+      if (aims && look?.mode === "look" && performance.now() - look.t1 > REST) look.mode = "shield";
       looked += dt;
       const has = (name, ...buttons) => pressed.has(name) || buttons.some((b) => pad.pressed.has(b));
       // One push of the stick is one step in the menu
@@ -182,6 +190,7 @@ export function createInput(el, { ring, her }) {
         looking: looked < 1.2 || pad.looking,
         jump: has("jump", "A"),
         strike: has("strike", "X", "RB", "RT"),
+        loose: pressed.has("loose"), // the thumb that held has been lifted: the arrow flies
         change: has("change", "Y"),
         shield: mouseShield || down("ShiftLeft", "ShiftRight", "KeyK") || look?.mode === "shield" || pad.held.has("LT") || pad.held.has("LB"),
         pause: has("pause", "Menu"),
