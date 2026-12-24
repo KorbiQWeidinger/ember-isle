@@ -69,6 +69,14 @@ export function createStock(renderer) {
     }
   }
 
+  /** Off the graphics card. */
+  function away(texture, one) {
+    texture.dispose();
+    texture.source.data = null;
+    texture.version = 0;
+    one.here = false;
+  }
+
   return {
     /** For GLTFLoader.register(): takes the pictures out of a model without unpacking them. */
     plugin: (parser) => ({
@@ -101,13 +109,7 @@ export function createStock(renderer) {
     /** These sets are needed now or soon, all others go. step: called after each picture. Returns a promise of all being there. */
     want(sets, step) {
       near = new Set(sets);
-      for (const [texture, one] of all) {
-        if (!one.here || wanted(one)) continue;
-        texture.dispose();
-        texture.source.data = null;
-        texture.version = 0;
-        one.here = false;
-      }
+      for (const [texture, one] of all) if (one.here && !wanted(one)) away(texture, one);
       working = Promise.resolve(working).then(() => work(step));
       return working;
     },
@@ -116,6 +118,11 @@ export function createStock(renderer) {
       if (kept.has(set)) return;
       kept.add(set);
       working = Promise.resolve(working).then(() => work());
+    },
+    /** It need not stay any longer. */
+    drop(set) {
+      if (!kept.delete(set)) return;
+      for (const [texture, one] of all) if (one.here && !wanted(one)) away(texture, one);
     },
     /** Is all of this there? */
     has: (...sets) => [...all.values()].every((one) => one.here || !sets.includes(one.set)),

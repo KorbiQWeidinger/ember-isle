@@ -53,8 +53,10 @@ before that only a few tips break through. `loading-music.js` plays while the cr
 
 Unpacked, all pictures take about 1.2 GB on the graphics card, too much for a phone in one page. `src/boss/stock.js` keeps them packed,
 unpacks one at a time and hands it over. Each belongs to a set: `court`, `hall`, `dragon`, or none, then it stays (`SETS` in `main.js`).
-`story.js` asks for the sets of a chapter with `stock.want()`, for the next ones during the fight before, and waits with `there()` before
-they are seen. `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
+`story.js` asks for the sets of a chapter with `stock.want()` and waits with `there()` before they are seen. The most is needed while court and
+hall are both in the picture, at the open gate and in the ending, so nothing else may be there then: the hall comes only once the golem is
+beaten, the rival once he has gone, her frozen looks go 4 s after she has thawed. `tools/boss/play.cjs memory` plays it all and prints the numbers
+(1,189 MiB at most on 2026-12-24, 1,031 at the start). `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.

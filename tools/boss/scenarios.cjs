@@ -255,6 +255,13 @@ module.exports = {
   scenes1: { query: "at=golem", seconds: 46, pilot: quick, shots: every(4, 45, 2.4) },
   scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [3, 5, 7.2, 9.2, 10.5, 12, 15, 16.5, 17.5, 18.3, 19.5, 21, 23, 27, 33, 40] },
   start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
+  // The whole fight, and how much the graphics card holds (MiB) whenever that changes
+  memory: { seconds: 260, quiet: true, shots: every(204, 240, 1.8), pilot: `(boss, t) => {
+    const mb = Math.round(boss.stock.bytes / 1048576);
+    window.most = Math.max(window.most ?? 0, mb);
+    if (Math.abs(mb - (window.told ?? 0)) > 25) { console.warn(t.toFixed(1), boss.story.chapter, mb, "most", window.most, "waits for", boss.stock.missing); window.told = mb; }
+    return (${bot})(boss, t);
+  }` },
   whole: { seconds: 420, pilot: bot, shots: [] },
   golem: { query: "at=golem", seconds: 60, pilot: bot, shots: [5, 8, 11, 14, 17, 20, 25, 30, 35, 40, 45, 50, 55] },
   rival: { query: "at=rival", seconds: 60, pilot: bot, shots: [2, 4, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },
