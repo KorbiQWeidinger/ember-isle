@@ -50,8 +50,8 @@ function attack(actor, times, clip, lead, extra = {}) {
   return { clip, hit, rate, ...extra };
 }
 
-/** load(file): promise of a glTF from public/boss/characters. times: clips.json. */
-export async function loadCast({ scene, loader, load, texture, times, ready }) {
+/** load(file): promise of a glTF from public/boss/characters. times: clips.json. who: which of them. */
+export async function loadCast({ scene, loader, load, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   // ---- The heroine: body and clothes of the dressing room, with the moves of a fighter
@@ -86,20 +86,23 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
       return { clip, from: start, to: end, rate, hit: lands, next: lands + [0.13, 0.13, 0.3][i], length: lands + 0.34, damage: [1, 1, 2][i], speed: [4.2, 4, 5.4][i], reach: 1.35 };
     });
     const air = { from: 0.45, to: 0.82 };
-    return {
+    const cast = {
       actor, skin, body, edge,
+      armed: true, // false: she has no sword and no shield yet
       moves: { run: 4.5, blows, air },
       update(dt, speed, blow) {
         for (const hold of holds) hold.release();
         actor.update(dt, speed);
         actor.root.updateWorldMatrix(true, true);
-        for (const hold of holds) hold.close();
+        for (const hold of holds) hold.group.visible = cast.armed;
+        if (cast.armed) for (const hold of holds) hold.close();
         for (const one of arms) one.frost.value = skin.frost.value;
         holds[0].point(0.16, edge.base);
         holds[0].point(0.62, edge.tip);
         edge.on = Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12);
       },
     };
+    return cast;
   }
 
   async function fox() {
@@ -207,7 +210,14 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     return cast;
   }
 
-  const [hero, foxForm, golemCast, rivalCast, dragonCast] = await Promise.all([heroine(), fox(), golem(), rival(), dragon()].map((p) => p.then((one) => (ready(), one))));
-  for (const one of [hero, foxForm, golemCast, rivalCast, dragonCast]) scene.add(one.actor.root);
-  return { hero, fox: foxForm, golem: golemCast, rival: rivalCast, dragon: dragonCast };
+  const makers = { hero: heroine, fox, golem, rival, dragon };
+  const cast = Object.fromEntries(await Promise.all(
+    who.map(async (name) => {
+      const one = await makers[name]();
+      ready();
+      return [name, one];
+    }),
+  ));
+  for (const one of Object.values(cast)) scene.add(one.actor.root);
+  return cast;
 }

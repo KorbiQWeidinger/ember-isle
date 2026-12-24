@@ -1,0 +1,192 @@
+// The opening: the woods, the town, its people. How it is meant: docs/town.md.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { address } from "../boss/address.js";
+import { loadCast } from "../boss/cast.js";
+import { createEffects } from "../boss/effects.js";
+import { createInput } from "../boss/input.js";
+import { PIECES } from "../boss/pieces.js";
+import { createPlayer } from "../boss/player.js";
+import { createSound } from "../boss/sound.js";
+import { createStock } from "../boss/stock.js";
+import "../boss/boss.css";
+import { createCamera } from "./camera.js";
+import { standInKit } from "./kit.js";
+import lines from "./lines.json";
+import { createPeople } from "./people.js";
+import { createPlace } from "./place.js";
+import { START } from "./plan.js";
+import { createVoice } from "./talk.js";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const inspect = params.has("inspect");
+
+const renderer = new THREE.WebGLRenderer({ canvas: $("view"), powerPreference: "high-performance" });
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 600);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 0.9));
+composer.addPass(new OutputPass());
+
+let ratio = Math.min(devicePixelRatio, 2);
+function resize() {
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(ratio);
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 58 : 46;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
+const stock = createStock(renderer);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock.plugin);
+let done = 0;
+let all = 1;
+const step = (x) => {
+  done++;
+  $("loading").style.setProperty("--fire", `${(100 * Math.min(1, done / all)).toFixed(1)}%`);
+  return x;
+};
+
+/** A body that is never there: she does not know the fox yet. */
+function noFox() {
+  const nothing = () => 0;
+  const value = () => ({ value: 0 });
+  return { actor: { root: new THREE.Group(), play: nothing, stop: nothing, has: () => false, length: nothing }, skin: { gone: value(), frost: value(), flash: value() }, moves: { run: 0, blows: [] }, update: nothing };
+}
+
+async function start() {
+  const times = await fetch(address("characters/clips.json")).then((r) => r.json());
+  const STANDINS = { halvard: "standin/elder", ferenc: "standin/innkeeper" };
+  const PICTURES = { grass: "standin/grass.webp", earth: "standin/path.webp" };
+  all = 4 + PIECES.length + 3 + 5 + 40;
+  const picture = async (url) => {
+    const t = await stock.picture(url);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return step(t);
+  };
+  const glb = (url) => loader.loadAsync(url).then(step);
+  const pieces = {};
+  const textures = {};
+  const people = {};
+  const [cast, maja, ...models] = await Promise.all([
+    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: null, times, ready: step, who: ["hero"] }),
+    glb(address("characters/rival.glb")),
+    ...["trees", "world", "plants"].map((name) => glb(town(`standin/${name}.glb`))),
+    ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
+    ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
+    ...Object.entries(STANDINS).map(async ([id, file]) => (people[id] = await glb(town(`${file}.glb`)))),
+    ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
+    picture(address("temple/floor-court.webp")).then((t) => (textures.paving = t)),
+    picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
+    picture(address("characters/rival-ember.webp")).then((t) => {
+      t.flipY = false;
+      textures.maja = t;
+    }),
+  ]);
+  maja.scene.traverse((o) => o.isMesh && (o.material.map = textures.maja));
+  people.maja = maja;
+  textures.sky.wrapT = THREE.ClampToEdgeWrapping;
+
+  const sound = createSound(camera);
+  sound.start();
+  const place = createPlace(renderer, scene, { kit: standInKit(), models: models.slice(0, 3).map((m) => m.scene), textures });
+  const fx = createEffects(scene, pieces);
+  const input = createInput(renderer.domElement);
+  const cam = createCamera(camera, place);
+  const player = createPlayer({ hero: cast.hero, fox: noFox(), place, fx, sound, rumble: input.rumble });
+  cast.hero.armed = false; // sword and shield come later, from Kol
+  const voice = createVoice(sound);
+  const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
+  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice });
+  const walk = place.keepInside;
+  place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
+
+  let paused = false;
+  function pause(on) {
+    paused = on;
+    $("pause").hidden = !on;
+    sound.hush(on);
+    if (on) document.exitPointerLock?.();
+  }
+  $("pause").addEventListener("click", () => pause(false));
+  document.addEventListener("visibilitychange", () => document.hidden && !inspect && pause(true));
+
+  /** One moment of the world. */
+  function step1(real) {
+    const wishes = input.read(real);
+    if (paused) {
+      if (wishes.pause || wishes.accept) pause(false);
+      return;
+    }
+    if (wishes.pause) return pause(true);
+    // What she cannot do yet
+    if (!cast.hero.armed) wishes.strike = wishes.shield = false;
+    wishes.change = false;
+    if (player.airborne) wishes.jump = false;
+    player.update(real, wishes, cam.yaw, { foe: null, free: true, onLand() {} });
+    voice.update(real);
+    crowd.update(real, player, place.houses);
+    fx.update(real);
+    cam.update(real, { player, input: wishes, partner: crowd.partner });
+    place.update(real, camera, player.pos, crowd.people);
+    fx.pieces.flush(real);
+    sound.loop("wind", place.houses.inside ? 0.05 : 0.16);
+    sound.update();
+  }
+  const draw = () => composer.render();
+
+  const coming = stock.want([], step);
+  all = done + stock.missing;
+  await coming;
+  player.place(START.x, START.z, START.turn);
+  cam.place(player);
+  step1(1 / 60);
+  await renderer.compileAsync(scene, camera);
+  draw();
+  $("loading").classList.add("done");
+  $("veil").style.transition = "opacity 1.2s";
+  $("veil").style.opacity = 0;
+  setTimeout(() => $("loading").remove(), inspect ? 0 : 2300);
+  if (inspect) {
+    // For tools/town/: the clock is turned by hand.
+    window.town = { THREE, scene, camera, renderer, player, cam, place, crowd, fx, input, cast, stock, voice, step: step1, draw };
+    return;
+  }
+  stock.calm();
+  const clock = new THREE.Clock();
+  let slow = 0;
+  renderer.setAnimationLoop(() => {
+    const real = clock.getDelta();
+    slow = THREE.MathUtils.clamp(slow + (real > 1 / 42 ? real : -real * 0.5), 0, 2);
+    if (slow === 2 && ratio > 0.8) {
+      ratio = Math.max(0.75, ratio * 0.82);
+      slow = 0;
+      resize();
+    }
+    step1(Math.min(real, 1 / 20));
+    draw();
+  });
+}
+
+start().catch((error) => {
+  console.error(error);
+  $("trouble").hidden = false;
+});

@@ -1,0 +1,74 @@
+// Where everything in the opening stands: the woods, the way down to the gate, the main street and the square.
+// x = east, z = south, metres, all walkable ground at y = 0. She comes from the south. The story is in docs/town.md.
+
+export const START = { x: -17, z: 104, turn: Math.PI };
+export const GATE = { x: 0, z: 30, half: 1.9 };
+export const SQUARE = { x: 0, z: -2, r: 11 };
+export const CRYSTAL = { x: 0, z: -2 };
+export const BASE = { x: 5.6, z: 4.2 }; // the empty stone base where the guardian stood
+export const RIDGE = { x: 7, y: 11, z: -46 }; // where Sunna stands after the attack
+
+/** Ways through the woods: [x, z, how far to each side one can walk]. */
+export const PATH = [
+  [-17, 107, 3.5], [-16, 96, 4], [-8, 86, 4.5], [3, 79, 4], [10, 70, 4.5], [13, 61, 7.5], [8, 51, 4.5], [1, 43, 4.5], [0, 34, 4.5], [0, 26, 2.4],
+];
+export const CLEARING = { x: 13, z: 61, r: 8 };
+
+/** The town inside its wall, as a rounded box. */
+export const TOWN = { x: 0, z: 1, halfX: 27, halfZ: 28, round: 12 };
+
+// ---- Houses, put together from the pieces of one kit.
+export const KIT = { wide: 2.5, high: 2.7, thick: 0.24, rise: 2.75, eave: 0.55 };
+
+/**
+ * A house is one or more bodies, each two pieces deep under one roof, its front to +z before it is turned.
+ * front, back: pieces from left to right as seen from the front. left, right: from the back to the front.
+ * w wall, W window, d door, o open (forge), - nothing (where two bodies meet).
+ */
+export const HOUSES = [
+  // The inn: two floors, and a wing towards the square
+  { id: "inn", at: [-16.5, -3], turn: 90, bodies: [
+    { front: "WWdW", back: "wWWw", left: "wW", right: "Ww", floors: 2, chimney: 3.6 },
+  ], sign: true },
+  { id: "forge", at: [16.8, 0.5], turn: -90, bodies: [
+    { front: "ooo", back: "www", left: "wo", right: "ww", chimney: -2.4 },
+  ] },
+  { id: "home", at: [11, -17.5], turn: -28, bodies: [
+    { front: "WdW", back: "wWw", left: "wW", right: "Ww", chimney: 2.3 },
+  ] },
+  { id: "workshop", at: [-10.5, -18.5], turn: 24, bodies: [
+    { front: "wdW", back: "WwW", left: "Ww", right: "wW", chimney: -2.2 },
+  ] },
+  // Along the main street
+  { id: "street-1", at: [-9.2, 20.5], turn: 90, bodies: [{ front: "Wdw", back: "www", left: "wW", right: "Ww", floors: 2, chimney: -2.3 }] },
+  { id: "street-2", at: [9.4, 21.5], turn: -90, bodies: [{ front: "wdW", back: "wWw", left: "ww", right: "wW", chimney: 2.3 }] },
+  { id: "street-3", at: [-10.2, 11.2], turn: 78, bodies: [{ front: "Wd", back: "ww", left: "Ww", right: "wW", chimney: -1.4 }] },
+  { id: "street-4", at: [12.4, 12.6], turn: -112, bodies: [{ front: "dW", back: "ww", left: "wW", right: "Ww", floors: 2, chimney: 1.4 }] },
+  { id: "back-1", at: [-21.5, 12.5], turn: 60, bodies: [{ front: "WdW", back: "www", left: "wW", right: "ww", chimney: 2.2 }] },
+  { id: "back-2", at: [21.5, 15.5], turn: -70, bodies: [{ front: "wd", back: "ww", left: "Ww", right: "ww", chimney: 1.3 }] },
+];
+
+// ---- People. talk: which scene of lines.json they have before the feast.
+export const PEOPLE = [
+  { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory", tall: 1.68 },
+  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home", tall: 1.78 },
+  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer", tall: 1.8 },
+  { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja", tall: 1.6 },
+  { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol", tall: 1.86 },
+  { id: "berta", x: -3.4, z: -10.4, turn: 30, talk: "berta", tall: 1.35 },
+  { id: "child-1", x: BASE.x - 0.35, y: 0.55, z: BASE.z + 0.1, turn: -40, talk: "kids", tall: 1.05 },
+  { id: "child-2", x: BASE.x + 0.55, y: 0.55, z: BASE.z - 0.2, turn: -70, tall: 0.98 },
+  // They only stand about and hang lanterns
+  { id: "town-1", x: -4.4, z: 15.2, turn: 100, tall: 1.72 },
+  { id: "town-2", x: -3.5, z: 14.7, turn: -70, tall: 1.62 },
+  { id: "town-3", x: 4.9, z: 17.4, turn: -100, tall: 1.75 },
+  { id: "town-4", x: -7.8, z: 4.4, turn: 140, tall: 1.58 },
+  { id: "town-5", x: 9.2, z: -8.4, turn: -40, tall: 1.7 },
+];
+
+/** Hooks for the lanterns of the feast, from the gate to the square. The last one is the empty one. */
+export const HOOKS = [
+  ...[26, 20.5, 15, 10.5].flatMap((z) => [{ x: -3.4, z }, { x: 3.4, z: z - 1.6 }]),
+  { x: -8.6, z: 5.4 }, { x: 9.8, z: 6.8 }, { x: 10.4, z: -6.4 }, { x: -9.4, z: -9.8 }, { x: 4.6, z: -12.2 },
+  { x: -1.2, z: -13.2, empty: true },
+];
