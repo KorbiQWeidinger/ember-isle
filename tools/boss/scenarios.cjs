@@ -278,6 +278,9 @@ module.exports = {
   // The dragon falls with her close to a wall: PLACE (0 to 7) is where, all around the hall
   pillar: { query: "at=dragon", seconds: 15, pilot: `(boss, t) => { const f = boss.foes.dragon; const n = new URLSearchParams(location.search).get("place") ?? 0;
     if (f.alive && !boss.story.watching) { const a = n * 0.785 + 0.99; boss.player.place(9.5 * Math.sin(a), -18 + 9.5 * Math.cos(a), a + 3.14); f.pos.set(6.1 * Math.sin(a), 0, -18 + 6.1 * Math.cos(a)); if (t > 4) f.hurt(99, f.pos, true); } return {}; }`, shots: [5, 7.5, 10, 12.5] },
+  /** Her back to a wall of the forecourt, the golem in front of her, all the way round. */
+  backs: { query: "at=golem", seconds: 33, setup: count, pilot: `(boss, t) => { const f = boss.foes.golem; const n = Math.floor(t / 4); const a = n * 0.785 + 3.14;
+    if (f.alive && !boss.story.watching) { f.health = 30; boss.player.place(9.3 * Math.sin(a), 13 + 9.3 * Math.cos(a), a + 3.14); f.pos.set(5 * Math.sin(a), 0, 13 + 5 * Math.cos(a)); } return {}; }`, shots: every(7.8, 32, 4) },
   calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
     const d = new boss.THREE.Vector3(); boss.camera.getWorldDirection(d); const f = boss.story.foe;
     if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (d.y < -0.643) window.steep = (window.steep ?? 0) + 1; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
