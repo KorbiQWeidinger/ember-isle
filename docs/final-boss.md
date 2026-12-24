@@ -17,7 +17,18 @@ and no text: colour, sound and light tell everything.
 | Change form | Y | F |
 | Strike | X, RB, RT | left button, J |
 | Shield (heroine only) | LT, LB | right button, Shift, K |
-| Pause, controls | Menu | Esc |
+| Take one of her four things | the cross | 1, 2, 3, 4 |
+| Menu | Menu | Esc |
+
+On a touch screen the left thumb runs; the right one looks, taps to strike, flicks up to jump and holds for the shield. A touch on the
+heroine herself slows time and lets her four things float around her: slide towards one and let go. A dim ember in the corner opens the menu.
+
+## Items and menu
+
+`src/items/belt.js` knows the four things, where they lie on the cross and how strong they are (kept in the browser), `ring.js` lets them
+float around her, `show.js` shows a thing in 3D; one she has not found yet is a lump of ice. `src/menu/menu.js` is the menu: her own body
+as it is in the fight, and the four things in the corners of the temple's rune, cut out of `emblem.webp`. Another thing needs an entry in
+`ITEMS` with its models. `node tools/boss/menu.cjs <folder>` tries all of it and takes pictures.
 
 ## Code
 

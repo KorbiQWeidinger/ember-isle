@@ -1,5 +1,5 @@
 // Game controllers (Xbox and others the browser knows): the left stick walks,
-// pushed all the way it runs (the cross walks too), and the right stick turns and tilts the camera.
+// pushed all the way it runs (the cross can walk too), and the right stick turns and tilts the camera.
 // Browsers only reveal a controller once one of its buttons has been pressed.
 const DEAD = 0.16; // worn sticks do not rest at exactly zero
 const FULL = 0.95; // some sticks never quite reach 1
@@ -17,7 +17,8 @@ function readStick(x = 0, y = 0) {
   return { x: (x / d) * push, y: (y / d) * push, push };
 }
 
-export function createGamepad() {
+/** cross: the cross walks too. Without it its buttons are free for something else. */
+export function createGamepad({ cross = true } = {}) {
   const held = new Map(); // controller index -> names of the buttons that are down
   let active = null; // index of the controller used last
   let rest = 0;
@@ -55,7 +56,7 @@ export function createGamepad() {
         out.held = state.down;
         out.x = state.move.x;
         out.y = state.move.y;
-        if (!state.move.push) {
+        if (cross && !state.move.push) {
           out.x = state.down.has("Right") - state.down.has("Left");
           out.y = state.down.has("Down") - state.down.has("Up");
         }
