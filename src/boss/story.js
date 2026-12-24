@@ -162,7 +162,12 @@ export function createStory(game, { golem, rival, dragon }) {
       // He opens the gate for her
       yield* there("hall", "throne");
       show({ court: true, hall: true });
-      cam.show({ from: V(side * 4.6, 2.2, 10.5), at: V(0, 2.2, 0), rate: 1.3 });
+      // Over her shoulder: all of her, and him on his way to the gate
+      const her = V(player.pos.x, 0, player.pos.z);
+      const back = her.clone().sub(V(0, 0, GATE.z)).normalize();
+      const beside = player.pos.x > 0 ? -1 : 1; // the way there is more room
+      cam.show({ from: her.clone().addScaledVector(back, 4.8).add(V(back.z * 1.7 * beside, 2.1, -back.x * 1.7 * beside)), at: V(her.x * 0.35, 1.35, her.z * 0.35), rate: 1.3 });
+      player.heading = Math.atan2(-back.x, -back.z);
       const { hit = 1, from: starts = 1.3, to: ends = 4.9, end = 5.2, reach = 1.36, pace = 0.5, ramp = 0.4 } = golem.cast.push ?? {};
       const stand = GATE.z + 0.15 + reach; // his hands lie on the leaves
       yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - stand) < 0.2, { most: 9, to: { x: 0, z: stand } });
@@ -382,7 +387,7 @@ export function createStory(game, { golem, rival, dragon }) {
     *thaw() {
       hazards.clear();
       chapter = "end";
-      stock.want([...SCENERY.dragon, "rival", "burning"]);
+      stock.want([...SCENERY.dragon, "rival", "burning", "morning"]);
       dragon.ember = 1;
       sound.music = null;
       sound.play("dragon-fall", { at: dragon.pos });
@@ -397,7 +402,7 @@ export function createStory(game, { golem, rival, dragon }) {
         if (k > 0.55 && k < 0.6) shake(0.25, at);
       });
       // Fire takes the dragon away, and the rival is left
-      yield* there("rival", "burning");
+      yield* there("rival", "burning", "morning");
       sound.play("ice-melt");
       sound.music = "music-thaw";
       rival.reset({ x: at.x, z: at.z, heading: Math.atan2(side.x, side.z) });
@@ -416,7 +421,7 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.skin.gone.value = 0;
       dragon.actor.root.visible = false;
       player.thaw(9);
-      const ending = ["hall", "rival", "burning", "court", ...(player.form === "fox" ? ["fox"] : [])];
+      const ending = ["morning", "hall", "rival", "burning", "court", ...(player.form === "fox" ? ["fox"] : [])];
       stock.want([...ending, "throne"]);
       foe = rival;
 

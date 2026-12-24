@@ -3,10 +3,15 @@ import * as THREE from "three";
 import { ICE } from "./effects.js";
 import { createFoe, pick, rand, wrap } from "./foe.js";
 
+const HEALTH = 14;
+const ENOUGH = 4.5; // of it in one opening, then she gets away
+
 export function createRival(game, cast, { onDown }) {
   const { hazards, fx, sound, shake, player } = game;
   const { moves } = cast;
+  let had = HEALTH;
   let bruises = 0; // blows since she last got away
+  let sore = 0; // what she has taken in this opening
   let tired = 0; // attacks since her last rest
 
   const staffHead = (foe) => cast.staff?.point(1.0, new THREE.Vector3()) ?? foe.point(0.3, 0.4, 1.7);
@@ -126,9 +131,11 @@ export function createRival(game, cast, { onDown }) {
     bruises = 9; // and then away
   }
 
+
   /** Away over the ice, with a trail of mist. */
   function* glide(foe) {
-    bruises = 0;
+    bruises = sore = 0;
+    foe.open = false;
     const away = foe.towards() + Math.PI + rand(-0.7, 0.7);
     sound.play("ice-shard", { at: foe.pos, rate: 0.55 });
     fx.mist(foe.pos, 14, 1.6, 0.5);
@@ -166,12 +173,23 @@ export function createRival(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 0.45, health: 14, armour: 0.2, high: 1.5, reel: 3, brain, onDown,
+    radius: 0.45, health: HEALTH, armour: 0.2, high: 1.5, reel: 3, brain, onDown,
     onHurt(f, through) {
       if (through) sound.play("rival-hurt", { at: f.pos, gap: 0.6 });
       bruises++;
+      const { health } = f;
+      sore = f.open ? sore + had - health : 0;
+      had = health;
+      // Nobody stands still to be struck again and again
+      if (sore >= ENOUGH) return f.run(glide(f));
       if (bruises >= 4 && !f.open) f.run(glide(f));
     },
   });
+  const { reset } = foe;
+  foe.reset = (at) => {
+    reset(at);
+    had = foe.health;
+    bruises = sore = tired = 0;
+  };
   return foe;
 }

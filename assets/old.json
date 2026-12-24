@@ -1,13 +1,6 @@
 {
   "code": [
     {
-      "file": "src/boss/place.js",
-      "shape": "SphereGeometry",
-      "count": 1,
-      "as": "old",
-      "why": "boss fight: one plain colour above the painted sky, a glow in the morning"
-    },
-    {
       "file": "src/wardrobe/room.js",
       "shape": "canvas",
       "count": 1,

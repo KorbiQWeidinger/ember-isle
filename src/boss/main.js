@@ -101,6 +101,7 @@ const SETS = Object.fromEntries(
     golem: ["characters/golem"],
     court: ["temple/statue", "temple/column-broken", "temple/boulder", "temple/cliff", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp", "temple/floor-snow.webp", "temple/floor-snow-normal.webp", ..."abcde".split("").map((x) => `temple/drift-${x}`)],
     rival: ["characters/rival", "characters/staff"],
+    morning: ["temple/sky-morning.webp"],
     burning: ["characters/rival-ember.webp"],
     throne: ["temple/dais", "temple/throne"],
     hall: ["temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
@@ -135,7 +136,7 @@ const THINGS = ["bow", "arrow", "quiver", "hammer", "lantern", "rune", "pedestal
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
-  const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "emblem", "emblem-glow"];
+  const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "sky-evening", "sky-morning", "emblem", "emblem-glow"];
   all = names.length + PIECES.length + THINGS.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
   const step = (x) => (done++, progress(), x);
   const sound = createSound(camera, tune.ctx);

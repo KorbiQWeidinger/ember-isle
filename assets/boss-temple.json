@@ -70,6 +70,14 @@
       "files": [
         "public/boss/temple/backdrop.webp"
       ]
+    },
+    {
+      "picture": "project files, final-boss/temple/sky-evening.webp and sky-morning.webp, prompts p_zen1.txt and p_zen2.txt in source/",
+      "meshy": "picture orders 01a2a83b-0973-774e-8d37-d3f9eebebcd1 (evening) and 01a2a83b-e693-770a-833e-112a8f41f3ed (morning)",
+      "files": [
+        "public/boss/temple/sky-evening.webp",
+        "public/boss/temple/sky-morning.webp"
+      ]
     }
   ],
   "code": [
@@ -100,6 +108,13 @@
       "count": 1,
       "as": "unseen",
       "why": "reads a character's picture to measure it"
+    },
+    {
+      "file": "src/boss/place.js",
+      "shape": "SphereGeometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "the sky dome that carries Meshy's two sky pictures"
     }
   ]
 }
