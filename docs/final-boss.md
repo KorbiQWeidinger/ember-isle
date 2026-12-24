@@ -65,3 +65,15 @@ The loading crystal is two pictures of a Meshy model, frozen and burning (`publi
 - Behind the shield `actor.stance` blends the clips block, blockwalk and blockside; they are the whole body.
 - `assets/boss-looks.json` says from which picture and which Meshy order the newer files come.
 - `tools/boss/scenarios.cjs`: `mash`, `flicker` and `counted` measure how hard the fight is and what the camera loses (chapter through `AS="at=rival"`); `talk`, `jaws`, `gate` and `plain` are for looking.
+
+## The dragon over the hall, for the bow
+
+From 30 and from 65 percent of its wounds on the dragon takes to the air (`soar` in `src/boss/dragon.js`), but only while `player.bow` is true,
+so nobody without a bow ever waits below it. It flies rounds, stops, its crystals flare for 1.7 s, then its breath draws a line of ice
+over the floor. An arrow in the flare goes through and stops the breath; one from a fully drawn bow always goes through head and chest.
+Three bring it down for 5.2 s, the longest opening. After five breaths it comes down by itself. Arrows never kill it.
+
+- `foe.aloft`: out of the sword's reach. (`foe.flying` is also true while it dives.)
+- `foe.targets()`: `{ name, x, y, z, r }` for head, chest, wingL and wingR. `foe.shot(target, strong)`: true if it went through.
+- Clips `fly`, `airhit` and `crash` are used as soon as they are in dragon.glb, until then `hover` and `hit`.
+- Checks: `soar` (every second flare is hit) and `soarlong` (no arrow at all) in `tools/boss/scenarios.cjs`.

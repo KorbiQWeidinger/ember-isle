@@ -72,7 +72,7 @@ export function createCamera(camera, place) {
         const dz = foe.pos.z - player.pos.z;
         const apart = Math.hypot(dx, dz);
         far = lerp(far, 4.4 + foe.high * 0.75, 1) + clamp(apart - 4, 0, 6) * 0.22;
-        mix = clamp(1.7 / Math.max(apart, 1.7), 0.14, 0.3);
+        mix = foe.aloft ? 0.3 : clamp(1.7 / Math.max(apart, 1.7), 0.14, 0.3);
         far += mix * apart * 0.5; // she stays as far from the lower edge as when they are close
         high += foe.high * 0.14 + (foe.flying ? 1.1 : 0);
         if (foe.flying) far += 2.8; // room for both, one above the other
@@ -89,7 +89,7 @@ export function createCamera(camera, place) {
           const best = SIDES.reduce((a, b) => (cost(b) < cost(a) ? b : a));
           if (cost(best) < cost(side) - 0.2) side = best;
           const off = wrap(behind + side - yaw);
-          if (apart > 1.6) yaw += off * near(Math.abs(off) > 0.6 ? 2.6 : 1.1, dt);
+          if (apart > 1.6) yaw += off * near(foe.aloft ? 6 : Math.abs(off) > 0.6 ? 2.6 : 1.1, dt);
           pitch += (0.24 - foe.high * 0.012 - pitch) * near(0.8, dt);
         }
       } else if (!input.looking && player.speed > 0.5) {

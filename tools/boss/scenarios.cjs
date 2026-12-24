@@ -204,6 +204,19 @@ const flicker = `(boss, t) => ({ ...(${mash})(boss, t), strike: false, change: M
 const counted = `(boss, t) => { look(t); return (${bot})(boss, t); }`;
 
 /** The golem beaten at once: he thanks her and opens the gate. */
+const hunt = `(boss) => { const f = boss.foes.dragon; f.hunted = () => true; }`;
+const archer = (good) => `(boss, t) => {
+  const f = boss.foes.dragon;
+  if (f.alive && !window.hurt) { window.hurt = true; f.hurt(8, f.pos, true); }
+  if (f.aloft !== window.up) { console.warn(t.toFixed(2), f.aloft ? "up" : "down", f.health.toFixed(1)); window.up = f.aloft; }
+  const lit = f.aloft && f.skin.glow.value > 3;
+  if (lit && !window.lit) { window.flares = (window.flares ?? 0) + 1; if (${good} && window.flares % 2) console.warn(t.toFixed(2), "arrow", f.shot(f.targets()[0]), JSON.stringify(f.targets().map((p) => [p.name, +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)]))); }
+  window.lit = lit;
+  if (f.aloft) { const v = new boss.THREE.Vector3(); const { x, y, z } = f.targets()[1]; v.set(x, y, z).project(boss.camera); window.air = (window.air ?? 0) + 1; if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) window.out = (window.out ?? 0) + 1; }
+  if (!f.aloft && window.air) { console.warn("frames in the air", window.air, "outside the picture", window.out ?? 0); window.air = 0; }
+  return (${bot})(boss, t);
+}`;
+
 module.exports = {
   gate: { query: "at=golem", seconds: 33, pilot: quick, shots: every(11, 32, 1.4) },
   /** The faces from close by, speaking with a made-up voice. */
@@ -218,6 +231,9 @@ module.exports = {
   /** Around the forecourt, away from the gate. */
   plain: { query: "at=golem", seconds: 4.2, pilot: `(boss, t) => { const V = boss.THREE.Vector3; const a = Math.floor(t); boss.cam.show({ from: [new V(0, 2.2, 5), new V(-6, 2, 10), new V(6, 2, 10), new V(0, 6, 9)][a % 4], at: [new V(0, 1, 26), new V(14, 1, 24), new V(-14, 1, 24), new V(0, 0, 30)][a % 4], rate: 60 }, true); return {}; }`, shots: [0.9, 1.9, 2.9, 3.9] },
   // Without a chapter in the address: AS="at=rival" node tools/boss/play.cjs mash ...
+  // The dragon over the hall, with arrows from nowhere: every second flare is hit; soarlong: none is
+  soar: { query: "at=dragon", seconds: 38, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.5] },
+  soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
   counted: { seconds: 60, setup: count, pilot: counted, shots: [], quiet: true },
