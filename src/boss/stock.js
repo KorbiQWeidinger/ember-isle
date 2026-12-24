@@ -30,6 +30,7 @@ export function whenSeen(texture, fn) {
 export function createStock(renderer) {
   const all = new Map(); // texture -> { blob, set, here }
   let near = new Set(); // sets that should be there
+  const kept = new Set(); // sets that stay from now on
   let hurry = true; // nobody is playing yet
   let working = null;
 
@@ -37,7 +38,7 @@ export function createStock(renderer) {
     all.set(texture, { blob, set, here: false });
     return texture;
   }
-  const wanted = ({ set }) => set === "always" || near.has(set);
+  const wanted = ({ set }) => set === "always" || kept.has(set) || near.has(set);
 
   async function bring(texture, one) {
     const image = await unpack(one.blob, texture.flipY);
@@ -109,6 +110,12 @@ export function createStock(renderer) {
       }
       working = Promise.resolve(working).then(() => work(step));
       return working;
+    },
+    /** This set is needed too, and stays. */
+    keep(set) {
+      if (kept.has(set)) return;
+      kept.add(set);
+      working = Promise.resolve(working).then(() => work());
     },
     /** Is all of this there? */
     has: (...sets) => [...all.values()].every((one) => one.here || !sets.includes(one.set)),

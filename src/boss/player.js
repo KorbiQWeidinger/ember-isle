@@ -14,8 +14,8 @@ const PERFECT = 0.25; // s after raising the shield in which it throws things ba
 const { clamp, smoothstep } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** hero, fox: { actor, skin, moves, ... } from cast.js. */
-export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
+/** hero, fox: { actor, skin, moves, ... } from cast.js. onCold(hits): she has got colder. */
+export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   const forms = { hero, fox };
   const pos = new THREE.Vector3();
   const spot = new THREE.Vector3();
@@ -196,6 +196,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         return perfect ? "perfect" : "block";
       }
       cold = Math.min(HITS, cold + share);
+      onCold?.(cold);
       blow = null;
       shield = -1;
       slip = Math.max(slip, ice);

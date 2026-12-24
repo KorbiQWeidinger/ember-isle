@@ -85,9 +85,10 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock
 /** What only one part of the game needs, by file. */
 const SETS = Object.fromEntries(
   Object.entries({
+    frozen: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-frozen-${part}.webp`), "characters/fox-frozen.webp"],
     court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp"],
     hall: ["characters/rival", "characters/rival-ember.webp", "characters/staff", "temple/dais", "temple/throne", "temple/fire-bowl"],
-    dragon: ["characters/dragon"],
+    dragon: ["characters/dragon", "characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
 );
 async function load(path) {
@@ -145,7 +146,7 @@ async function start() {
   const input = createInput(renderer.domElement);
   const cam = createCamera(camera, place);
   const { rumble } = input;
-  const player = createPlayer({ ...cast, place, fx, sound, rumble });
+  const player = createPlayer({ ...cast, place, fx, sound, rumble, onCold: (cold) => cold >= 2 && stock.keep("frozen") });
   const shake = (power, at) => cam.shake(power, at);
   const hazards = createHazards({ player, fx, sound, shake });
   const veil = {

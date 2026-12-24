@@ -54,9 +54,24 @@ function attack(actor, times, clip, lead, extra = {}) {
 export async function loadCast({ scene, loader, load, texture, times, ready }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
+  /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
+  const other = (name) =>
+    texture(`characters/${name}.webp`).then(
+      (picture) => Object.assign(picture, { flipY: false }),
+      () => null,
+    );
+
   // ---- The heroine: body and clothes of the dressing room, with the moves of a fighter
   async function heroine() {
-    const [body, moves, sword, shield] = await Promise.all([loadCharacter(loader, manifest.body), load("heroine-moves"), load("sword"), load("shield")]);
+    const parts = { body: "body", band: "band", coat: "tunic", trousers: "trousers", boots: "boots" }; // material -> name of its pictures
+    const looks = {};
+    const [body, moves, sword, shield] = await Promise.all([
+      loadCharacter(loader, manifest.body), load("heroine-moves"), load("sword"), load("shield"),
+      ...Object.entries(parts).map(async ([material, name]) => {
+        const [ice, frozen] = await Promise.all([other(`heroine-ice-${name}`), other(`heroine-frozen-${name}`)]);
+        if (ice && frozen) looks[material] = { ice, frozen };
+      }),
+    ]);
     const wardrobe = createWardrobe({ character: body, items: manifest.items, loader, prepare: async () => {} });
     for (const id of manifest.body.wears) await wardrobe.equip(id);
     body.mixer.stopAllAction();
@@ -69,7 +84,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     onTheSpot(named.find((c) => c.name === "jump"), hips);
     const fresh = moves.animations.filter((c) => !named.some((n) => n.name === c.name));
     const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53 }, upper: ["block"] });
-    const skin = createSkin(body.root, { glow: 0, bare: ["body"] });
+    const skin = createSkin(body.root, { glow: 0, bare: ["body"], looks, even: 0.4 });
     const arms = [sword, shield].map((thing) => createSkin(thing.scene, { glow: 0 }));
     const t = times.heroine;
     const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
@@ -108,7 +123,10 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
           spine.updateMatrixWorld(true);
         }
         for (const hold of holds) hold.close();
-        for (const one of arms) one.frost.value = skin.frost.value;
+        for (const one of arms) {
+          one.frost.value = skin.frost.value;
+          one.solid.value = skin.solid.value;
+        }
         holds[0].point(0.16, edge.base);
         holds[0].point(0.62, edge.tip);
         edge.on = Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12);
@@ -117,9 +135,9 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
   }
 
   async function fox() {
-    const gltf = await load("fox");
+    const [gltf, ice, frozen] = await Promise.all([load("fox"), other("fox-ice"), other("fox-frozen")]);
     const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox"), quickest: 1.7 });
-    const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5 });
+    const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5, even: 0.4, looks: ice && frozen && { fox: { ice, frozen } } });
     const hit = times.fox?.bite?.hit ?? 0.2;
     const rate = clamp(hit / 0.18, 0.8, 1.8);
     const lands = hit / rate;
@@ -144,8 +162,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
   }
 
   async function rival() {
-    const [gltf, staff, emberMap] = await Promise.all([load("rival"), load("staff"), texture("characters/rival-ember.webp").catch(() => null)]);
-    if (emberMap) emberMap.flipY = false;
+    const [gltf, staff, emberMap] = await Promise.all([load("rival"), load("staff"), other("rival-ember")]);
     const actor = createActor(gltf.scene, withSink(gltf.animations), { paces: paces("rival") });
     const skin = createSkin(gltf.scene, { emberMap, glow: 0.8 });
     staff.scene.traverse((o) => o.isMesh && (o.castShadow = true));
@@ -177,7 +194,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
   }
 
   async function dragon() {
-    const gltf = await load("dragon");
+    const [gltf, emberMap, emberGlow] = await Promise.all([load("dragon"), other("dragon-ember"), other("dragon-ember-glow")]);
     const actor = createActor(gltf.scene, gltf.animations, { paces: paces("dragon") });
     const t = times.dragon;
     const bone = (pattern) => {
@@ -195,7 +212,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const now = { yaw: 0, pitch: 0 };
     const cast = {
       actor,
-      skin: createSkin(gltf.scene, { glow: 0.9 }),
+      skin: createSkin(gltf.scene, { glow: 0.9, emberMap, emberGlow, even: 0.4 }),
       look: null, // { yaw, pitch }: where the head points while the breath sweeps
       mouth: (into) => snout.getWorldPosition(into),
       moves: {

@@ -33,7 +33,9 @@ float turned(float k, vec3 rest) {
   float before = mix(order[i], order[i + 1], at - float(i));
   float soft = mix(0.07, 0.45, even);
   return smoothstep(before, before + soft, k * (1.0 + soft));
-}`;
+}
+/** How far the ice has closed over a spot of a frozen body, from the feet up. */
+float closed(vec3 rest) { return smoothstep(0.0, 0.25, solid * 1.6 - rest.y - bNoise(rest * 7.0) * 0.35); }`;
 
 const COLOR = /* glsl */ `#include <map_fragment>
 vec3 skinLight = vec3(0.0);
@@ -72,9 +74,9 @@ float skinRough = 0.38;
     skinRough = 0.6;
     if (solid > 0.0) {
       vec3 ice = texture2D(frozenMap, vMapUv).rgb;
-      float over = smoothstep(0.0, 0.25, solid * 1.6 - vRest.y - bNoise(vRest * 7.0) * 0.35);
+      float over = closed(vRest);
       diffuseColor.rgb = mix(diffuseColor.rgb, ice, over);
-      skinRough = mix(skinRough, mix(0.12, 0.9, smoothstep(0.25, 0.7, dot(ice, vec3(0.33)))), over);
+      skinRough = mix(skinRough, mix(0.13, 0.7, smoothstep(0.25, 0.7, dot(ice, vec3(0.33)))), over);
       skinIce = max(skinIce, over);
     }
   }
@@ -85,8 +87,13 @@ float skinRough = 0.38;
     // An orange coat is no fire: of the fox only the whole tail and the gem burn
     if (tail > 0.0) part = max((1.0 - smoothstep(tail * 0.7, tail, vRest.z)) * smoothstep(0.34, 0.46, vRest.y), part * smoothstep(0.24, 0.32, c.g / top));
     skinIce = turned(frost, vRest) * part;
-    diffuseColor.rgb = mix(c, vec3(0.05, 0.42, 0.86) * (0.2 + c.r * 1.1) + vec3(0.25, 0.3, 0.12) * c.g, skinIce);
-    skinLight += vec3(0.02, 0.22, 0.42) * skinIce;
+    diffuseColor.rgb = mix(c, vec3(0.13, 0.22, 0.36) * (0.25 + c.r) + vec3(0.3, 0.34, 0.36) * c.g, skinIce);
+    if (solid > 0.0) {
+      float over = closed(vRest);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.07, 0.13) + vec3(0.5, 0.75, 0.9) * dot(c, vec3(0.33)) * 0.6, over);
+      skinRough = mix(skinRough, 0.15, over);
+      skinIce = max(skinIce, over);
+    }
   }
   #endif
 }`;
@@ -94,6 +101,13 @@ float skinRough = 0.38;
 const LIGHT = /* glsl */ `#include <emissivemap_fragment>
 totalEmissiveRadiance = mix(totalEmissiveRadiance, totalEmissiveRadiance.bgr, skinIce); // a gem's own light
 {
+  if (solid > 0.0) {
+    // Snow lies on everything that faces the sky
+    float up = inverseTransformDirection(normal, viewMatrix).y;
+    float snow = smoothstep(0.4, 0.72, up + (bNoise(vRest * 26.0) - 0.5) * 0.45) * smoothstep(0.55, 1.0, solid) * closed(vRest);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.86, 0.95), snow);
+    roughnessFactor = mix(roughnessFactor, 0.92, snow);
+  }
   float edgeOn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
   diffuseColor.rgb *= 1.18;
   totalEmissiveRadiance += diffuseColor.rgb * 0.10 + vec3(0.30, 0.26, 0.42) * pow(edgeOn, 3.0) * 0.45; // stands out from the dark stone
@@ -157,7 +171,7 @@ function share(meshes, { order, restFrom, restSize }, { frozen, whole, looks, al
       }
       if (part < 0.05) continue;
       const area = b.sub(a).cross(c.sub(a)).length();
-      const place = THREE.MathUtils.clamp(even ? noise(mid.x * 9, mid.y * 9, mid.z * 9) : mid.y * 0.65 + noise(mid.x * 6, mid.y * 6, mid.z * 6) * 0.35, 0, 0.9999);
+      const place = THREE.MathUtils.clamp(THREE.MathUtils.lerp(mid.y * 0.65 + noise(mid.x * 6, mid.y * 6, mid.z * 6) * 0.35, noise(mid.x * 9, mid.y * 9, mid.z * 9), even), 0, 0.9999);
       // A few spots, spread by area, on which something can grow
       if (part > 0.6 && !bare.includes([mesh.material].flat()[0].name)) {
         const luck = Math.random() ** (1 / area);
