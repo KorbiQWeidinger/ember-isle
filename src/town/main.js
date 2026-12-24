@@ -70,7 +70,7 @@ const step = (x) => {
 
 async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
-  const CROWD = ["people-1", "people-2", "people-3", "korbi"];
+  const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
   const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
   all = 5 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
@@ -85,6 +85,7 @@ async function start() {
   const pieces = {};
   const textures = {};
   const people = {};
+  const things = {}; // that belong to them
   const [cast, rival, wolf, ...sheets] = await Promise.all([
     loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path)), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
@@ -92,7 +93,11 @@ async function start() {
     ...SHEETS.map((name) => glb(town(`${name}.glb`))),
     ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
-    ...CROWD.map(async (name) => Object.assign(people, openPeople(await glb(town(`${name}.glb`))))),
+    ...CROWD.map(async (name) => {
+      const sheet = await glb(town(`${name}.glb`));
+      Object.assign(people, openPeople(sheet));
+      for (const thing of ["ribbon", "pole"]) things[thing] ??= sheet.scene.getObjectByName(`${thing}_0`);
+    }),
     ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
     picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
     picture(town("wolf-white.webp")).then((t) => {
@@ -111,7 +116,6 @@ async function start() {
     o.material = o.material.clone();
     o.material.map = textures.ember;
   });
-  if (inspect) { people.ferenc ??= people.farmer; } // TEMP
   people.sabri = { scene: red, animations: rival.animations };
   textures.sky.wrapT = THREE.ClampToEdgeWrapping;
 
@@ -127,7 +131,7 @@ async function start() {
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
   const voice = createVoice(sound);
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
-  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice });
+  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole: things.pole });
   const walk = place.keepInside;
   place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
 
@@ -135,7 +139,7 @@ async function start() {
   const veil = { dark: 0, shown: -1 };
   const shake = (power, at) => cam.shake(power, at);
   const hazards = createHazards({ player, fx, sound, shake });
-  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf, textures.white);
+  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf, { white: textures.white, ribbon: things.ribbon });
   const sabri = rival.scene;
   const sabriMoves = new THREE.AnimationMixer(sabri);
   sabriMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();

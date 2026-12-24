@@ -41,8 +41,8 @@ export function openPeople({ scene, animations }) {
   return people;
 }
 
-/** models: id -> loaded glTF. scenes: talk -> [{ id, who, text }]. voice: from talk.js. */
-export function createPeople(scene, { models, scenes, houses, voice }) {
+/** models: id -> loaded glTF. scenes: talk -> [{ id, who, text }]. voice: from talk.js. pole: Berta's, to light the lamps with. */
+export function createPeople(scene, { models, scenes, houses, voice, pole }) {
   const people = PEOPLE.filter((plan) => models[plan.model ?? plan.id]).map((plan, i) => {
     const house = plan.house && houses.find(plan.house);
     const pos = house ? house.toWorld(plan.x, plan.z) : new THREE.Vector3(plan.x, plan.y ?? 0, plan.z);
@@ -59,6 +59,11 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
       if (plan.dye) o.material = dyed(o.material, plan.dye);
     });
     root.add(body);
+    if (plan.id === "berta") {
+      body.traverse((o) => /RightHand(_\d+)?$/.test(o.name) && (person.hand = o));
+      person.pole = new THREE.Group().add(pole.clone());
+      root.add(person.pole);
+    }
     person.mixer = new THREE.AnimationMixer(body);
     person.moves = Object.fromEntries(gltf.animations.map((clip) => [clip.name, person.mixer.clipAction(clip)]));
     const tall = new THREE.Box3().setFromObject(body).max.y;
@@ -187,7 +192,13 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
         }
         p.root.rotation.y = p.heading;
         p.root.visible = d < 45 && !p.gone;
-        if (p.root.visible) p.mixer.update(dt);
+        if (!p.root.visible) continue;
+        p.mixer.update(dt);
+        if (p.pole) { // stands upright on the ground wherever her hand is
+          p.root.updateMatrixWorld(true);
+          const at = p.root.worldToLocal(p.hand.getWorldPosition(new THREE.Vector3()));
+          p.pole.position.set(at.x, 0, at.z);
+        }
       }
     },
   };

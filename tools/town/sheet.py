@@ -159,7 +159,7 @@ def node_material(kind, file):
 
 S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.use_denoising = False; S.render.threads_mode = "FIXED"; S.render.threads = 2
 bk = S.render.bake; bk.use_selected_to_active = True; bk.margin = 8
-leafy = sheet in ("plants", "woods")
+leafy = sheet in ("plants", "woods", "ferenc")  # thin and far from the smaller shape: leaves, curls
 bk.cage_extrusion = 0.02 if leafy else 0.008; bk.max_ray_distance = 0.05 if leafy else 0.02
 lm = bpy.data.materials.new("lo"); lm.use_nodes = True; lo.data.materials.append(lm)
 target = lm.node_tree.nodes.new("ShaderNodeTexImage"); lm.node_tree.nodes.active = target
@@ -176,6 +176,24 @@ for kind, source in (("color", "base"), ("orm", "meta"), ("normal", "norm")):
     files[kind] = os.path.abspath(f"out/{sheet}_{kind}.png"); i.filepath_raw = files[kind]; i.file_format = "PNG"; i.save()
 print("baked", round(time.time() - T0), "s", flush=True)
 bpy.data.objects.remove(hi); bpy.data.objects.remove(lo)
+if "ferenc" in spans:  # Meshy left the gaps between his curls black or grey: they get the shade of the hair around them
+    from PIL import ImageDraw
+    first, n = spans["ferenc"]
+    c = np.asarray(Image.open(files["color"]).convert("RGB")).astype("f4")
+    only = Image.new("L", (SIZE, SIZE)); d = ImageDraw.Draw(only)
+    crown = real["ferenc"][0][LF[first:first + n] - LF[first:first + n].min()][:, :, 1].min(1) > 1.64
+    for t in uv[ix].reshape(-1, 3, 2)[first:first + n][crown]:
+        d.polygon([(x * SIZE, (1 - y) * SIZE) for x, y in t], fill=255, outline=255)
+    on = np.asarray(only) > 0
+    bad = on & ((c[..., 0] < 52) | (c[..., 2] > c[..., 0] * 0.85))
+    print("gaps", round(bad.sum() / on.sum(), 3))
+    c[bad] = np.median(c[on & ~bad], 0) * 0.5
+    Image.fromarray(c.astype("u1")).save(files["color"])
+# Where the finer shape was not met the pictures stay empty: flat and dull instead of black
+for kind, plain in (("normal", (128, 128, 255)), ("orm", (255, 205, 0))):
+    c = np.array(Image.open(files[kind]).convert("RGB"))
+    c[c.max(2) < 8] = plain
+    Image.fromarray(c).save(files[kind])
 
 final = bpy.data.materials.new(f"town-{sheet}"); final.use_nodes = True; nt = final.node_tree; B = nt.nodes["Principled BSDF"]
 def picture(file, space):
