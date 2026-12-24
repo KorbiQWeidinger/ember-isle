@@ -8,7 +8,7 @@ const JUMP = 5.5; // m/s upwards
 const LIFT = 4.6; // a change of form in the air carries her up again
 const JUMP_MEMORY = 0.14; // s a press just before landing still counts
 const STRIKE_MEMORY = 0.28;
-const CHANGE = 0.42; // s
+const CHANGE = 0.6; // s
 const AIM = 5; // m within which she turns to an enemy by herself
 const PERFECT = 0.25; // s after raising the shield in which it throws things back
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -21,6 +21,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
   const spot = new THREE.Vector3();
   let form = "hero";
   let heading = Math.PI;
+  let solid = 0; // how far the ice has closed around her once she is frozen
   let speed = 0;
   let rise = 0;
   let airborne = false;
@@ -55,8 +56,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
     rise = Math.max(rise, LIFT);
     const { actor } = body();
     actor.play(form === "fox" ? "leap" : "jump", { hold: true, from: body().moves.air?.from ?? 0, to: body().moves.air?.to ?? actor.length(form === "fox" ? "leap" : "jump"), fade: 0.05 });
-    fx.flash(middle(), FIRE, 26);
-    fx.swirl(pos, 1.3, 0.7, 60, FIRE);
+    fx.flash(middle(), FIRE, 7);
+    fx.changes.whirl(pos, { high: 1.15, wide: 0.55, seconds: CHANGE + 0.15 });
     sound.play(form === "fox" ? "transform-fire" : "transform-back");
     if (form === "fox" && Math.random() < 0.5) sound.play("fox-yip");
     rumble(0.5, 180);
@@ -351,9 +352,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
         change += dt;
         const k = clamp(change / CHANGE, 0, 1);
         const old = form === "hero" ? "fox" : "hero";
-        forms[old].skin.gone.value = smoothstep(k, 0, 0.6);
-        forms[form].skin.gone.value = 1 - smoothstep(k, 0.25, 1);
-        fx.swirl(pos, 1.1, 0.5, 4, FIRE);
+        forms[old].skin.gone.value = smoothstep(k, 0.05, 0.38);
+        forms[form].skin.gone.value = 1 - smoothstep(k, 0.34, 0.7);
         if (k === 1) {
           change = -1;
           forms[form].skin.gone.value = 0;
@@ -364,16 +364,24 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       const shake = heat * 0.004;
       for (const name in forms) {
         const { actor, skin } = forms[name];
-        actor.root.visible = name === form || (change >= 0 && change < CHANGE * 0.6);
+        actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
+        actor.root.scale.setScalar(1 - 0.6 * skin.gone.value);
         actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y, pos.z);
         actor.root.rotation.y = heading;
         skin.frost.value = chill < 0.004 ? 0 : chill;
         skin.flash.value *= Math.exp(-dt * 9);
-        skin.goneColor.value.copy(skin.flash.value > 0.05 && change < 0 ? ICE : FIRE);
-        skin.skinTime.value += dt;
         if (!actor.root.visible) continue;
         const stepping = shield >= 0 ? push.length() * 0.4 : speed;
         forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : stepping, blow && name === form ? blow : null);
+      }
+      // Frozen: ice closes around her feet
+      solid += ((frozen ? 1 : 0) - solid) * Math.min(1, dt * (frozen ? 7 : 20));
+      if (solid > 0.02) {
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.898 + 0.3;
+          const r = form === "hero" ? 0.34 : 0.42;
+          fx.pieces.put(i % 2 ? "ice-blade" : "ice-cluster", pos.x + Math.sin(a) * r, -0.03, pos.z + Math.cos(a) * r, (i % 2 ? 0.75 : 0.5) * (1 - 0.06 * i) * solid, { turn: a, lean: 0.25 });
+        }
       }
       // Steps
       if (!airborne && speed > 1 && down <= 0) {

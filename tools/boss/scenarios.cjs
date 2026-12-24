@@ -49,10 +49,28 @@ const forms = `(boss, t) => {
   return { shield: t < 16, strike: t > 16 && (once("h", 16.1) || once("i", 16.5) || once("j", 16.9)) };
 }`;
 
+/** Her own moves from close by: three blows, the shield, a fall. */
+const moves = `(boss, t) => {
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  boss.cam.show({ from: new boss.THREE.Vector3(1.6, 1.1, 12.8), at: new boss.THREE.Vector3(0, 0.75, 15), rate: 9 }, true);
+  if (once("fall", 5)) boss.player.hit({ from: { x: 0, z: 10 }, heavy: true, block: false });
+  return { strike: once("a", 0.5) || once("b", 0.8) || once("c", 1.1), shield: t > 2.5 && t < 4 };
+}`;
+
+/** Heroine to fox from the side, for pictures. */
+const fox = `(boss, t) => {
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  boss.cam.show({ from: new boss.THREE.Vector3(3.6, 1.5, 12.8), at: new boss.THREE.Vector3(0, 1.25, 15), rate: 9 }, true);
+  return { jump: once("a", 0.5) || once("b", 0.8) };
+}`;
+
 module.exports = {
-  forms: { query: "at=golem", seconds: 18, pilot: forms, shots: [0.9, 1.2, 1.45, 1.6, 1.8, 2.1, 2.5, 3, 3.6, 4.1, 4.3, 4.7, 5.3, 6.45, 7, 8, 9, 11, 13, 15, 16.2, 16.6, 17.1, 17.5] },
+  fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.75, 0.87, 1, 1.15, 1.3, 1.6] },
+  dragonform: { query: "at=rival", seconds: 11, pilot: quick, shots: [7.35, 7.6, 7.9, 8.5, 8.8, 9.2] },
+  moves: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1/60); boss.player.place(0, 15, 0.1); }", pilot: moves, shots: [0.3, 0.6, 0.7, 0.8, 0.95, 1.05, 1.2, 1.35, 1.5, 1.8, 2.7, 3.2, 5.15, 5.4, 6, 6.6] },
+  forms: { query: "at=golem", seconds: 7, pilot: forms, shots: [0.5, 1.5, 1.8, 2, 2.3, 3] },
   scenes1: { query: "at=golem", seconds: 46, pilot: quick, shots: every(4, 45, 2.4) },
-  scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [13, 15, 31, 40] },
+  scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [6, 6.6, 7, 7.4, 7.8, 8.2, 8.5, 9, 10, 13.5, 14.5, 15.3, 16, 16.5, 17] },
   start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
   whole: { seconds: 420, pilot: bot, shots: [] },
   golem: { query: "at=golem", seconds: 60, pilot: bot, shots: [5, 8, 11, 14, 17, 20, 25, 30, 35, 40, 45, 50, 55] },

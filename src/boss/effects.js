@@ -1,8 +1,9 @@
-// Fire and frost: sparks, mist, the warnings on the floor, ice that breaks out of it, flames and the streak behind the sword.
+// Fire and frost in the fight: sparks, dust, the warnings on the floor, ice that breaks out of it and the streak behind the sword. The things themselves: pieces.js.
 import * as THREE from "three";
+import { bake, createChanges, createFlying, createPieces } from "./pieces.js";
 import { NOISE } from "./skin.js";
 
-const { clamp, smoothstep } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 
 // Premultiplied: alpha 0 only adds light, alpha 1 covers.
@@ -10,248 +11,113 @@ const GLOWING = { transparent: true, depthWrite: false, blending: THREE.CustomBl
 
 export const FIRE = new THREE.Color(1.0, 0.33, 0.05);
 export const ICE = new THREE.Color(0.22, 0.72, 1.0);
-const SMOKE = new THREE.Color(0.10, 0.08, 0.08);
-const MIST = new THREE.Color(0.42, 0.62, 0.78);
 
-// ---- Sparks (0), flames (1) and soft lumps of mist or smoke (2): one instanced quad each
-const COUNT = 900;
-function createParticles() {
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
-  const attr = (name, n) => {
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(COUNT * n), n).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute(name, a);
-    return a;
-  };
-  const [iPos, iVel, iData, iColor] = [attr("iPos", 3), attr("iVel", 3), attr("iData", 4), attr("iColor", 3)];
-  geo.instanceCount = 0;
-  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    ...GLOWING,
-    vertexShader: /* glsl */ `
-      attribute vec3 iPos, iVel, iColor; attribute vec4 iData;
-      varying vec2 vUv; varying vec4 vData; varying vec3 vColor; varying float vNear;
-      void main() {
-        vUv = position.xy; vData = iData; vColor = iColor;
-        vec4 mv = viewMatrix * vec4(iPos, 1.0);
-        vec3 v = (viewMatrix * vec4(iVel, 0.0)).xyz;
-        float sp = length(v.xy);
-        vec2 dir = iData.z > 1.5 || sp < 0.01 ? vec2(0.0, 1.0) : v.xy / sp;
-        vNear = smoothstep(0.5, 1.8, -mv.z);
-        float along = iData.z < 0.5 ? 1.0 + min(sp, 9.0) * 0.55 : (iData.z < 1.5 ? 1.7 : 1.0);
-        mv.xy += (dir * position.y * along + vec2(dir.y, -dir.x) * position.x) * iData.y;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv; varying vec4 vData; varying vec3 vColor; varying float vNear;
-      ${NOISE}
-      void main() {
-        float life = vData.x, seed = vData.w * 50.0;
-        vec3 col; float a;
-        if (vData.z < 0.5) {
-          float core = smoothstep(1.0, 0.0, length(vUv));
-          a = core * core * min(1.0, 3.0 * (1.0 - life));
-          col = mix(vColor, vec3(1.0, 0.92, 0.8), core * core * 0.55) * a * 2.2;
-          a *= 0.5;
-        } else if (vData.z < 1.5) {
-          vec2 p = vUv;
-          float n = bNoise(vec3(p * vec2(2.2, 1.3) + vec2(seed, -life * 5.0 + seed), life * 2.0)) - 0.5;
-          p.x += n * 1.2 * (0.4 + 0.6 * abs(p.y));
-          float w = 0.6 * (1.0 - p.y * p.y) * (0.55 - 0.45 * p.y);
-          a = smoothstep(w, w * 0.1, abs(p.x)) * smoothstep(1.0, 0.6, abs(vUv.y)) * smoothstep(life * 1.05 - 0.3, life * 1.05, n + 0.62) * smoothstep(0.0, 0.12, life) * (1.0 - life);
-          col = mix(vColor, vec3(1.0, 0.85, 0.55), a * 0.5) * a * 2.0;
-          a *= 0.6;
-        } else {
-          float n = bNoise(vec3(vUv * 1.7 + seed, life)) * 0.6 + bNoise(vec3(vUv * 4.1 - seed, life)) * 0.4;
-          a = smoothstep(0.0, 0.8, 1.0 - length(vUv) + (n - 0.5) * 0.8) * smoothstep(0.0, 0.12, life) * (1.0 - life) * (1.0 - life) * 0.5;
-          col = vColor * (0.55 + 0.7 * n) * a;
-        }
-        gl_FragColor = vec4(col, a) * vNear;
-        #include <colorspace_fragment>
-      }`,
-  }));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
-  const pool = Array.from({ length: COUNT }, () => ({ age: 1, life: 0, color: new THREE.Color() }));
-  let next = 0;
+// ---- Sparks (0), flames (1) and lumps of snow dust (2), each a small model
+const SPARKS = { fire: ["ember-shard-a", "ember-shard-b"], ice: ["ice-shard-a", "ice-shard-b", "ice-shard-c"] };
+function createParticles(flying) {
   return {
-    mesh,
     emit(kind, x, y, z, vx, vy, vz, size, life, color, { drag = 1.6, fall = 0 } = {}) {
-      const p = pool[next];
-      next = (next + 1) % COUNT;
-      Object.assign(p, { kind, x, y, z, vx, vy, vz, size, life, drag, fall, age: 0, seed: Math.random() });
-      p.color.copy(color);
-    },
-    update(dt) {
-      let n = 0;
-      for (const p of pool) {
-        if (p.age >= p.life) continue;
-        p.age += dt;
-        const k = Math.min(1, p.age / p.life);
-        const drag = Math.exp(-dt * p.drag);
-        p.vx *= drag;
-        p.vy = p.vy * drag - p.fall * dt;
-        p.vz *= drag;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        if (p.y < 0.02 && p.vy < 0) p.vy *= -0.3;
-        iPos.setXYZ(n, p.x, Math.max(p.y, 0.02), p.z);
-        iVel.setXYZ(n, p.vx, p.vy, p.vz);
-        iData.setXYZW(n, k, p.size * (p.kind === 2 ? 0.5 + 0.9 * Math.sqrt(k) : 1 - 0.5 * k), p.kind, p.seed);
-        iColor.setXYZ(n++, p.color.r, p.color.g, p.color.b);
-      }
-      geo.instanceCount = n;
-      mesh.visible = n > 0;
-      for (const a of [iPos, iVel, iData, iColor]) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, n * a.itemSize);
-        a.needsUpdate = n > 0;
-      }
+      const list = color === ICE ? SPARKS.ice : SPARKS.fire;
+      if (kind === 2) flying.emit("frost-puff", x, y, z, vx, vy, vz, size * 1.3, life, { drag, spin: 1.5, swell: true });
+      else if (kind === 1 && color !== ICE) flying.emit("flame-small", x, y, z, vx, vy, vz, size * 2.4, life, { drag, spin: 2, upright: true });
+      else flying.emit(list[Math.floor(rand(list.length))], x, y, z, vx, vy, vz, size * 3.2, life, { drag, fall });
     },
   };
 }
 
-// ---- What an attack will hit, creeping over the floor as frost, and the wave or the ice that follows
-const SHAPES = { ring: 0, line: 1, fan: 2 };
-const ZONES = 16;
-function createZones(scene) {
-  const plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  const zones = Array.from({ length: ZONES }, () => {
-    const uniforms = {
-      shape: { value: 0 }, reach: { value: 1 }, wide: { value: 1 }, warn: { value: 0 }, front: { value: -1 }, ice: { value: 0 }, seed: { value: 0 }, zoneTime: { value: 0 },
-      tint: { value: new THREE.Color() },
-    };
-    const mesh = new THREE.Mesh(plane, new THREE.ShaderMaterial({
-      uniforms,
-      ...GLOWING,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      vertexShader: "varying vec2 vP; uniform float reach; void main() { vP = position.xz * (reach + 0.6); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP.x, 0.0, vP.y, 1.0); }",
-      fragmentShader: /* glsl */ `
-        uniform float shape, reach, wide, warn, front, ice, seed, zoneTime; uniform vec3 tint;
-        varying vec2 vP;
-        ${NOISE}
-        float cracks(vec2 p) {
-          return min(abs(bNoise(vec3(p, seed)) - 0.5), abs(bNoise(vec3(p * 2.1 + 9.0, seed)) - 0.5) * 1.3);
-        }
-        void main() {
-          float n = bNoise(vec3(vP * 2.3, seed)) * 0.65 + bNoise(vec3(vP * 7.0, seed + 5.0)) * 0.35;
-          float d = length(vP);
-          float side = 0.0; // m outside of the shape to its sides
-          if (shape > 1.5) side = d * sin(clamp(abs(atan(vP.x, vP.y)) - wide, 0.0, 1.5)) ;
-          else if (shape > 0.5) { side = max(abs(vP.x) - wide, -vP.y); d = max(vP.y, 0.0); }
-          float ragged = (n - 0.5) * 0.55;
-          float inside = 1.0 - smoothstep(-0.12, 0.05, side + ragged * 0.5);
-          float edge = d + ragged;
-          vec3 col = vec3(0.0); float a = 0.0;
-          if (warn > 0.0) {
-            float at = reach * warn;
-            float fill = inside * (1.0 - smoothstep(at - 0.4, at, edge));
-            float rim = fill * max(smoothstep(at - 0.7, at - 0.1, edge), smoothstep(-0.35, -0.05, side + ragged * 0.5) * step(0.5, shape));
-            float veins = 1.0 - smoothstep(0.0, 0.05, cracks(vP * 1.6));
-            a = fill * (0.30 + 0.3 * n);
-            col = tint * (a * 0.75 + rim * 1.15 + fill * veins * 0.35 * (0.6 + 0.4 * sin(zoneTime * 14.0 * warn)));
-          }
-          if (front >= 0.0) {
-            float reached = inside * (1.0 - smoothstep(front - 0.5, front + 0.1, edge)) * (1.0 - smoothstep(reach - 0.8, reach, edge));
-            float crest = inside * smoothstep(front - 1.2, front - 0.15, edge) * (1.0 - smoothstep(front - 0.15, front + 0.35, edge)) * (1.0 - smoothstep(reach - 0.5, reach + 0.4, front));
-            float line = 1.0 - smoothstep(0.01, 0.05, cracks(vP * 1.1));
-            col += mix(tint, vec3(0.9, 0.97, 1.0), 0.4) * crest * (0.6 + 1.1 * n) + (tint * line * 0.9 + vec3(0.32, 0.42, 0.5) * (0.12 + 0.3 * n)) * reached * ice;
-            a = max(a, max(crest * 0.6, reached * ice * (0.35 + 0.4 * n)));
-          }
-          gl_FragColor = vec4(col, a);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    mesh.position.y = 0.02;
-    mesh.renderOrder = 1;
-    mesh.visible = false;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    return { mesh, uniforms, free: true };
-  });
+// ---- What an attack will hit: small ice that sprouts from the floor there, and shoots up when it strikes
+const ZONES = 20;
+const SPROUTS = 170; // at most in one zone
+function createZones(pieces) {
+  /** Points of the shape in m, x to the left and z ahead: spread evenly, closer together along its edge. */
+  function points(shape, reach, wide) {
+    const list = [];
+    const add = (x, z, edge) => list.push({ x: x + rand(-0.12, 0.12), z: z + rand(-0.12, 0.12), d: shape === "line" ? z : Math.hypot(x, z), edge, turn: rand(6.28), lean: rand(-0.35, 0.35), high: rand(0.7, 1.25) });
+    if (shape === "line") {
+      for (let z = 0.4; z < reach; z += 0.42) {
+        add(-wide, z, true);
+        add(wide, z + 0.2, true);
+        if (rand() < 0.7) add(rand(-wide, wide) * 0.7, z, false);
+      }
+      return list;
+    }
+    const half = shape === "fan" ? wide : Math.PI;
+    const rim = Math.min(54, Math.ceil((2 * half * reach) / 0.5));
+    for (let i = 0; i < rim; i++) {
+      const a = lerp(-half, half, (i + 0.5) / rim);
+      add(Math.sin(a) * (reach - 0.15), Math.cos(a) * (reach - 0.15), true);
+    }
+    if (shape === "fan") for (let r = 0.8; r < reach - 0.3; r += 0.5) for (const a of [-half, half]) add(Math.sin(a) * r, Math.cos(a) * r, true);
+    const inner = Math.min(SPROUTS - list.length, Math.round(reach * reach * half * 0.8));
+    for (let i = 0; i < inner; i++) {
+      const r = (reach - 0.4) * Math.sqrt((i + 0.5) / inner);
+      const turn = i * 2.39996;
+      const a = shape === "fan" ? (((turn / 6.28318) % 1) * 2 - 1) * half * 0.95 : turn;
+      add(Math.sin(a) * r, Math.cos(a) * r, false);
+    }
+    return list;
+  }
+  const zones = Array.from({ length: ZONES }, () => ({ free: true, points: [] }));
 
   return {
     /**
      * shape: "ring", "line" (wide: half its width) or "fan" (wide: half its angle). turn: where a line or fan points.
      * Returns the zone: set warn 0..1 while it is announced, then strike(speed, stays), or end().
      */
-    open({ shape = "ring", x, z, turn = 0, reach, wide = 1, tint = ICE }) {
+    open({ shape = "ring", x, z, turn = 0, reach, wide = 1 }) {
       const zone = zones.find((o) => o.free) ?? zones[0];
-      const { uniforms: u, mesh } = zone;
-      Object.assign(zone, { free: false, x, z, turn, reach, wide, shape, age: -1, speed: 0, stays: 0 });
-      u.shape.value = SHAPES[shape];
-      u.reach.value = reach;
-      u.wide.value = wide;
-      u.warn.value = 0;
-      u.front.value = -1;
-      u.ice.value = 0;
-      u.seed.value = Math.random() * 90;
-      u.tint.value.copy(tint);
-      zone.move = (px, pz, t = zone.turn) => {
-        zone.x = px;
-        zone.z = pz;
-        zone.turn = t;
-        mesh.position.set(px, 0.02, pz);
-        mesh.rotation.y = t;
-      };
-      zone.move(x, z, turn);
-      zone.warn = (k) => {
-        u.warn.value = clamp(k, 0, 1);
-        mesh.visible = k > 0;
-      };
-      zone.strike = (speed = 9, stays = 1.6) => {
-        Object.assign(zone, { age: 0, speed, stays });
-        u.warn.value = 0;
-        mesh.visible = true;
-      };
-      zone.end = () => {
-        zone.free = true;
-        mesh.visible = false;
-      };
+      Object.assign(zone, { free: false, x, z, turn, reach, wide, shape, age: -1, speed: 0, stays: 0, told: 0, closing: -1, points: points(shape, reach, wide) });
+      zone.move = (px, pz, t = zone.turn) => Object.assign(zone, { x: px, z: pz, turn: t });
+      zone.warn = (k) => (zone.told = clamp(k, 0, 1));
+      zone.strike = (speed = 9, stays = 1.6) => Object.assign(zone, { age: 0, speed, stays });
+      zone.end = () => !zone.free && zone.closing < 0 && (zone.closing = 0);
       return zone;
     },
-    /** Radius a struck zone has reached. */
-    front: (zone) => (zone.age < 0 ? -1 : zone.age * zone.speed),
     clear() {
-      for (const zone of zones) zone.end?.();
+      for (const zone of zones) zone.free = true;
     },
     update(dt) {
       for (const zone of zones) {
         if (zone.free) continue;
-        zone.uniforms.zoneTime.value += dt;
-        if (zone.age < 0) continue;
-        zone.age += dt;
-        zone.uniforms.front.value = Math.min(zone.age * zone.speed, zone.reach + 0.6);
-        const over = zone.reach / zone.speed + zone.stays;
-        zone.uniforms.ice.value = 1 - smoothstep(zone.age, over - 0.8, over);
-        if (zone.age > over) zone.end();
+        const { x, z, turn, reach, speed, stays, told } = zone;
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        let sinks = 1;
+        if (zone.closing >= 0) {
+          zone.closing += dt;
+          sinks = 1 - zone.closing / 0.16;
+          if (sinks <= 0) {
+            zone.free = true;
+            continue;
+          }
+        }
+        if (zone.age >= 0) zone.age += dt;
+        const over = reach / Math.max(speed, 1) + stays;
+        for (const p of zone.points) {
+          let high = 0;
+          if (zone.age < 0) {
+            // It creeps outwards, and gets taller the closer the blow is
+            const k = smoothstep(reach * told * 1.08 - p.d, 0, 0.7);
+            high = k * (p.edge ? 0.26 + 0.26 * told : 0.12 + 0.14 * told);
+          } else {
+            const since = zone.age - p.d / speed;
+            const before = p.edge ? 0.52 : 0.26;
+            if (since < 0) high = before * smoothstep(told, 0, 0.2);
+            else high = 0.17 + (0.75 - 0.45 * (p.d / reach)) * smoothstep(since, 0, 0.06) * (1 - smoothstep(since, 0.12, 0.45));
+            high *= 1 - smoothstep(zone.age, over - 0.7, over);
+          }
+          high *= p.high * sinks;
+          if (high > 0.01) pieces.put("ice-blade", x + p.x * cos + p.z * sin, -0.02, z - p.x * sin + p.z * cos, high, { turn: p.turn, lean: p.lean, wide: zone.age < 0 ? 1.1 : 0.85 });
+        }
+        if (zone.age > over) zone.free = true;
       }
     },
   };
 }
 
 // ---- Ice out of the floor and through the air: many copies of one crystal model
-function crystals(scene, model, count, material) {
-  // One mesh with everything baked in, foot (or tip) at the origin, 1 m long.
-  let source = null;
-  model.updateMatrixWorld(true);
-  model.traverse((o) => o.isMesh && (source ??= o));
-  const geometry = source.geometry.clone();
-  for (const name of Object.keys(geometry.attributes)) {
-    const { array, itemSize, normalized, count: n } = geometry.attributes[name];
-    if (!(array instanceof Float32Array)) {
-      const plain = new Float32Array(n * itemSize);
-      for (let i = 0; i < n; i++) for (let k = 0; k < itemSize; k++) plain[i * itemSize + k] = normalized ? geometry.attributes[name].getComponent(i, k) : array[i * itemSize + k];
-      geometry.setAttribute(name, new THREE.BufferAttribute(plain, itemSize));
-    }
-  }
-  geometry.applyMatrix4(source.matrixWorld);
-  geometry.computeBoundingBox();
-  const size = geometry.boundingBox.getSize(new THREE.Vector3());
-  geometry.scale(1 / size.y, 1 / size.y, 1 / size.y);
-  const mesh = new THREE.InstancedMesh(geometry, material ?? source.material, count);
+function crystals(scene, model, count) {
+  const { geometry, material } = bake(model);
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
   mesh.frustumCulled = false;
@@ -330,59 +196,6 @@ function createShards(scene, model) {
   };
 }
 
-// ---- A fire that burns in one place
-export function createFlame(high = 1) {
-  const uniforms = { flameTime: { value: rand(50) }, power: { value: 1 } };
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
-    new THREE.ShaderMaterial({
-      uniforms,
-      ...GLOWING,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv; uniform float power;
-        void main() {
-          vUv = uv;
-          // Turns to the camera around its own height
-          vec4 foot = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
-          float s = length(modelMatrix[1].xyz) * (0.4 + 0.6 * power);
-          gl_Position = projectionMatrix * viewMatrix * vec4(foot.xyz + side * position.x * s * 0.95 + vec3(0.0, position.y * s, 0.0), 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform float flameTime, power;
-        ${NOISE}
-        void main() {
-          vec2 p = vec2(vUv.x * 2.0 - 1.0, vUv.y);
-          float t = flameTime;
-          float n = bNoise(vec3(p.x * 2.2, p.y * 2.4 - t * 2.1, t * 0.5)) * 0.65 + bNoise(vec3(p.x * 5.5, p.y * 5.0 - t * 3.6, t)) * 0.35;
-          p.x += (n - 0.5) * 0.75 * p.y;
-          float w = 0.62 * pow(1.0 - p.y, 0.75) * smoothstep(-0.12, 0.2, p.y);
-          float body = smoothstep(w, w * 0.25, abs(p.x)) * smoothstep(p.y - 0.35, p.y + 0.05, n + 0.12);
-          float core = smoothstep(w * 0.75, 0.0, abs(p.x)) * smoothstep(0.75, 0.05, p.y) * smoothstep(0.3, 0.6, n + 0.2);
-          vec3 col = mix(vec3(0.95, 0.12, 0.01), vec3(1.0, 0.42, 0.06), body);
-          col = mix(col, vec3(1.0, 0.80, 0.38), core);
-          float a = body * smoothstep(0.0, 0.15, power);
-          gl_FragColor = vec4(col * a * (1.1 + core * 1.3), a * 0.55);
-          #include <colorspace_fragment>
-        }`,
-    }),
-  );
-  mesh.scale.setScalar(high);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 4;
-  return {
-    mesh,
-    get power() {
-      return uniforms.power.value;
-    },
-    set power(k) {
-      uniforms.power.value = k;
-      mesh.visible = k > 0.02;
-    },
-    update: (dt) => (uniforms.flameTime.value += dt),
-  };
-}
-
 // ---- The streak behind a weapon
 const PAST = 22;
 const LASTS = 0.17;
@@ -436,11 +249,13 @@ export function createStreak(scene, color = FIRE) {
   };
 }
 
-/** models: { spike, icicle }, loaded scenes. */
+/** models: spike, icicle and those named in PIECES, loaded scenes. */
 export function createEffects(scene, models) {
-  const particles = createParticles();
-  scene.add(particles.mesh);
-  const zones = createZones(scene);
+  const pieces = createPieces(scene, models);
+  const flying = createFlying(pieces);
+  const changes = createChanges(pieces, flying);
+  const particles = createParticles(flying);
+  const zones = createZones(pieces);
   const spikes = createSpikes(scene, models.spike);
   const shards = createShards(scene, models.icicle);
   // One light for blows and changes of form. It stays in the scene, because adding a light compiles every shader again.
@@ -449,6 +264,8 @@ export function createEffects(scene, models) {
   let lit = 0;
 
   const fx = {
+    pieces,
+    changes,
     particles,
     zones,
     spikes,
@@ -466,20 +283,22 @@ export function createEffects(scene, models) {
         particles.emit(i % 5 === 4 ? 1 : 0, p.x, p.y, p.z, Math.sin(a) * v, rand(-0.2, 0.9) * speed, Math.cos(a) * v, i % 5 === 4 ? rand(0.06, 0.14) : rand(0.012, 0.035), rand(0.3, 0.9), color, { fall: 5, drag: 2.2 });
       }
     },
-    mist(p, count, spread, size = 0.5, color = MIST) {
-      for (let i = 0; i < count; i++) {
-        const a = rand(6.28);
-        const v = spread * rand(0.4, 1.2);
-        particles.emit(2, p.x + Math.sin(a) * 0.2, p.y + rand(0.2), p.z + Math.cos(a) * 0.2, Math.sin(a) * v, rand(0.1, 0.8), Math.cos(a) * v, size * rand(0.6, 1.4), rand(0.7, 1.6), color, { drag: 2.4 });
+    /** Snow dust from the floor. */
+    mist(p, count, spread, size = 0.5) {
+      const from = rand(6.28);
+      const n = Math.ceil(count * 0.6);
+      for (let i = 0; i < n; i++) {
+        const a = from + (i / n) * 6.283 + rand(-0.3, 0.3);
+        const v = spread * rand(0.6, 1.2);
+        flying.emit("frost-puff", p.x + Math.sin(a) * 0.2, p.y + rand(0.05, 0.2), p.z + Math.cos(a) * 0.2, Math.sin(a) * v, rand(0.1, 0.7), Math.cos(a) * v, size * rand(0.5, 1.1), rand(0.4, 0.9), { drag: 2.6, spin: 1.5, swell: true });
       }
     },
-    smoke: (p, count, spread, size) => fx.mist(p, count, spread, size, SMOKE),
-    /** Fire or frost around a body that changes form. */
+    /** A few flames or shards that circle upwards around a body. */
     swirl(p, high, wide, count, color) {
       for (let i = 0; i < count; i++) {
         const a = rand(6.28);
-        const r = wide * rand(0.4, 1);
-        particles.emit(rand() < 0.55 ? 0 : 1, p.x + Math.sin(a) * r, p.y + rand(high), p.z + Math.cos(a) * r, Math.cos(a) * 1.8, rand(0.6, 2.4), -Math.sin(a) * 1.8, rand() < 0.5 ? rand(0.015, 0.04) : rand(0.08, 0.2) * high, rand(0.3, 0.8), color, { drag: 1 });
+        const r = wide * rand(0.6, 1);
+        particles.emit(color === ICE || i % 3 ? 0 : 1, p.x + Math.sin(a) * r, p.y + rand(high), p.z + Math.cos(a) * r, Math.cos(a) * 2, rand(0.8, 2.4), -Math.sin(a) * 2, rand(0.02, 0.045) * Math.sqrt(high), rand(0.4, 0.9), color, { drag: 1 });
       }
     },
     /** Spikes along a line that runs away from (x, z). */
@@ -501,11 +320,13 @@ export function createEffects(scene, models) {
     },
     clear() {
       zones.clear();
+      changes.clear();
       spikes.clear();
       shards.clear();
     },
     update(dt) {
-      particles.update(dt);
+      flying.update(dt);
+      changes.update(dt);
       zones.update(dt);
       spikes.update(dt);
       shards.update(dt);

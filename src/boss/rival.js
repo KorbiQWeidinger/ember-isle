@@ -118,10 +118,9 @@ export function createRival(game, cast, { onDown }) {
       foe.pos.x += Math.sin(away) * v * foe.dt;
       foe.pos.z += Math.cos(away) * v * foe.dt;
       foe.turn(9);
-      foe.skin.gone.value = 0.55 * Math.sin(Math.PI * k);
-      fx.particles.emit(2, foe.pos.x, 0.5, foe.pos.z, 0, 0.3, 0, 0.5, 0.7, ICE);
+      fx.particles.emit(2, foe.pos.x, 0.1, foe.pos.z, 0, 0.3, 0, 0.35, 0.6, ICE);
+      fx.particles.emit(0, foe.pos.x + rand(-0.3, 0.3), rand(0.1, 1), foe.pos.z + rand(-0.3, 0.3), 0, 0.6, 0, rand(0.03, 0.07), 0.6, ICE, { fall: 5 });
     });
-    foe.skin.gone.value = 0;
   }
 
   function* brain(foe) {

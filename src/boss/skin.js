@@ -1,8 +1,9 @@
-// The bodies are the health bars. One patch for every character's material:
-// ember 0..1  fire takes over an enemy: orange spreads from the feet up, blue things turn to embers
-// frost 0..1  ice takes over the player in the same way
-// gone  0..1  the body burns (or freezes) away, or comes back, when it changes form
-// flash       the moment of a hit
+// The bodies are the health bars. One patch for every character's material. Nothing is laid over them: the colours of their
+// own cloth, hair, stone and scales turn, lights and shades stay.
+// ember 0..1  an enemy turns to the colours of fire, from the feet up
+// frost 0..1  the player turns to the colours of ice in the same way
+// gone  0..1  hidden inside flames or ice while it changes form (read by the game, not by the shader)
+// flash       the moment of a hit: its own colours light up
 import * as THREE from "three";
 
 export const NOISE = /* glsl */ `
@@ -16,53 +17,40 @@ float bNoise(vec3 x) {
 
 const PARS = /* glsl */ `#include <common>
 varying vec3 vRest;
-uniform float stoneFire, ember, frost, gone, flash, glow, skinTime;
-uniform vec3 goneColor;
+uniform float stoneFire, ember, frost, flash, glow;
 uniform sampler2D emberMap;
-${NOISE}`;
+/** How far a colour has turned at this height: soft and wide, so that no edge shows. */
+float turned(float k, float y) { return smoothstep(0.0, 0.55, k * 1.55 - y); }`;
 
 const COLOR = /* glsl */ `#include <map_fragment>
-float skinFine = bNoise(vRest * 34.0);
-float skinN = bNoise(vRest * 6.0) * 0.6 + bNoise(vRest * 15.0) * 0.28 + skinFine * 0.12;
 vec3 skinLight = vec3(0.0);
-if (gone > 0.0) {
-  float d = (1.0 - vRest.y) * 0.72 + skinN * 0.42 - gone * 1.2;
-  if (d < 0.0) discard;
-  skinLight += goneColor * (1.0 - smoothstep(0.0, 0.09, d)) * 3.0;
-}
 {
   // Ice: turquoise and blue, bright and coloured
   vec3 c = diffuseColor.rgb;
   float top = max(c.r, max(c.g, c.b));
   float blue = smoothstep(0.02, 0.16, (c.b - c.r) / max(top, 0.05) * 0.5);
   float crystal = smoothstep(0.45, 0.85, (c.b - c.r) / max(top, 0.02)) * smoothstep(0.12, 0.45, c.g);
-  skinLight += vec3(0.05, 0.42, 0.62) * crystal * glow;
+  vec3 lit = vec3(0.05, 0.42, 0.62) * crystal * glow;
   if (ember > 0.0) {
-    float at = ember * 1.25 - (skinN * 0.62 + vRest.y * 0.5);
-    float m = smoothstep(-0.03, 0.05, at);
     #ifdef EMBER_MAP
       vec3 warm = texture2D(emberMap, vMapUv).rgb;
     #else
-      vec3 warm = mix(mix(c * vec3(1.35, 0.80, 0.52), dot(c, vec3(0.3, 0.6, 0.1)) * vec3(3.1, 1.05, 0.22), stoneFire), vec3(c.b * 1.05, mix(c.g * 0.42, c.g * 0.50, crystal), c.r * 0.55), blue);
+      vec3 warm = mix(mix(c * vec3(1.35, 0.80, 0.52), dot(c, vec3(0.3, 0.6, 0.1)) * vec3(3.9, 1.2, 0.18), stoneFire), vec3(c.b * 1.05, mix(c.g * 0.42, c.g * 0.50, crystal), c.r * 0.55), blue);
     #endif
+    float m = turned(ember, vRest.y);
     diffuseColor.rgb = mix(c, warm, m);
-    float front = smoothstep(-0.10, 0.0, at) * (1.0 - smoothstep(0.0, 0.10, at)) * (1.0 - smoothstep(0.96, 1.0, ember));
-    float veins = 1.0 - smoothstep(0.0, 0.045, abs(bNoise(vRest * 17.0) - 0.5));
-    skinLight += vec3(1.0, 0.27, 0.03) * (front * 0.75 + m * crystal * 0.9 * (0.75 + 0.25 * sin(skinTime * 2.0)) + m * veins * 0.22 * ember);
-    skinLight -= vec3(0.05, 0.42, 0.62) * crystal * glow * m;
+    lit = mix(lit, vec3(0.95, 0.27, 0.03) * crystal * 0.7, m);
   }
+  skinLight += lit;
 }
 float skinIce = 0.0;
 if (frost > 0.0) {
   vec3 c = diffuseColor.rgb;
-  float needles = 1.0 - abs(2.0 * bNoise(vRest * vec3(90.0, 34.0, 90.0)) - 1.0);
-  float at = frost * 1.3 - (skinN * 0.5 + vRest.y * 0.72);
-  skinIce = max(smoothstep(-0.02, 0.09, at), smoothstep(0.72, 0.95, needles) * smoothstep(-0.14, -0.02, at) * 0.5);
+  skinIce = turned(frost, vRest.y);
+  // Red turns to blue and cream to pale blue; the weave, the seams and the strands of hair stay
   float lum = dot(c, vec3(0.3, 0.6, 0.1));
-  vec3 rime = mix(vec3(0.03, 0.17, 0.36), vec3(0.62, 0.88, 1.0), clamp(sqrt(lum) * 0.95 + needles * needles * 0.22 + skinFine * 0.16 - 0.16, 0.0, 1.0));
-  vec3 cold = mix(c, vec3(lum) * vec3(0.55, 0.95, 1.45), frost * 0.55); // all of her pales a little
-  diffuseColor.rgb = mix(cold, rime, skinIce * 0.9);
-  skinLight += vec3(0.06, 0.30, 0.46) * skinIce * (0.18 + 0.5 * smoothstep(0.08, 0.0, abs(at)));
+  vec3 cold = mix(vec3(c.b * 0.9, mix(c.g, (c.r + c.b) * 0.5, 0.6), c.r * 1.1), mix(vec3(0.02, 0.09, 0.22), vec3(0.72, 0.93, 1.05), sqrt(lum)), 0.4);
+  diffuseColor.rgb = mix(c, cold, skinIce);
 }`;
 
 const LIGHT = /* glsl */ `#include <emissivemap_fragment>
@@ -70,15 +58,14 @@ const LIGHT = /* glsl */ `#include <emissivemap_fragment>
   float edgeOn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
   diffuseColor.rgb *= 1.18;
   totalEmissiveRadiance += diffuseColor.rgb * 0.10 + vec3(0.30, 0.26, 0.42) * pow(edgeOn, 3.0) * 0.45; // stands out from the dark stone
-  totalEmissiveRadiance += skinLight + vec3(0.10, 0.36, 0.55) * skinIce * edgeOn * edgeOn;
-  totalEmissiveRadiance += goneColor * flash * (0.05 + 0.55 * edgeOn);
+  totalEmissiveRadiance += skinLight + diffuseColor.rgb * (skinIce * 0.12 + flash * 0.7);
 }`;
 
 /** stone: how strongly brown rock, too, turns orange. root: the model, still in its bind pose. emberMap: how it looks when fire has won, on the same UVs. Returns the uniforms. */
-export function createSkin(root, { emberMap = null, glow = 0.35, color = 0xff6a1a, stone = 0 } = {}) {
+export function createSkin(root, { emberMap = null, glow = 0.35, stone = 0 } = {}) {
   const uniforms = {
-    stoneFire: { value: stone }, ember: { value: 0 }, frost: { value: 0 }, gone: { value: 0 }, flash: { value: 0 }, glow: { value: glow }, skinTime: { value: 0 },
-    goneColor: { value: new THREE.Color(color) }, emberMap: { value: emberMap },
+    stoneFire: { value: stone }, ember: { value: 0 }, frost: { value: 0 }, gone: { value: 0 }, flash: { value: 0 }, glow: { value: glow },
+    emberMap: { value: emberMap },
   };
   const meshes = [];
   const box = new THREE.Box3();
@@ -106,7 +93,7 @@ export function createSkin(root, { emberMap = null, glow = 0.35, color = 0xff6a1
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", PARS)
           .replace("#include <map_fragment>", COLOR)
-          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, skinIce);")
+          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, skinIce);")
           .replace("#include <emissivemap_fragment>", LIGHT);
       };
       material.customProgramCacheKey = () => (emberMap ? "skin-map" : "skin");

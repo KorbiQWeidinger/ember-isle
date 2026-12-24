@@ -77,8 +77,8 @@ export function createDragon(game, cast, { onDown }) {
       for (let i = 0; i < 7; i++) {
         const a = to + rand(-0.11, 0.11);
         const v = rand(9, 14);
-        const kind = i < 3 ? 2 : 0;
-        fx.particles.emit(kind, from.x, from.y, from.z, Math.sin(a) * v, -from.y * rand(0.9, 1.6), Math.cos(a) * v, kind ? rand(0.4, 0.8) : rand(0.02, 0.05), rand(0.5, 0.85), ICE, { drag: 0.9 });
+        const kind = i < 2 ? 2 : 0;
+        fx.particles.emit(kind, from.x, from.y, from.z, Math.sin(a) * v, -from.y * rand(0.9, 1.6), Math.cos(a) * v, kind ? rand(0.25, 0.5) : rand(0.04, 0.12), rand(0.5, 0.85), ICE, { drag: 0.9 });
       }
       const at = foe.point(0, 1.2);
       const dx = player.pos.x - at.x;
@@ -111,6 +111,11 @@ export function createDragon(game, cast, { onDown }) {
       const near = Math.min(1, foe.dt * lerp(2.6, 0, smoothstep(k, 0.72, 0.9)));
       foe.pos.x += (player.pos.x - foe.pos.x) * near;
       foe.pos.z += (player.pos.z - foe.pos.z) * near;
+      // It never comes down on a fire bowl
+      const [ox, oz] = [foe.pos.x - HALL.x, foe.pos.z - HALL.z];
+      const out = Math.min(1, 6.2 / Math.max(Math.hypot(ox, oz), 0.1));
+      foe.pos.x = HALL.x + ox * out;
+      foe.pos.z = HALL.z + oz * out;
       foe.pos.y = 5.5 + Math.sin(k * 14) * 0.25 + smoothstep(k, 0.75, 1) * 0.8;
       foe.turn(2);
       zone.move(foe.pos.x, foe.pos.z);
@@ -120,7 +125,7 @@ export function createDragon(game, cast, { onDown }) {
         sound.play("dragon-wing", { at: foe.pos });
       }
     });
-    foe.actor.play("dive", { fade: 0.12, out: 0.5 });
+    foe.actor.play("dive", { fade: 0.12, out: 0.5, from: Math.max(0, moves.dive - 0.34) });
     const top = foe.pos.y;
     yield* foe.wait(0.34, (k) => (foe.pos.y = top * (1 - k * k)));
     foe.pos.y = 0;

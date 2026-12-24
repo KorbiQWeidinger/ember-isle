@@ -9,6 +9,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { createCamera } from "./camera.js";
 import { loadCast } from "./cast.js";
 import { createDragon } from "./dragon.js";
+import { PIECES } from "./pieces.js";
 import { createEffects, FIRE } from "./effects.js";
 import { createHazards } from "./foe.js";
 import { createGolem } from "./golem.js";
@@ -65,7 +66,7 @@ async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "backdrop", "emblem", "emblem-glow"];
-  all = names.length + pictures.length + 5;
+  all = names.length + PIECES.length + pictures.length + 5;
   const step = (x) => (done++, progress(), x);
   const sound = createSound(camera);
   const pieces = {};
@@ -79,6 +80,10 @@ async function start() {
     ...names.map(async (name) => {
       // The room can do without a piece of decoration, the fight cannot do without its ice.
       const piece = await load(`temple/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
+      step(piece && (pieces[name] = piece.scene));
+    }),
+    ...PIECES.map(async (name) => {
+      const piece = await load(`effects/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
       step(piece && (pieces[name] = piece.scene));
     }),
     ...pictures.map(async (name) => {
@@ -119,7 +124,7 @@ async function start() {
     const at = new THREE.Vector3(near.x + (dx / d) * near.r * 0.8, player.pos.y + (player.form === "hero" ? 0.95 : 0.6), near.z + (dz / d) * near.r * 0.8);
     const through = foe.hurt(blow.damage, at);
     fx.burst(at, through ? 34 : 10, through ? 4.2 : 2);
-    fx.flash(at, FIRE, through ? 26 : 8);
+    fx.flash(at, FIRE, through ? 8 : 3);
     sound.play(through ? "sword-hit-full" : "sword-hit", { at });
     standstill = through ? 0.07 + 0.03 * (blow.damage > 1) : 0.03;
     shake(through ? 0.42 : 0.16);
@@ -152,7 +157,8 @@ async function start() {
     hazards.update(dt);
     fx.update(dt);
     cam.update(real, { player, foe, input: wishes, fight: Boolean(foe?.alive) });
-    place.update(dt, camera, player.pos);
+    place.update(dt, camera, player.pos, fx.pieces);
+    fx.pieces.flush(dt);
     // Fire and wind around her
     const near = Math.min(...place.bowls.map((b) => (b.fire > 0.3 ? Math.hypot(b.x - player.pos.x, b.z - player.pos.z) : 99)));
     sound.loop("fire", near < 7 ? 0.35 * (1 - near / 7) : 0);

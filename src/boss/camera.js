@@ -70,6 +70,7 @@ export function createCamera(camera, place) {
         const apart = Math.hypot(dx, dz);
         far = lerp(far, 4.4 + foe.high * 0.75, 1) + clamp(apart - 4, 0, 6) * 0.22;
         mix = clamp(1.7 / Math.max(apart, 1.7), 0.14, 0.3);
+        far += mix * apart * 0.5; // she stays as far from the lower edge as when they are close
         high += foe.high * 0.14 + clamp(foe.pos.y, 0, 5) * 0.12;
         if (!input.looking) {
           // Slowly over her shoulder towards the enemy, faster when it would leave the picture

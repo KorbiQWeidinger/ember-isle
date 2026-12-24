@@ -154,8 +154,9 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       shown += (want - shown) * Math.min(1, dt * 3);
       skin.ember.value = shown < 0.004 ? 0 : Math.max(shown, 0.02);
       skin.flash.value *= Math.exp(-dt * 8);
-      skin.skinTime.value += dt;
-      skin.goneColor.value.copy(skin.gone.value > 0 ? ICE : FIRE);
+      // Inside flames or ice it shrinks away or grows out of them
+      actor.model.visible = skin.gone.value < 0.97;
+      root.scale.setScalar(1 - 0.75 * skin.gone.value);
       cast.update(dt, foe.speed);
       // He smokes where the fire has taken hold.
       if (shown > 0.05 && root.visible && Math.random() < dt * 14 * shown) {
@@ -190,7 +191,7 @@ export function createHazards({ player, fx, sound, shake }) {
       zone.strike(speed, stays);
       fx.crown(zone.x, zone.z, zone.reach, speed, spikes);
       fx.mist({ x: zone.x, y: 0.1, z: zone.z }, 26, 4.5, 0.7);
-      fx.flash({ x: zone.x, y: 0.5, z: zone.z }, ICE, 22 * power);
+      fx.flash({ x: zone.x, y: 0.5, z: zone.z }, ICE, 7 * power);
       shake(power, zone);
       let past = false;
       const { x, z, reach } = zone;

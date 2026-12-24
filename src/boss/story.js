@@ -234,31 +234,35 @@ export function createStory(game, { golem, rival, dragon }) {
       sound.play("fire-bowl-out");
       rival.actor.play("leap", { hold: true, fade: 0.1 });
       const middle = V(HALL.x, 0, HALL.z - 1);
-      cam.show({ from: at.clone().addScaledVector(side, 9.5).addScaledVector(across, 2.5).setY(1.8), at: V(middle.x, 3.2, middle.z), rate: 3 });
+      cam.show({ from: at.clone().addScaledVector(side, 9.5).addScaledVector(across, 5).setY(1.8), at: V(middle.x, 3.7, middle.z), rate: 3 });
       yield* wait(0.75, (k) => {
         rival.pos.lerpVectors(at, middle, k);
-        rival.pos.y = 4.6 * Math.sin((k * Math.PI) / 2);
-        rival.skin.gone.value = smoothstep(k, 0.45, 1);
+        rival.pos.y = 2.7 * Math.sin((k * Math.PI) / 2);
         rival.ember = rival.share * (1 - k);
-        fx.swirl(rival.pos, 1.4, 0.7, 5, ICE);
+        fx.swirl(rival.pos, 1.4, 0.8, 2, ICE);
       });
+      // Ice closes around her and grows
+      const heart = rival.pos.clone();
+      fx.changes.cocoon(heart, { high: 1.9, wide: 0.75, to: { high: 4.2, wide: 2.3 }, close: 0.45, seconds: 1.5 });
+      yield* wait(0.45, (k) => (rival.pos.y = heart.y + Math.sin(k * 3) * 0.05));
       sound.play("transform-ice");
       rival.actor.root.visible = false;
-      fx.flash(rival.pos, ICE, 90);
-      fx.swirl(rival.pos, 2.5, 1.8, 110, ICE);
-      dragon.reset({ x: middle.x, y: 4.2, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
+      yield* wait(0.75, () => shake(0.03, heart));
+      dragon.reset({ x: middle.x, y: 3.4, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
       dragon.flying = true;
       dragon.skin.gone.value = 1;
       dragon.actor.play("hover", { loop: true, fade: 0.01 });
       foe = dragon;
-      yield* wait(1.1, (k) => {
-        dragon.skin.gone.value = 1 - smoothstep(k, 0, 0.8);
-        dragon.pos.y = 4.2 + Math.sin(k * 6) * 0.2;
-        fx.swirl(dragon.pos, 3, 2.4, 3, ICE);
+      yield* wait(0.3, (k) => (dragon.skin.gone.value = 1 - k));
+      fx.flash(heart, ICE, 35);
+      sound.play("ice-break", { at: heart, volume: 1.4, rate: 0.7 });
+      shake(0.6, heart);
+      yield* wait(1, (k) => {
+        dragon.pos.y = 3.4 + Math.sin(k * 6) * 0.2;
       });
       dragon.skin.gone.value = 0;
-      dragon.actor.play("dive", { fade: 0.1, out: 0.4 });
-      yield* wait(0.36, (k) => (dragon.pos.y = 4.2 * (1 - k * k)));
+      dragon.actor.play("dive", { fade: 0.1, out: 0.4, from: Math.max(0, dragon.moves.dive - 0.36) });
+      yield* wait(0.36, (k) => (dragon.pos.y = 3.4 * (1 - k * k)));
       dragon.pos.y = 0;
       dragon.flying = false;
       sound.play("dragon-land", { at: dragon.pos, volume: 1.3 });
@@ -326,10 +330,10 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.skin.gone.value = 1;
       rival.actor.play("kneel", { hold: true, from: Math.max(rival.actor.length("kneel") - 0.05, 0), fade: 0.01 });
       fx.flash(V(at.x, 1.5, at.z), FIRE, 70);
+      fx.changes.whirl(at, { high: 3.6, wide: 2.3, to: { high: 1.8, wide: 0.7 }, seconds: 2.4 });
       yield* wait(2.2, (k) => {
-        dragon.skin.gone.value = smoothstep(k, 0, 0.75);
-        rival.skin.gone.value = 1 - smoothstep(k, 0.3, 1);
-        fx.swirl(at, 2.4, 1.8 * (1 - k * 0.6), 4, FIRE);
+        dragon.skin.gone.value = smoothstep(k, 0.08, 0.42);
+        rival.skin.gone.value = 1 - smoothstep(k, 0.4, 0.6);
         place.dawn = 0.25 * k;
       });
       rival.skin.gone.value = 0;

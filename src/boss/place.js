@@ -2,7 +2,6 @@
 // She walks towards -z. The measures are those of the design: court round (0, 13), gate at 0, hall round (0, -18).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { createFlame, FIRE } from "./effects.js";
 import { NOISE } from "./skin.js";
 
 export const COURT = { x: 0, z: 13, r: 10.6 };
@@ -262,12 +261,10 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const bowls = BOWLS.map(({ x, z }) => {
     put("fire-bowl", x, 0, z);
     solids.push({ x, z, r: 0.55 });
-    const flame = createFlame(1.5);
-    flame.mesh.position.set(x, BOWL_HIGH, z);
-    const light = new THREE.PointLight(FIRE, 0, 13, 1.5);
+    const light = new THREE.PointLight(0xff9a45, 0, 13, 1.5);
     light.position.set(x, BOWL_HIGH + 0.8, z);
-    scene.add(flame.mesh, light);
-    return { x, z, flame, light, fire: 0, wants: 0, warmth: 1 };
+    scene.add(light);
+    return { x, z, light, fire: 0, wants: 0, warmth: 1 };
   });
 
   const shining = [...stones.filter((m) => m.emissiveMap), emblem].filter(Boolean).map((material) => ({ material, power: material === emblem ? 0.3 : 0.95 }));
@@ -355,7 +352,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       for (let i = 1; i <= steps; i++) if (!free(lerp(from.x, to.x, i / steps), lerp(from.z, to.z, i / steps))) return Math.max(0.12, (i - 1) / steps);
       return 1;
     },
-    update(dt, camera, focus) {
+    update(dt, camera, focus, pieces) {
       time += dt;
       sky.uniforms.dawn.value = dawn;
       sky.uniforms.skyTime.value = time;
@@ -386,8 +383,13 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       for (const bowl of bowls) {
         const wants = bowl.wants * (bowl.warmth > 0 ? 1 : 0.28);
         bowl.fire += (wants - bowl.fire) * Math.min(1, dt * 2.2);
-        bowl.flame.power = bowl.fire;
-        bowl.flame.update(dt);
+        if (bowl.fire > 0.03) {
+          pieces.put("flame-tall", bowl.x, BOWL_HIGH - 0.25, bowl.z, 1.25 * bowl.fire, { turn: time * 0.6, wide: 0.85 });
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.047 + bowl.x;
+            pieces.put("flame-small", bowl.x + Math.sin(a) * 0.36, BOWL_HIGH - 0.22, bowl.z + Math.cos(a) * 0.36, bowl.fire * (0.62 + 0.14 * Math.sin(time * 5 + i * 2)), { turn: a, lean: -0.12 });
+          }
+        }
         bowl.light.intensity = bowl.fire * (15 + 2.5 * Math.sin(time * 11 + bowl.x) + 1.5 * Math.sin(time * 23 + bowl.z));
       }
     },

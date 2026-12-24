@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { createActor } from "./actor.js";
 import { FIRE, ICE, createStreak } from "./effects.js";
-import { createHold } from "./hold.js";
+import { createFitted, createHold } from "./hold.js";
 import { createSkin } from "./skin.js";
 import { loadCharacter } from "../wardrobe/character.js";
 import { createWardrobe } from "../wardrobe/wardrobe.js";
@@ -70,27 +70,12 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const fresh = moves.animations.filter((c) => !named.some((n) => n.name === c.name));
     const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53 }, upper: ["block"] });
     const skin = createSkin(body.root, { glow: 0 });
-    const holds = [createHold(body.root, "Right", sword.scene, { out: 0.03 })];
-    // The shield is strapped to the forearm.
-    const arm = body.root.getObjectByName("mixamorigLeftForeArm");
-    const strapped = new THREE.Group().add(shield.scene);
-    const hand = body.root.getObjectByName("mixamorigLeftHand");
-    body.root.updateWorldMatrix(true, true);
-    const down = arm.worldToLocal(hand.getWorldPosition(new THREE.Vector3()));
-    const metre = 1 / arm.getWorldScale(new THREE.Vector3()).x;
-    strapped.scale.setScalar(metre);
-    arm.add(strapped);
-    // Its face looks away from the outside of the arm, its top to the elbow or up, set for the pose of the block.
-    const out = new THREE.Vector3(1, 0, 0.55).normalize().applyQuaternion(arm.getWorldQuaternion(new THREE.Quaternion()).invert());
-    const along = down.clone().normalize();
-    out.addScaledVector(along, -out.dot(along)).normalize();
-    strapped.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(along, out).negate(), along.clone().negate(), out));
-    strapped.position.copy(down).multiplyScalar(0.72).addScaledVector(out, 0.065 * metre);
+    const t = times.heroine;
+    const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
     for (const thing of [sword.scene, shield.scene]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
 
     const streak = createStreak(scene, FIRE);
     const [base, tip] = [new THREE.Vector3(), new THREE.Vector3()];
-    const t = times["heroine-moves"];
     const blows = ["slash1", "slash2", "slash3"].map((clip, i) => {
       const { hit = 0.45, from, to } = t?.[clip] ?? {};
       const lead = [0.19, 0.2, 0.26][i];
@@ -109,10 +94,8 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
         actor.update(dt, speed);
         actor.root.updateWorldMatrix(true, true);
         for (const hold of holds) hold.close();
-        if (holds[0].point) {
-          holds[0].point(0.16, base);
-          holds[0].point(0.62, tip);
-        }
+        holds[0].point(0.16, base);
+        holds[0].point(0.62, tip);
         streak.update(dt, base, tip, Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12));
       },
       hide: () => streak.update(9, base, tip, false),
@@ -129,7 +112,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const bite = { clip: "bite", from: 0, to: actor.length("bite"), rate, hit: lands, next: lands + 0.2, length: lands + 0.3, damage: 0.5, speed: 8.5, reach: 0.95 };
     return {
       actor, skin,
-      moves: { run: 7, blows: [bite], air: times.fox?.leap?.air ?? undefined },
+      moves: { run: 7, blows: [bite], air: times.fox?.leap?.off ? { from: times.fox.leap.off, to: times.fox.leap.land } : undefined },
       update: (dt, speed) => actor.update(dt, speed),
     };
   }
@@ -150,7 +133,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const [gltf, staff, emberMap] = await Promise.all([load("rival"), load("staff"), texture("characters/rival-ember.webp").catch(() => null)]);
     if (emberMap) emberMap.flipY = false;
     const actor = createActor(gltf.scene, withSink(gltf.animations), { paces: paces("rival") });
-    const skin = createSkin(gltf.scene, { emberMap, glow: 0.8, color: 0x38b8ff });
+    const skin = createSkin(gltf.scene, { emberMap, glow: 0.8 });
     staff.scene.traverse((o) => o.isMesh && (o.castShadow = true));
     const staffSkin = createSkin(staff.scene, { glow: 1.2 });
     const hold = createHold(gltf.scene, "Right", staff.scene, { out: 0.025 });
@@ -169,7 +152,6 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
         actor.root.updateWorldMatrix(true, true);
         hold.close();
         staffSkin.ember.value = skin.ember.value;
-        staffSkin.gone.value = skin.gone.value;
         cast.swing -= dt;
         if (!hold.point) return;
         hold.point(0.35, base);
@@ -198,11 +180,11 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const now = { yaw: 0, pitch: 0 };
     const cast = {
       actor,
-      skin: createSkin(gltf.scene, { glow: 0.9, color: 0x38b8ff }),
+      skin: createSkin(gltf.scene, { glow: 0.9 }),
       look: null, // { yaw, pitch }: where the head points while the breath sweeps
       mouth: head && ((into) => head.getWorldPosition(into).add(axis.set(Math.sin(actor.root.rotation.y + now.yaw) * 0.55, -0.12, Math.cos(actor.root.rotation.y + now.yaw) * 0.55))),
       moves: {
-        claw: attack(actor, t, "claw", 0.8), tail: attack(actor, t, "tail", 0.85), breath: attack(actor, t, "breath", 1.0),
+        claw: attack(actor, t, "claw", 0.8), tail: attack(actor, t, "tail", 0.85), breath: attack(actor, t, "breath", 1.0), dive: t?.dive?.hit ?? 0.34,
       },
       update(dt, speed) {
         if (turned) necks.forEach((b, i) => b.quaternion.copy(clean[i]));
