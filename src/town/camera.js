@@ -1,0 +1,112 @@
+// The camera behind her. In a house it looks in from the front, over the walls that are taken away for it.
+// While people talk it comes a little closer and takes them both into the picture.
+import * as THREE from "three";
+
+const { clamp, lerp } = THREE.MathUtils;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const near = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+export function createCamera(camera, place) {
+  const target = new THREE.Vector3();
+  const seat = new THREE.Vector3();
+  const aim = new THREE.Vector3();
+  const led = { from: new THREE.Vector3(), at: new THREE.Vector3() };
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let yaw = 0;
+  let pitch = 0.2;
+  let dist = 4.4;
+  let short = 1;
+  let scene = null;
+  let lead = 0;
+  let trauma = 0;
+  let time = 0;
+
+  return {
+    get yaw() {
+      return yaw;
+    },
+    place(player, turn = player.heading + Math.PI) {
+      yaw = turn;
+      pitch = 0.2;
+      short = 1;
+      target.set(player.pos.x, 0.95, player.pos.z);
+      scene = null;
+      lead = 0;
+    },
+    /** The story shows something, see the camera of the final fight. */
+    show(next, cut = false) {
+      if (next && (cut || !scene)) {
+        led.from.copy(cut ? next.from : camera.position);
+        if (cut) led.at.copy(next.at);
+        else led.at.copy(camera.position).addScaledVector(camera.getWorldDirection(aim), 5);
+        lead = 1;
+      }
+      scene = next;
+    },
+    shake(power, at) {
+      const far = at ? Math.hypot(at.x - target.x, (at.z ?? 0) - target.z) : 0;
+      trauma = Math.min(1, trauma + power * clamp(1.4 - far / 12, 0.15, 1));
+    },
+    /** partner: { pos } of whom she talks to, or null. */
+    update(dt, { player, input, partner = null }) {
+      time += dt;
+      const house = place.houses.inside;
+      yaw -= input.turn;
+      pitch = clamp(pitch + input.tilt, -0.05, 1.05);
+      let far = player.form === "fox" ? 3.9 : 4.2;
+      let high = player.form === "fox" ? 0.75 : 1;
+      const mid = [player.pos.x, player.pos.z];
+      if (house) {
+        far = 6.4;
+        // Looks in over the front; a little to both sides is allowed
+        const off = wrap(house.turn - yaw);
+        yaw += (input.looking ? off - clamp(off, -0.6, 0.6) : off) * near(3.5, dt);
+        pitch += (0.62 - pitch) * near(input.looking ? 0.3 : 3, dt);
+      } else if (partner && !input.looking) {
+        far = 3.5;
+        const between = Math.atan2(partner.pos.x - player.pos.x, partner.pos.z - player.pos.z);
+        // Over the shoulder that is nearer
+        const sides = [between + Math.PI - 0.75, between + Math.PI + 0.75].map((a) => wrap(a - yaw));
+        yaw += (Math.abs(sides[0]) < Math.abs(sides[1]) ? sides[0] : sides[1]) * near(1.6, dt);
+        pitch += (0.12 - pitch) * near(1.2, dt);
+      } else if (!input.looking && player.speed > 0.5) {
+        yaw += wrap(player.heading + Math.PI - yaw) * near(0.9, dt) * Math.min(1, player.speed / 4);
+        pitch += (0.2 - pitch) * near(0.6, dt);
+      }
+      if (partner) {
+        mid[0] = lerp(mid[0], partner.pos.x, 0.42);
+        mid[1] = lerp(mid[1], partner.pos.z, 0.42);
+        high += 0.12;
+      }
+      if (camera.aspect < 1) far *= 1.2;
+      dist += (far - dist) * near(2.4, dt);
+      target.x += (mid[0] - target.x) * near(partner ? 3 : 9, dt);
+      target.z += (mid[1] - target.z) * near(partner ? 3 : 9, dt);
+      target.y += (player.pos.y * 0.55 + high - target.y) * near(6, dt);
+      seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+      const clear = house ? 1 : place.clearView(target, seat);
+      short += (clear - short) * near(clear < short ? 18 : 3, dt);
+      if (short < 0.999) {
+        seat.lerpVectors(target, seat, short);
+        seat.y += (1 - short) * 0.7;
+      }
+      seat.y = Math.max(seat.y, 0.25);
+      if (scene) {
+        const k = near(scene.rate ?? 1.6, dt);
+        led.from.lerp(scene.from, k);
+        led.at.lerp(scene.at, k);
+        lead = Math.min(1, lead + dt * 1.2);
+      } else lead = Math.max(0, lead - dt * 1.1);
+      const k = lead * lead * (3 - 2 * lead);
+      camera.position.lerpVectors(seat, led.from, k);
+      camera.lookAt(aim.copy(target).lerp(led.at, k));
+      if (trauma > 0) {
+        const s = trauma * trauma * (still.matches ? 0 : 1);
+        camera.position.x += s * 0.2 * Math.sin(time * 61);
+        camera.position.y += s * 0.24 * Math.sin(time * 73 + 1);
+        trauma = Math.max(0, trauma - dt * 1.7);
+      }
+      camera.updateMatrixWorld();
+    },
+  };
+}

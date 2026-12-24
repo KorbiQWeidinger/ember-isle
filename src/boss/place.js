@@ -42,7 +42,7 @@ function createSky({ "sky-evening": evening, "sky-morning": morning }) {
 
 const FLAKE = { white: new THREE.Color(1, 1, 1), ember: new THREE.Color(0.9, 0.35, 0.1), shine: new THREE.Color(0x5b7486), glow: new THREE.Color(1.3, 0.42, 0.08) };
 /** Falling snow: small lumps of Meshy's snow puff, moved by the graphics card. They turn to embers in the morning. */
-function createSnow(model) {
+export function createSnow(model) {
   const COUNT = 520;
   const uniforms = { snowTime: { value: 0 }, middle: { value: new THREE.Vector3() }, much: { value: 1 } };
   const { geometry, material: own } = bake(model);

@@ -1,0 +1,148 @@
+{
+  "assets": [
+    {
+      "picture": "project files, opening/town/sheets/house-1.png",
+      "meshy": "task 01a2a733-c51f-70f7-a225-ae17cccec56f",
+      "files": [
+        "public/town/house-1.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/house-2.png",
+      "meshy": "task 01a2a733-c5cf-715e-b619-6b9c7acb2d43",
+      "files": [
+        "public/town/house-2.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/indoors.png",
+      "meshy": "task 01a2a733-c8be-7793-85c8-390b9702aa7c",
+      "files": [
+        "public/town/indoors.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/outdoors.png",
+      "meshy": "task 01a2a733-ca4e-75e8-bfed-c695a0e1ac1f",
+      "files": [
+        "public/town/outdoors.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/ground.png",
+      "meshy": "task 01a2a733-ccba-759c-abca-0910f0647d6b",
+      "files": [
+        "public/town/ground.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/plants.png",
+      "meshy": "task 01a2a733-cddd-7127-baf9-9f2adde42ea3",
+      "files": [
+        "public/town/plants.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/woods.png",
+      "meshy": "task 01a2a733-cfdd-72c7-b157-a365f35113ca",
+      "files": [
+        "public/town/woods.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/tex-earth.png",
+      "meshy": "task 01a2a732-5aac-76a2-a1ee-53d1f7fa29e3 (the picture itself)",
+      "files": [
+        "public/town/earth.webp"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/tex-meadow.png",
+      "meshy": "task 01a2a732-5939-7064-b04d-322d5548733f (the picture itself)",
+      "files": [
+        "public/town/meadow.webp"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/tex-planks.png",
+      "meshy": "task 01a2a732-5d7b-7249-87fc-141c12b4af88 (the picture itself)",
+      "files": [
+        "public/town/planks.webp"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-1.png",
+      "meshy": "task 01a2a83b-2872-757d-b7fa-f06b9389aabd",
+      "files": [
+        "public/town/people-1.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-2.png",
+      "meshy": "task 01a2a83b-2be2-742f-bd49-ee01d65ab991",
+      "files": [
+        "public/town/people-2.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-3.png",
+      "meshy": "task 01a2a83b-2f9c-726d-8bed-cf3176e58f24",
+      "files": [
+        "public/town/people-3.glb"
+      ]
+    },
+    { "picture": "project files, opening/town/sheets/korbi-3.png", "meshy": "task 01a2a85f-b18e-74b8-8dec-e085b0e72642", "files": ["public/town/korbi.glb"] },
+    { "picture": "project files, opening/town/sheets/ferenc-4.png", "meshy": "task 01a2a865-7595-703c-82e3-212fbbd40fb1", "files": ["public/town/ferenc.glb"] },
+    {
+      "picture": "project files, opening/town/sheets/wolf.png",
+      "meshy": "task 01a2a83b-33dc-711c-bb68-16f0ae01aea5",
+      "files": [
+        "public/town/wolf.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/white-wolf.png",
+      "meshy": "task 01a2a851-cf48-72ba-b2f0-f669a5556f84 (new colours on the wolf)",
+      "files": [
+        "public/town/wolf-white.webp"
+      ]
+    }
+  ],
+  "code": [
+    {
+      "file": "src/town/ground.js",
+      "shape": "PlaneGeometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "flat ground under Meshy's meadow and earth pictures"
+    },
+    {
+      "file": "src/town/ground.js",
+      "shape": "canvas",
+      "count": 1,
+      "as": "unseen",
+      "why": "map of where the earth and the meadow lie; it only mixes Meshy's two pictures"
+    },
+    {
+      "file": "src/town/ground.js",
+      "shape": "CanvasTexture",
+      "count": 1,
+      "as": "unseen",
+      "why": "the same map, handed to the graphics card"
+    },
+    {
+      "file": "src/town/main.js",
+      "shape": "PlaneGeometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "flat floor of the rooms under Meshy's picture of planks"
+    },
+    {
+      "file": "src/town/place.js",
+      "shape": "CylinderGeometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "ring that carries the painted mountains and sky"
+    }
+  ]
+}

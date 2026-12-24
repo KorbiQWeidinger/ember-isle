@@ -1,0 +1,108 @@
+// Plays the whole opening by itself, from the woods to the page of the final fight, and prints what happens.
+// usage: node tools/town/through.cjs <folder for pictures> [chapter to start in]
+const { chromium } = require("playwright");
+const fs = require("fs");
+const path = require("path");
+const root = path.resolve(__dirname, "../..");
+const [out, at = "woods"] = process.argv.slice(2);
+
+/** Runs in the page: sets up window.play(seconds), which plays on and says what changed. */
+function bot() {
+  const { town } = window;
+  const { player, wolves, story, cam, place, crowd } = town;
+  const wish = {};
+  town.input.read = () => ({ ...wish });
+  let time = 0, last = "", stuck = 0, aside = 0, side = 1, leg = 0;
+  const house = (id) => place.houses.find(id);
+  const inside = (id, x, z) => { const p = house(id).toWorld(x, z); return [p.x, p.z]; };
+  const step = (id) => [house(id).step.x, house(id).step.z];
+  const listened = (id) => () => { const p = crowd.find(id); return p.next >= p.lines.length && !crowd.partner && !story.watching; };
+  // [where, until]: until is what must have happened before she walks on
+  const legs = [
+    ...[[-16, 96], [-8, 86], [3, 79], [10, 70], [13, 61], [8, 51], [1, 43], [0, 34]].map((p) => [p]),
+    [[0.8, 28.6], listened("jory")], [[0, 24]], [[1.5, 8]], [[3.4, 3.4], listened("child-1")], [[-3, 4]],
+    [step("inn")], [inside("inn", 1.25, 1.4)], [inside("inn", 1.2, 0.5), listened("ferenc")], [inside("inn", -2.6, 1.3), () => crowd.find("korbi").gone && window.remembered && !story.watching && !crowd.partner],
+    [inside("inn", 1.25, 1.4)], [step("inn")], [[-6, -6]], [[-2.4, -9], listened("berta")],
+    ...["workshop", "home"].flatMap((id) => [[step(id)], [[house(id).door.x, house(id).door.z]], [inside(id, 0.2, 0.7), listened({ workshop: "maja", home: "halvard" }[id])], [[house(id).door.x, house(id).door.z]], [step(id)], [[0, -9]]]),
+  ];
+  const goals = {
+    town: () => {
+      if (place.golden) window.remembered = true;
+      while (legs[leg]) {
+        const [p, until] = legs[leg];
+        const near = Math.hypot(p[0] - player.pos.x, p[1] - player.pos.z) < (until ? 0.7 : 1);
+        if (!near || (until && !until())) return near ? null : p;
+        leg++;
+      }
+      return [0, -8];
+    },
+    feast: () => [-1.2, -12.3], attack: () => [9.6, 1], doors: () => step("inn"),
+    morning: () => (place.gate > 0.9 ? [0, 40] : [0, 24]),
+  };
+  goals.woods = goals.town;
+  window.play = async (seconds) => {
+    const log = [];
+    for (let i = 0; i < seconds * 30; i++) {
+      time += 1 / 30;
+      Object.assign(wish, { strike: false, jump: false, change: false, shield: false, x: 0, y: 0, turn: 0, tilt: 0, looking: false });
+      if (place.golden) window.remembered = true;
+      const wolf = town.can.sword && wolves.nearest();
+      const goal = story.watching ? null : wolf ? [wolf.pos.x, wolf.pos.z] : goals[story.chapter]?.();
+      if (goal) {
+        const [dx, dz] = [goal[0] - player.pos.x, goal[1] - player.pos.z];
+        const d = Math.hypot(dx, dz);
+        if (wolf && d < 1.7) wish.strike = i % 7 === 0;
+        else if (d > 0.4) {
+          const before = window.was ?? player.pos.clone();
+          stuck = before.distanceTo(player.pos) < 0.012 ? stuck + 1 : 0;
+          if (stuck > 25) [aside, stuck, side] = [26, 0, -side];
+          const a = Math.atan2(dx, dz) - cam.yaw + (aside-- > 0 ? side * 1.5 : 0);
+          [wish.x, wish.y] = [Math.sin(a), Math.cos(a)];
+        }
+      }
+      window.was = player.pos.clone();
+      town.step(1 / 30);
+      if (town.stock.missing) await town.stock.working;
+      window.peak = Math.max(window.peak ?? 0, town.stock.bytes);
+      if (window.peak > 1190 * 1048576) throw Error("Stock MiB " + window.peak / 1048576);
+      const now = [story.chapter, story.watching ? "scene" : "", player.form, `cold ${player.cold}`, `wolves ${wolves.alive.length}`, `heard ${crowd.heard}`, `leg ${leg}`, place.houses.inside?.id ?? ""].join(" ");
+      if (now !== last) log.push(`${time.toFixed(0)} s  ${(last = now)}`);
+    }
+    town.draw();
+    return { log, peak: window.peak / 1048576, chapter: story.chapter, at: player.pos.toArray().map((v) => +v.toFixed(1)), picture: town.renderer.domElement.toDataURL("image/jpeg", 0.85) };
+  };
+}
+
+(async () => {
+  const { createServer } = await import(path.join(root, "node_modules/vite/dist/node/index.js"));
+  const server = await createServer({ root, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
+  await server.listen();
+  const browser = await chromium.launch(process.env.TOWN_CHROME ? { channel: "chrome", headless: true, args: ["--mute-audio"] } : { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  let errors = 0;
+  page.on("console", (m) => m.type() === "error" && (errors++, console.log("!", m.text().slice(0, 600))));
+  page.on("pageerror", (e) => (errors++, console.log("ERROR", e.stack.slice(0, 900))));
+  const home = `http://localhost:${server.httpServer.address().port}`;
+  await page.goto(`${home}/town/?inspect&at=${at}`);
+  await page.waitForFunction(() => window.town || !document.getElementById("trouble").hidden, null, { timeout: 100000, polling: 300 });
+  fs.mkdirSync(out, { recursive: true });
+  await page.evaluate(bot);
+  let n = 0, reached = false;
+  const started = Date.now();
+  while (!reached && Date.now() - started < 400000) {
+    const part = await page.evaluate(() => window.play(12)).catch((e) => (/navigat|destroyed|not a function/i.test(e.message) ? null : Promise.reject(e)));
+    if (!part) { reached = true; break; }
+    console.log(part.log.join("\n") || "...", ` she ${part.at} peak ${part.peak.toFixed(2)} MiB`);
+    fs.writeFileSync(path.join(out, `${String(n++).padStart(2, "0")}-${part.chapter}.jpg`), Buffer.from(part.picture.split(",")[1], "base64"));
+    reached = !page.url().includes("/town/");
+  }
+  if (reached) {
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(12000);
+    await page.screenshot({ path: path.join(out, "fight.jpg"), type: "jpeg" });
+  }
+  console.log(reached ? `the fight's page is open: ${page.url().replace(home, "")}` : "DID NOT GET TO THE FIGHT", `errors ${errors}`);
+  await browser.close();
+  await server.close();
+  process.exit(reached && !errors ? 0 : 1);
+})().catch((e) => (console.log(e), process.exit(1)));

@@ -115,8 +115,8 @@ function attack(actor, times, clip, lead, extra = {}) {
   return { clip, hit, rate, ...extra };
 }
 
-/** load(file): promise of a glTF from public/boss/characters. times: clips.json. items: name -> promise of a glTF of what she carries. */
-export async function loadCast({ scene, loader, load, items, texture, times, ready }) {
+/** Town loads just the heroine and fox. The fight also supplies the belt items. */
+export async function loadCast({ scene, loader, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
@@ -132,7 +132,7 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
     const looks = {};
     const [body, moves, more, sword, shield, bow, arrow, quiver, hammer, lantern] = await Promise.all([
       loadCharacter(loader, manifest.body), load("heroine-moves"), load("heroine-item-moves"), load("sword"), load("shield"),
-      ...["bow", "arrow", "quiver", "hammer", "lantern"].map((name) => items[name].then((gltf) => gltf.scene.clone(true))),
+      ...["bow", "arrow", "quiver", "hammer", "lantern"].map((name) => items?.[name].then((gltf) => gltf.scene.clone(true))),
       ...Object.entries(parts).map(async ([material, name]) => {
         const [ice, frozen] = await Promise.all([other(`heroine-ice-${name}`), other(`heroine-frozen-${name}`)]);
         if (ice && frozen) looks[material] = { ice, frozen };
@@ -165,26 +165,28 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
       upper: ["bow-shot"],
     });
     const skin = createSkin(body.root, { glow: 0, bare: ["body"], looks, even: 0.4 });
-    const arms = [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern].map((thing) => createSkin(thing, { glow: 0 }));
+    const arms = [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern].filter(Boolean).map((thing) => createSkin(thing, { glow: 0 }));
     const mouth = createMouth(body.root, t);
     const fit = (side, thing, how, grip) => createFitted(body.root, side, thing, how, grip);
     const { items: at } = t;
     const sets = {
       sword: [fit("Right", sword.scene, t.sword, t.grip), fit("Left", shield.scene, t.shield, t.grip)],
+    };
+    if (items) Object.assign(sets, {
       bow: [fit("Left", bow, at.bow, at.bow.grip), fit("Right", arrow, at.arrow, at.bow.grip), fit("Back", quiver, at.quiver)],
       hammer: [fit("Right", hammer, at.hammer, at.hammer.grip)],
       lantern: [fit("Left", lantern, at.lantern, at.lantern.grip)],
-    };
-    const second = createGrip(body.root, "Left", at.hammer.grip); // the other hand on the shaft
-    const string = createString(bow, at.bow.string);
-    const nock = sets.bow[1];
+    });
+    const second = items && createGrip(body.root, "Left", at.hammer.grip); // the other hand on the shaft
+    const string = items && createString(bow, at.bow.string);
+    const nock = sets.bow?.[1];
     let hand = "sword";
     let lean = 0; // rad she bends back or forward to aim
     const back = ["Spine", "Spine1", "Spine2"].map((name) => ({ bone: body.root.getObjectByName(`mixamorig${name}`), clean: new THREE.Quaternion() }));
     let bent = false;
     const [q, parentQ, axis] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
     let swing = { turn: 0, speed: 0, last: new THREE.Vector3() }; // of the lantern
-    for (const thing of [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+    for (const thing of [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern]) thing?.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
 
     const edge = { base: new THREE.Vector3(), tip: new THREE.Vector3(), on: false, color: FIRE }; // of the weapon, for fx.trail()
     const blows = ["slash1", "slash2", "slash3"].map((clip, i) => {
@@ -208,6 +210,7 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
     const air = { from: 0.45, to: 0.82 };
     return {
       actor, skin, body, edge, mouth,
+      armed: true, // false: she has no sword and no shield yet
       voice: null, // how she sounds while she speaks
       moves: { run: 4.5, blows, air, bow: t["bow-shot"] },
       hammering,
@@ -226,7 +229,7 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
       update(dt, speed, blow) {
         const holds = sets[hand];
         for (const hold of holds) hold.release();
-        second.release();
+        second?.release();
         mouth?.before();
         if (bent) for (const { bone, clean } of back) bone.quaternion.copy(clean);
         actor.update(dt, speed);
@@ -245,7 +248,8 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
         }
         mouth?.after(dt, skin.solid.value > 0.1 ? null : this.voice);
         actor.root.updateWorldMatrix(true, true);
-        for (const hold of holds) hold.close();
+        if (!items) for (const hold of holds) hold.group.visible = this.armed;
+        if (this.armed) for (const hold of holds) hold.close();
         if (hand === "hammer" && actor.move?.startsWith("hammer") && actor.time > 0.15) second.close();
         if (hand === "bow") {
           nock.group.visible = this.nocked && sets.bow[0].group.visible;
@@ -375,7 +379,14 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
     return cast;
   }
 
-  const [hero, foxForm, golemCast, rivalCast, dragonCast] = await Promise.all([heroine(), fox(), golem(), rival(), dragon()].map((p) => p.then((one) => (ready(), one))));
-  for (const one of [hero, foxForm, golemCast, rivalCast, dragonCast]) scene.add(one.actor.root);
-  return { hero, fox: foxForm, golem: golemCast, rival: rivalCast, dragon: dragonCast };
+  const makers = { hero: heroine, fox, golem, rival, dragon };
+  const cast = Object.fromEntries(await Promise.all(
+    who.map(async (name) => {
+      const one = await makers[name]();
+      ready();
+      return [name, one];
+    }),
+  ));
+  for (const one of Object.values(cast)) scene.add(one.actor.root);
+  return cast;
 }
