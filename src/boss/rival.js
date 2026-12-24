@@ -152,6 +152,5 @@ export function createRival(game, cast, { onDown }) {
       if (bruises >= 4 && !f.open) f.run(glide(f));
     },
   });
-  foe.share = 0.8;
   return foe;
 }

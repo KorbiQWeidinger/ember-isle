@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, "../..");
   const page = await browser.newPage({ viewport: { width: +width, height: +height }, deviceScaleFactor: scenario.sharp ?? 1 });
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && console.log("!", m.text().slice(0, 1200)));
   page.on("pageerror", (e) => console.log("ERROR", e.stack.slice(0, 1200)));
-  await page.goto(`http://localhost:${port}/?inspect&${scenario.query ?? ""}`);
+  await page.goto(`http://localhost:${port}/?inspect&${scenario.query ?? ""}${process.env.AS ? `&${process.env.AS}` : ""}`);
   await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 300 });
   fs.mkdirSync(out, { recursive: true });
   const fps = scenario.fps ?? 30;
@@ -29,7 +29,7 @@ const root = path.resolve(__dirname, "../..");
   let count = 0;
   for (const shot of [...shots, total]) {
     // Everything up to the next picture in one go
-    const report = await page.evaluate(([from, to, draw]) => {
+    const report = await page.evaluate(async ([from, to, draw]) => {
       const { boss } = window;
       const log = [];
       for (let i = from; i < to; i++) {
@@ -37,6 +37,7 @@ const root = path.resolve(__dirname, "../..");
         const wish = { x: 0, y: 0, turn: 0, tilt: 0, looking: false, ...pilot(boss, t) };
         boss.input.read = () => wish;
         boss.step(1 / 60);
+        if (boss.stock.missing) await boss.stock.working;
         const f = boss.story.foe;
         const now = [boss.story.chapter, boss.story.watching ? "watch" : "", boss.player.form, `cold ${boss.player.cold}`, f ? `foe ${f.health.toFixed(1)}${f.open ? " open" : ""}` : "", boss.player.frozen ? "FROZEN" : ""].join(" | ");
         if (now !== window.before) log.push(`${t.toFixed(2)}  ${now}`);

@@ -33,3 +33,13 @@ transformations, are 3D models drawn by `pieces.js`; nothing is laid over the ch
 
 `node tools/boss/play.cjs <scenario> <folder>` plays a scenario from `tools/boss/scenarios.cjs` by itself, frame by frame,
 and saves pictures and a log.
+
+## Memory and loading
+
+Unpacked, all pictures take about 1.2 GB on the graphics card, too much for a phone in one page. `src/boss/stock.js` keeps them packed,
+unpacks one at a time and hands it over. Each belongs to a set: `court`, `hall`, `dragon`, or none, then it stays (`SETS` in `main.js`).
+`story.js` asks for the sets of a chapter with `stock.want()`, for the next ones during the fight before, and waits with `there()` before
+they are seen. `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
+Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
+
+The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.

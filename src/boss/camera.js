@@ -126,11 +126,11 @@ export function createCamera(camera, place) {
       raise += (lift - raise) * near(3, dt);
       let look = target.y + raise;
       if (foe && fight) {
-        // Whatever the enemy does, she herself stays above the lower edge of the picture
+        // Whatever the enemy does, she herself stays above the lower edge of the picture, unless that would show nothing but the floor
         const ground = Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
         const her = Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3);
         const lowest = Math.atan2(seat.y - player.pos.y - 0.25, her) - THREE.MathUtils.degToRad(camera.fov / 2) * 0.86;
-        look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, 1.2)) * ground);
+        look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, 0.6)) * ground);
       }
       aim.set(target.x, look, target.z).lerp(led.at, k);
       camera.lookAt(aim);

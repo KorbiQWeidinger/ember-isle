@@ -98,7 +98,7 @@ const overTail = `(boss, t) => {
 /** Lifts the shield again and again towards the rival, so that some shards are caught at the right moment. */
 const mirror = `(boss, t) => ({ shield: t % 0.5 < 0.3 })`;
 
-/** One figure from close by: untouched, half and nearly beaten. who: name in cast, side and far: where the camera stands. */
+/** One figure from close by: untouched, then after each of six hits. who: name in cast, side and far: where the camera stands. */
 const colours = (who, side, far) => `(boss, t) => {
   const { cast, foes, player, cam, THREE } = boss;
   const foe = foes.${who};
@@ -107,17 +107,29 @@ const colours = (who, side, far) => `(boss, t) => {
     window.level = [0];
     Object.defineProperty(foe ? skin.ember : skin.frost, "value", { get: () => window.level[0], set() {} });
   }
-  window.level[0] = t < 1.6 ? 0 : t < 2.2 ? 0.45 : 0.86;
+  window.level[0] = Math.min(1, Math.max(0, Math.floor((t - 1.3) / 0.2) / 6)); // six hits
   const at = foe ? foe.pos : player.pos;
   const from = new THREE.Vector3(at.x + ${far * side}, at.y + ${far * 0.32}, at.z + ${far});
   cam.show({ from, at: new THREE.Vector3(at.x, at.y + ${far * 0.24}, at.z), rate: 60 }, true);
   const once = (name, when) => t >= when && !window[name] && (window[name] = true);
   return { jump: ${who === "fox"} && (once("a", 0.1) || once("b", 0.4)) };
 }`;
-const three = { shots: [1.5, 2.1, 2.5], seconds: 2.6 };
+const three = { shots: [1.4, 1.6, 1.8, 2, 2.2, 2.4, 2.6], seconds: 2.7 };
 const front = "(boss) => boss.player.place(0, 15, 0.3)";
 
+/** A blow against the golem, then one against her, from the side. */
+const impacts = `(boss, t) => {
+  const { foes, player, cam, THREE } = boss;
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  if (once("near", 5.4)) player.place(0, foes.golem.pos.z + 1.75, Math.PI);
+  if (t > 5.4) foes.golem.open = t < 6.9;
+  cam.show({ from: new THREE.Vector3(3.4, 1.5, foes.golem.pos.z + 2.6), at: new THREE.Vector3(0, 1.05, foes.golem.pos.z + 1.2), rate: 60 }, true);
+  if (once("ouch", 7.6)) player.hit({ from: foes.golem.pos, heavy: false, block: false });
+  return { strike: once("blow", 6) };
+}`;
+
 module.exports = {
+  impacts: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: impacts, shots: [6.16, 6.24, 6.3, 6.42] },
   colours_hero: { query: "at=golem", ...three, setup: front, pilot: colours("hero", 0.3, 2.4) },
   colours_fox: { query: "at=golem", ...three, setup: "(boss) => boss.player.place(0, 15, 1.9)", pilot: colours("fox", 0, 2.2) },
   colours_golem: { query: "at=golem", ...three, pilot: colours("golem", 0.3, 5.6) },

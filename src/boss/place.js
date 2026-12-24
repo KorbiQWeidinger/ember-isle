@@ -81,6 +81,9 @@ function createSnow() {
   return { points, uniforms };
 }
 
+/** Files that only one side of the gate shows. */
+const SIDES = { court: ["statue", "column-broken", "boulder", "stairs", "floor-court"], hall: ["dais", "throne", "fire-bowl"] };
+
 /** pieces: name -> loaded glTF scene. layout: see the design. textures: name -> THREE.Texture. */
 export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -90,6 +93,8 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   scene.fog = new THREE.Fog(mist, 45, 190);
   const sky = createSky(top);
   const snow = createSnow();
+  const sides = { court: [], hall: [] };
+  const sort = (file, object) => Object.entries(SIDES).forEach(([side, files]) => files.includes(file) && sides[side].push(object));
   scene.add(sky.mesh, snow.points);
 
   // ---- Light: the evening from behind her left shoulder, a violet sky, and warm fire where it burns
@@ -121,6 +126,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     mesh.position.y = y;
     mesh.receiveShadow = true;
     scene.add(mesh);
+    sort(name, mesh);
     return mesh;
   };
   const disc = (r, x, z) => new THREE.CircleGeometry(r, 72).rotateX(-Math.PI / 2).translate(x, 0, z);
@@ -179,6 +185,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     if (Array.isArray(size)) group.scale.set(...size);
     else group.scale.setScalar(size);
     scene.add(group);
+    sort(name, group);
     return group;
   };
   // Many of them repeat: one instanced mesh for each part of a file
@@ -198,6 +205,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       matrices.forEach((matrix, i) => many.setMatrixAt(i, matrix.clone().multiply(o.matrixWorld)));
       many.castShadow = many.receiveShadow = true;
       scene.add(many);
+      sort(file, many);
     });
   }
 
@@ -292,6 +300,10 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     set gate(state) {
       open = state === "open";
       inside = state === "inside";
+    },
+    /** side: "court" or "hall". What nobody can see through the shut gate is not drawn. */
+    show(side, on) {
+      for (const object of sides[side]) object.visible = on;
     },
     /** How far the leaves stand open, 0 to 1. */
     swing(k) {

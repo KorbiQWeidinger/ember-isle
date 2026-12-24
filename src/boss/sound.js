@@ -1,7 +1,7 @@
 // Everything you can hear: public/boss/audio/. Browsers stay silent until the player has clicked, tapped or pressed a key.
 import * as THREE from "three";
 
-const BASE = `${import.meta.env.BASE_URL}boss/audio/`;
+import { address } from "./address.js";
 const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
 const FALL = RISE.slice().reverse();
 
@@ -25,6 +25,7 @@ export function createSound(camera) {
   const ears = new THREE.Vector3();
   let hushed = false;
   let mood = null;
+  let coming = null; // the piece that was asked for ahead of time
   let round = null; // { gain, next, name, sources }
   let speaking = null;
   const loops = new Map();
@@ -37,7 +38,7 @@ export function createSound(camera) {
   const files = (name) => entry(name)?.files ?? [entry(name)?.file ?? `${name}.mp3`];
   function load(file) {
     if (buffers.has(file)) return Promise.resolve(buffers.get(file));
-    const loading = fetch(BASE + file)
+    const loading = fetch(address(`audio/${file}`))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${file}`))))
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => (buffers.set(file, buffer), buffer));
@@ -89,7 +90,7 @@ export function createSound(camera) {
     /** Reads what there is and loads the short sounds. */
     async start() {
       try {
-        const r = await fetch(`${BASE}audio.json`);
+        const r = await fetch(address("audio/audio.json"));
         if (r.ok) list = { ...list, ...(await r.json()) };
       } catch (error) {
         console.warn("No list of sounds", error);
@@ -97,7 +98,7 @@ export function createSound(camera) {
       await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).flatMap(files)).map(load));
     },
     /** Loads a piece of music before it is needed. */
-    fetch: (name) => load(files(name)[0]).catch(() => {}),
+    fetch: (name) => load(files((coming = name))[0]).catch(() => {}),
     /** at: where in the world; without it, everywhere. gap: s in which the same sound does not begin again. */
     play(name, { at = null, volume = 1, rate = 1, gap = 0.05, vary = 0.06 } = {}) {
       const buffer = ready(name);
@@ -170,6 +171,8 @@ export function createSound(camera) {
           setTimeout(() => {
             for (const source of old.sources) source.stop();
             old.gain.disconnect();
+            // An unpacked song takes 40 MB: only the one that plays and the one that comes next stay
+            for (const name of Object.keys(list.music)) if (name !== mood && name !== coming && name !== round?.name) buffers.delete(files(name)[0]);
           }, 4000);
         }
         round = null;

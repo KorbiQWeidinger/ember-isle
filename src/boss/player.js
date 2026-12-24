@@ -57,7 +57,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
     const { actor } = body();
     actor.play(form === "fox" ? "leap" : "jump", { hold: true, from: body().moves.air?.from ?? 0, to: body().moves.air?.to ?? actor.length(form === "fox" ? "leap" : "jump"), fade: 0.05 });
     fx.flash(middle(), FIRE, 7);
-    fx.changes.blaze(pos, { high: 2.15, wide: 0.74, seconds: CHANGE + 0.2 });
+    fx.changes.whirl(pos, { high: 1.15, wide: 0.55, seconds: CHANGE + 0.15 });
     sound.play(form === "fox" ? "transform-fire" : "transform-back");
     if (form === "fox" && Math.random() < 0.5) sound.play("fox-yip");
     rumble(0.5, 180);
@@ -187,8 +187,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
       skin.flash.value = 1;
       push.set(dx / d, 0, dz / d).multiplyScalar(heavy ? 7 : 3.5);
       if (heavy) heading = Math.atan2(-dx, -dz);
-      fx.burst(middle(), 16, 2.6, ICE);
-      fx.mist(middle(), 8, 1.4, 0.35);
+      fx.shatter(middle(), { x: dx / d, z: dz / d });
       fx.flash(middle(), ICE, 14);
       sound.play(form === "fox" ? "fox-hurt" : "hero-hurt");
       sound.play("ice-break", { volume: 0.5 });
@@ -360,7 +359,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
           safe = Math.max(safe, 0.15);
         }
       }
-      chill += (clamp(cold / HITS, 0, 1) * (frozen ? 1 : 0.86) - chill) * Math.min(1, dt * (frozen ? 5 : 3));
+      chill += (clamp(cold / HITS, 0, 1) - chill) * Math.min(1, dt * 7);
       const shake = heat * 0.004;
       for (const name in forms) {
         const { actor, skin } = forms[name];
