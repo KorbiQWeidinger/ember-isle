@@ -101,13 +101,6 @@ float skinRough = 0.38;
 const LIGHT = /* glsl */ `#include <emissivemap_fragment>
 totalEmissiveRadiance = mix(totalEmissiveRadiance, totalEmissiveRadiance.bgr, skinIce); // a gem's own light
 {
-  if (solid > 0.0) {
-    // Snow lies on everything that faces the sky
-    float up = inverseTransformDirection(normal, viewMatrix).y;
-    float snow = smoothstep(0.4, 0.72, up + (bNoise(vRest * 26.0) - 0.5) * 0.45) * smoothstep(0.55, 1.0, solid) * closed(vRest);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.86, 0.95), snow);
-    roughnessFactor = mix(roughnessFactor, 0.92, snow);
-  }
   float edgeOn = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
   diffuseColor.rgb *= 1.18;
   totalEmissiveRadiance += diffuseColor.rgb * 0.10 + vec3(0.30, 0.26, 0.42) * pow(edgeOn, 3.0) * 0.45; // stands out from the dark stone

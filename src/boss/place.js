@@ -2,7 +2,7 @@
 // She walks towards -z. The measures are those of the design: court round (0, 13), gate at 0, hall round (0, -18).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { NOISE } from "./skin.js";
+import { bake } from "./pieces.js";
 
 export const COURT = { x: 0, z: 13, r: 10.6 };
 export const HALL = { x: 0, z: -18, r: 11.6 };
@@ -12,9 +12,9 @@ const BOWLS = [45, 135, 225, 315].map((a) => ({ x: HALL.x + 9 * Math.sin((a * Ma
 const BOWL_HIGH = 1.0; // m up to the fire
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-/** What lies above and behind the painted sky: one colour in the evening, clouds in the morning. */
+/** What lies above and behind the painted sky: one colour in the evening, a glow in the morning. */
 function createSky(top) {
-  const uniforms = { dawn: { value: 0 }, skyTime: { value: 0 }, top: { value: new THREE.Color(top) } };
+  const uniforms = { dawn: { value: 0 }, top: { value: new THREE.Color(top) } };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(140, 32, 20),
     new THREE.ShaderMaterial({
@@ -23,16 +23,11 @@ function createSky(top) {
       depthWrite: false,
       vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: /* glsl */ `
-        varying vec3 vDir; uniform float dawn, skyTime; uniform vec3 top;
-        ${NOISE}
+        varying vec3 vDir; uniform float dawn; uniform vec3 top;
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
-          vec2 c = d.xz / (h + 0.16);
-          float cloud = bNoise(vec3(c.x * 0.9 + skyTime * 0.012, c.y * 2.6, 2.0)) * 0.55 + bNoise(vec3(c.x * 2.3 + skyTime * 0.02, c.y * 6.0, 7.0)) * 0.3 + bNoise(vec3(c * 9.0, 4.0)) * 0.15;
-          float lay = smoothstep(0.46, 0.78, cloud) * smoothstep(0.0, 0.12, h);
           vec3 day = mix(vec3(0.95, 0.50, 0.24), vec3(0.24, 0.33, 0.55), pow(h, 0.5));
-          day = mix(day, vec3(1.0, 0.66, 0.40), lay * 0.6);
           day += vec3(0.6, 0.25, 0.08) * pow(max(dot(d, normalize(vec3(0.35, 0.18, -1.0))), 0.0), 8.0);
           gl_FragColor = vec4(mix(top, day, dawn), 1.0);
           #include <colorspace_fragment>
@@ -44,41 +39,39 @@ function createSky(top) {
   return { mesh, uniforms };
 }
 
-function createSnow() {
-  const COUNT = 1400;
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(Float32Array.from({ length: COUNT * 3 }, () => Math.random()), 3));
-  const uniforms = { snowTime: { value: 0 }, middle: { value: new THREE.Vector3() }, much: { value: 1 }, high: { value: 1 }, warm: { value: 0 } };
-  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: /* glsl */ `
-      uniform float snowTime, high; uniform vec3 middle; varying float vA;
-      void main() {
+const FLAKE = { white: new THREE.Color(1, 1, 1), ember: new THREE.Color(0.9, 0.35, 0.1), shine: new THREE.Color(0x5b7486), glow: new THREE.Color(1.3, 0.42, 0.08) };
+/** Falling snow: small lumps of Meshy's snow puff, moved by the graphics card. They turn to embers in the morning. */
+function createSnow(model) {
+  const COUNT = 520;
+  const uniforms = { snowTime: { value: 0 }, middle: { value: new THREE.Vector3() }, much: { value: 1 } };
+  const { geometry, material: own } = bake(model);
+  geometry.setAttribute("flake", new THREE.InstancedBufferAttribute(Float32Array.from({ length: COUNT * 3 }, () => Math.random()), 3));
+  const material = own.clone();
+  material.emissive = new THREE.Color();
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float snowTime, much; uniform vec3 middle; attribute vec3 flake;")
+      .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
         vec3 box = vec3(22.0, 11.0, 22.0);
-        vec3 p = position * box;
-        p.y -= snowTime * (0.7 + position.x * 0.7);
-        p.x += sin(snowTime * 0.6 + position.z * 30.0) * 0.6 + snowTime * 0.5;
-        p.z += cos(snowTime * 0.5 + position.x * 30.0) * 0.5;
+        vec3 p = flake * box;
+        p.y -= snowTime * (0.7 + flake.x * 0.7);
+        p.x += sin(snowTime * 0.6 + flake.z * 30.0) * 0.6 + snowTime * 0.5;
+        p.z += cos(snowTime * 0.5 + flake.x * 30.0) * 0.5;
         p = mod(p - middle + box * 0.5, box) - box * 0.5 + middle;
         p.y += 4.5;
-        vec4 mv = viewMatrix * vec4(p, 1.0);
-        vA = smoothstep(0.6, 2.0, -mv.z) * smoothstep(16.0, 8.0, -mv.z);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = high * (0.012 + 0.02 * position.y) / -mv.z;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying float vA; uniform float much, warm;
-      void main() {
-        float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA * much * 0.75;
-        gl_FragColor = vec4(mix(vec3(0.78, 0.9, 1.0), vec3(1.0, 0.6, 0.25), warm), a);
-        #include <colorspace_fragment>
-      }`,
-  }));
-  points.frustumCulled = false;
-  points.renderOrder = 3;
-  return { points, uniforms };
+        float away = distance(p, cameraPosition);
+        float size = (0.026 + 0.04 * flake.y) * smoothstep(1.2, 3.0, away) * smoothstep(16.0, 11.0, away) * step(fract(flake.x * 91.0), much);
+        float spin = snowTime * (0.6 + flake.z * 1.6) + flake.y * 40.0;
+        vec3 q = transformed;
+        q.xz = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * q.xz;
+        q.yz = mat2(cos(spin * 0.7), sin(spin * 0.7), -sin(spin * 0.7), cos(spin * 0.7)) * q.yz;
+        transformed = p + q * size;`);
+  };
+  const mesh = new THREE.InstancedMesh(geometry, material, COUNT);
+  for (let i = 0; i < COUNT; i++) mesh.setMatrixAt(i, new THREE.Matrix4());
+  mesh.frustumCulled = false;
+  return { mesh, uniforms, material };
 }
 
 /** Files that only one side of the gate shows. */
@@ -92,10 +85,11 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const { top = "#4d58b0", mist = "#94a1e6" } = layout.backdrop ?? {};
   scene.fog = new THREE.Fog(mist, 45, 190);
   const sky = createSky(top);
-  const snow = createSnow();
+  const snow = pieces["frost-puff"] ? createSnow(pieces["frost-puff"]) : null;
   const sides = { court: [], hall: [] };
   const sort = (file, object) => Object.entries(SIDES).forEach(([side, files]) => files.includes(file) && sides[side].push(object));
-  scene.add(sky.mesh, snow.points);
+  scene.add(sky.mesh);
+  if (snow) scene.add(snow.mesh);
 
   // ---- Light: the evening from behind her left shoulder, a violet sky, and warm fire where it burns
   const moon = new THREE.DirectionalLight(0xffffff, 2);
@@ -368,13 +362,14 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     update(dt, camera, focus, pieces) {
       time += dt;
       sky.uniforms.dawn.value = dawn;
-      sky.uniforms.skyTime.value = time;
       sky.mesh.position.copy(camera.position);
-      snow.uniforms.snowTime.value = time;
-      snow.uniforms.middle.value.copy(focus);
-      snow.uniforms.high.value = renderer.domElement.height;
-      snow.uniforms.much.value = (focus.z > -2 ? 1 : 0.45) * (1 - 0.4 * dawn);
-      snow.uniforms.warm.value = dawn;
+      if (snow) {
+        snow.uniforms.snowTime.value = time;
+        snow.uniforms.middle.value.copy(focus);
+        snow.uniforms.much.value = (focus.z > -2 ? 1 : 0.45) * (1 - 0.4 * dawn);
+        snow.material.color.lerpColors(FLAKE.white, FLAKE.ember, dawn);
+        snow.material.emissive.lerpColors(FLAKE.shine, FLAKE.glow, dawn);
+      }
       thaw.value = dawn;
       for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(power);
       mountains?.color.setRGB(1, lerp(1, 0.74, dawn), lerp(1, 0.52, dawn));
