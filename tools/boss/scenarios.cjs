@@ -174,7 +174,7 @@ const frost = (as) => `(boss, t) => {
 
 /** Counts what she suffers: how often she is hit and frozen, and in how much of the fight she or a flying enemy is outside the picture. */
 const count = `(boss) => {
-  const n = (window.n = { hits: 0, frames: 0, her: 0, air: 0, lost: 0 });
+  const n = (window.n = { hits: 0, frames: 0, her: 0, foe: 0, air: 0, lost: 0 });
   const hit = boss.player.hit;
   boss.player.hit = (what) => { const did = hit(what); if (did === "hit") { n.hits++; if (boss.player.frozen) n.frozen = (n.frozen ?? 0) + 1; } return did; };
   const spot = new boss.THREE.Vector3();
@@ -185,6 +185,7 @@ const count = `(boss) => {
     n.frames++;
     const p = boss.player.pos;
     if (!seen(p.x, p.y + 0.7, p.z)) n.her++;
+    if (!seen(f.pos.x, f.pos.y + (f.flying ? 3.6 : f.high * 0.55), f.pos.z)) n.foe++;
     if (f.flying) { n.air++; if (!seen(f.pos.x, f.pos.y + 3.6, f.pos.z)) n.lost++; }
     if (n.frames % 600 === 0) console.warn("COUNT", t.toFixed(0), boss.story.chapter, JSON.stringify(n));
   };
@@ -232,7 +233,7 @@ module.exports = {
   plain: { query: "at=golem", seconds: 4.2, pilot: `(boss, t) => { const V = boss.THREE.Vector3; const a = Math.floor(t); boss.cam.show({ from: [new V(0, 2.2, 5), new V(-6, 2, 10), new V(6, 2, 10), new V(0, 6, 9)][a % 4], at: [new V(0, 1, 26), new V(14, 1, 24), new V(-14, 1, 24), new V(0, 0, 30)][a % 4], rate: 60 }, true); return {}; }`, shots: [0.9, 1.9, 2.9, 3.9] },
   // Without a chapter in the address: AS="at=rival" node tools/boss/play.cjs mash ...
   // The dragon over the hall, with arrows from nowhere: every second flare is hit; soarlong: none is
-  soar: { query: "at=dragon", seconds: 38, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.5] },
+  soar: { query: "at=dragon", seconds: 43, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.2, 35.7, 36.2, 37, 39, 40.5, 41, 41.5, 42] },
   soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
@@ -256,7 +257,8 @@ module.exports = {
   scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [3, 5, 7.2, 9.2, 10.5, 12, 15, 16.5, 17.5, 18.3, 19.5, 21, 23, 27, 33, 40] },
   start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
   // The whole fight, and how much the graphics card holds (MiB) whenever that changes
-  memory: { seconds: 260, quiet: true, shots: every(204, 240, 1.8), pilot: `(boss, t) => {
+  ending: { query: "at=dragon", seconds: 34, pilot: `(boss, t) => { const mb = Math.round(boss.stock.bytes / 1048576); if (mb > (window.most ?? 0)) console.warn(t.toFixed(1), "MiB", (window.most = mb)); return (${quick})(boss, t); }`, shots: [9.5, 14, 24.5, 33] },
+  memory: { seconds: 260, quiet: true, shots: [], pilot: `(boss, t) => {
     const mb = Math.round(boss.stock.bytes / 1048576);
     window.most = Math.max(window.most ?? 0, mb);
     if (Math.abs(mb - (window.told ?? 0)) > 25) { console.warn(t.toFixed(1), boss.story.chapter, mb, "most", window.most, "waits for", boss.stock.missing); window.told = mb; }

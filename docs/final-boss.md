@@ -56,7 +56,7 @@ unpacks one at a time and hands it over. Each belongs to a set: `court`, `hall`,
 `story.js` asks for the sets of a chapter with `stock.want()` and waits with `there()` before they are seen. The most is needed while court and
 hall are both in the picture, at the open gate and in the ending, so nothing else may be there then: the hall comes only once the golem is
 beaten, the rival once he has gone, her frozen looks go 4 s after she has thawed. `tools/boss/play.cjs memory` plays it all and prints the numbers
-(1,189 MiB at most on 2026-12-24, 1,031 at the start). `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
+(about 1,190 MiB at most on 2026-12-24, 1,036 at the start). `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.
@@ -77,5 +77,5 @@ Three bring it down for 5.2 s, the longest opening. After five breaths it comes 
 
 - `foe.aloft`: out of the sword's reach. (`foe.flying` is also true while it dives.)
 - `foe.targets()`: `{ name, x, y, z, r }` for head, chest, wingL and wingR. `foe.shot(target, strong)`: true if it went through.
-- Clips `fly`, `airhit` and `crash` are used as soon as they are in dragon.glb, until then `hover` and `hit`.
+- Clips `fly`, `airhit` and `crash` come from dragon.glb; `recover` gets it up again.
 - Checks: `soar` (every second flare is hit) and `soarlong` (no arrow at all) in `tools/boss/scenarios.cjs`.

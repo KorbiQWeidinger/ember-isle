@@ -52,18 +52,22 @@ export function createPieces(scene, models) {
   for (const [name, { most, fire, still, puff, as }] of Object.entries(KINDS)) {
     const spare = !models[as ?? name];
     const { geometry, material: own } = bake(models[as ?? name] ?? (fire && (still ? models["ember-crystal"] : models["flame-small"])) ?? models[name === "ice-blade" ? "spike" : "icicle"], name.includes("shard"));
-    const material = own.clone();
+    // A flame is its own light. The lamp of a fire bowl stands in the middle of its flames and would burn their tips white
+    const lit = !fire || still || !own.map;
+    const material = lit ? own.clone() : new THREE.MeshBasicMaterial({ map: own.map, color: new THREE.Color(1.4, 1.4, 1.4), side: own.side });
     if (spare && fire && !models[still ? "ember-crystal" : "flame-small"]) {
       material.map = null;
       material.color.set(0xff7a1c);
     }
-    if (fire) {
-      // Fire is its own light: the colours of its picture, brighter than anything the evening lights
+    if (fire && lit) {
+      // Embers: the colours of their picture, brighter than anything the evening lights
       material.emissive = new THREE.Color(1, 1, 1);
       material.emissiveMap ??= material.map;
-      material.emissiveIntensity = still ? 0.9 : 1.4;
-      material.color.multiplyScalar(still ? 0.8 : 0.55); // takes only a little of the violet of the sky
+      material.emissiveIntensity = 0.9;
+      material.color.multiplyScalar(0.8);
       if (!material.map) material.emissive.copy(material.color);
+    }
+    if (fire) {
       if (!still) {
         material.onBeforeCompile = (shader) => {
           shader.uniforms.pieceTime = time;
