@@ -10,7 +10,7 @@ She wakes up at home, north-east of the square with the ember crystal (0, -2). T
 ## Houses are put together from one kit (`src/town/kit.js`)
 
 A house is a line of letters: `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every body is two pieces deep. Pieces: `wall`, `wall-window`, `wall-door`, `wall-open`, `door` (hinge at x = 0), `roof` (one slope, from the ridge down), `gable`, `chimney`, `floor`. Origin: middle of the foot, outside to +z. The pieces come from Meshy's sheets (`public/town/*.glb`), each with lighter versions for further away.
-Every house can be entered. While she is inside, its roof, upper floor and front are not drawn and the camera looks in from the front.
+Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). From outside a house is always whole. In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room.
 
 ## What happens (`src/town/story.js`)
 

@@ -165,6 +165,37 @@ async function start() {
     input.rumble(0.6, 110);
   }
 
+  // Through a door: dark, the other side, light again
+  const DOOR = 0.24; // s for each half
+  let passage = null; // { house, to, time, there }
+  let held = null; // { yaw, x, y }: the stick still means what it meant before the door, until it is let go
+  function pass(dt) {
+    const { houses } = place;
+    if (houses.shut && !houses.inside) houses.keepOut(player.pos);
+    if (!passage && !story.watching && !houses.shut) {
+      const door = houses.crossing(player.pos, player.heading);
+      if (door && player.speed > 0.4) {
+        passage = { ...door, time: 0, there: false };
+        sound.play("gate-open", { volume: 0.18, rate: 1.9 });
+      }
+    }
+    if (!passage) return 0;
+    passage.time += dt;
+    if (!passage.there && passage.time >= DOOR) {
+      passage.there = true;
+      const { house, to } = passage;
+      houses.enter(to);
+      const at = to ? house.hall : house.out;
+      player.place(at.x, at.z, house.turn + (to ? Math.PI : 0));
+      houses.arrive(player.pos);
+      held = { yaw: cam.yaw, x: 0, y: 0 };
+      cam.place(player, to ? house.turn : undefined);
+    }
+    const dark = passage.there ? 1 - (passage.time - DOOR * 1.4) / DOOR : passage.time / DOOR;
+    if (passage.there && dark <= 0) passage = null;
+    return THREE.MathUtils.clamp(dark, 0, 1);
+  }
+
   let paused = false;
   function pause(on) {
     paused = on;
@@ -189,7 +220,13 @@ async function start() {
     voice.update(real);
     story.update(dt, wishes);
     const { watching } = story;
-    const act = watching ? { x: 0, y: 0 } : { ...wishes };
+    const act = watching || passage ? { x: 0, y: 0 } : { ...wishes };
+    if (held && !passage) {
+      const push = Math.hypot(act.x, act.y);
+      if (push < 0.2) held = null;
+      else if (!held.x && !held.y) [held.x, held.y] = [act.x / push, act.y / push];
+      else if ((act.x * held.x + act.y * held.y) / push < 0.7) held = null;
+    }
     cast.hero.armed = can.sword;
     if (!can.sword) act.strike = act.shield = false;
     if (!can.fox) {
@@ -197,8 +234,9 @@ async function start() {
       if (player.airborne) act.jump = false;
     }
     if (game.become) act.change = true;
-    player.update(dt, act, cam.yaw, { foe: wolves.nearest(), free: !watching || game.become, onLand });
+    player.update(dt, act, held?.yaw ?? cam.yaw, { foe: wolves.nearest(), free: !watching || game.become, onLand });
     game.become = false;
+    const door = pass(real);
     wolves.update(dt);
     fx.trail(cast.hero.edge);
     hazards.update(dt);
@@ -208,7 +246,8 @@ async function start() {
     cam.update(real, { player, input: wishes, partner: crowd.partner });
     place.update(dt, camera, player.pos, crowd.people, fx.pieces);
     fx.pieces.flush(dt);
-    if (veil.dark !== veil.shown) $("veil").style.opacity = veil.shown = veil.dark;
+    const veiled = Math.max(veil.dark, door);
+    if (veiled !== veil.shown) $("veil").style.opacity = veil.shown = veiled;
     sound.loop("fire", [...place.fires.values()].some((k) => k > 0.1) ? 0.3 : 0);
     sound.loop("wind", place.houses.inside ? 0.05 : 0.16);
     sound.update();
