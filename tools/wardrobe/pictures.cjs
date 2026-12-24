@@ -10,23 +10,22 @@ const { readFileSync, writeFileSync } = require("node:fs");
   const page = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
   await page.goto(`${process.argv[2] ?? "http://localhost:5199"}/wardrobe/?inspect`);
   await page.waitForFunction("window.room", null, { timeout: 60000 });
-  for (const { id, slot, asset, picture } of items.filter((item) => item.asset && item.picture)) {
+  for (const { id, slot, assets, picture } of items.filter((item) => item.assets?.length && item.picture)) {
     const webp = await page.evaluate(async ({ id, slot }) => {
       const { THREE, renderer, scene, character: c, wardrobe } = room;
       renderer.setAnimationLoop(null);
       await wardrobe.equip(id);
       c.posing = true;
       for (let i = 0; i < 10; i++) c.update(0.1);
-      const garment = wardrobe.garment(id);
-      scene.traverse((o) => { if (o.isMesh) o.visible = o === garment; });
-      garment.receiveShadow = false;
-      garment.computeBoundingBox();
-      const { min, max } = garment.boundingBox;
-      // A pair that hangs far apart, such as arm guards: only his left one, or the picture is mostly empty.
-      const { position } = garment.geometry.attributes;
-      let inner = Infinity;
-      for (let v = 0; v < position.count; v++) inner = Math.min(inner, Math.abs(position.getX(v)));
-      if (inner > 0.2) min.x = inner;
+      const meshes = wardrobe.meshes(id);
+      scene.traverse((o) => { if (o.isMesh) o.visible = meshes.includes(o); });
+      const box = new THREE.Box3();
+      for (const mesh of meshes) {
+        mesh.receiveShadow = false;
+        mesh.computeBoundingBox();
+        box.union(mesh.boundingBox);
+      }
+      const { min, max } = box;
       const [w, h] = [max.x - min.x, max.y - min.y].map((v) => v * 1.02);
       const camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, 10);
       camera.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, 4);
@@ -55,7 +54,7 @@ const { readFileSync, writeFileSync } = require("node:fs");
       return shot.toDataURL("image/webp", 0.88);
     }, { id, slot });
     writeFileSync(`public${picture}`, Buffer.from(webp.split(",")[1], "base64"));
-    console.log(`public${picture} from ${asset}`);
+    console.log(`public${picture} from ${assets.join(", ")}`);
   }
   await browser.close();
 })();

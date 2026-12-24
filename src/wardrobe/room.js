@@ -1,9 +1,9 @@
-// The dressing room: a pale round room with a stone floor, a step in its middle, warm light from the left and cool light from
-// the right. The light goes along with him.
+// The dressing room: a grey round room with a stone floor and a step in its middle. Light as in the pictures the clothes are made
+// from: soft and almost white from the front, with a bright edge from behind on both sides. It goes along with him.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-const PALE = 0xb4aca1;
+const GREY = 0x968e8b;
 const RADIUS = 12; // m
 const STEP = 0.12; // m high
 
@@ -33,39 +33,42 @@ function slabs() {
 
 export function createRoom(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PALE);
-  scene.fog = new THREE.Fog(PALE, 6, 16);
+  scene.background = new THREE.Color(GREY);
+  scene.fog = new THREE.Fog(GREY, 6, 16);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.3;
   pmrem.dispose();
 
-  const key = new THREE.DirectionalLight(0xffe2bd, 2.6);
-  key.position.set(-2.2, 3.6, 3);
+  const key = new THREE.DirectionalLight(0xfff4e8, 2.1);
+  key.position.set(-1.2, 4, 2.8);
   key.target.position.set(0, 0.8, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 6;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.015;
   Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, bottom: -1.6, top: 1.6, near: 0.5, far: 9 });
-  const rim = new THREE.DirectionalLight(0xbfdcff, 1.7);
-  rim.position.set(2.6, 2.4, -2.6);
-  const light = new THREE.Group().add(key, key.target, rim);
+  const right = new THREE.DirectionalLight(0xe8ecff, 2);
+  right.position.set(3, 2.2, -2.2);
+  const left = new THREE.DirectionalLight(0xffeee0, 2);
+  left.position.set(-3.2, 2.2, -2);
+  const light = new THREE.Group().add(key, key.target, right, left);
   scene.add(light);
 
-  const stone = new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.95 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0x7a736d, roughness: 0.95 });
   const step = new THREE.Mesh(
     new THREE.LatheGeometry([[0, 0], [0.86, 0], [0.89, -0.012], [0.9, -0.04], [0.9, -0.12]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 96),
     stone,
   );
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(30, 64).rotateX(-Math.PI / 2).translate(0, -STEP, 0),
-    new THREE.MeshStandardMaterial({ map: slabs(), roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: slabs(), color: 0xaaa7a6, roughness: 1 }),
   );
   floor.material.map.repeat.set(15, 15); // the circle is 60 m wide
   const ledge = new THREE.Mesh(
     new THREE.LatheGeometry([[0, -STEP], [0, 0.33], [0.05, 0.38], [0.5, 0.38], [0.5, -STEP]].map(([x, y]) => new THREE.Vector2(RADIUS + 0.4 + x, y)), 128),
-    new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.95, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: 0x7a736d, roughness: 0.95, side: THREE.DoubleSide }),
   );
   step.receiveShadow = step.castShadow = floor.receiveShadow = ledge.receiveShadow = true;
   scene.add(step, floor, ledge);

@@ -1,29 +1,31 @@
-// What the character wears: one garment per slot. Changing it touches the garment and the covered regions, nothing else.
+// What the character wears: one garment per slot, made of one or several pieces. Changing it touches the garment and the covered regions, nothing else.
 import { fitGarment } from "./garment.js";
 
 export function createWardrobe({ character, items, loader, prepare }) {
-  const garments = new Map(); // item id -> promise of its mesh, kept after the first load
-  const slots = new Map(); // slot -> { item, garment } that is worn
+  const pieces = new Map(); // file -> promise of its mesh, kept after the first load and shared by all items that have it
+  const slots = new Map(); // slot -> { item, meshes } that is worn
   const wanted = new Map(); // slot -> latest wish, so that a slow download cannot undo a newer choice
 
-  function load(item) {
-    if (!garments.has(item.id)) {
-      const garment = loader.loadAsync(item.asset).then(async (gltf) => {
+  function loadPiece(file) {
+    if (!pieces.has(file)) {
+      const piece = loader.loadAsync(file).then(async (gltf) => {
         const mesh = fitGarment(gltf, character);
         await prepare(mesh);
         return mesh;
       });
-      garment.catch(() => garments.delete(item.id)); // the next try downloads again
-      garments.set(item.id, garment);
+      piece.catch(() => pieces.delete(file)); // the next try downloads again
+      pieces.set(file, piece);
     }
-    return garments.get(item.id);
+    return pieces.get(file);
   }
+  /** All pieces or none: a coat never shows without its belt. */
+  const load = (item) => Promise.all(item.assets.map(loadPiece));
 
   function put(slot, worn) {
-    slots.get(slot)?.garment.removeFromParent();
+    for (const mesh of slots.get(slot)?.meshes ?? []) mesh.removeFromParent();
     if (worn) {
       slots.set(slot, worn);
-      character.mesh.parent.add(worn.garment);
+      character.mesh.parent.add(...worn.meshes);
     } else {
       slots.delete(slot);
     }
@@ -31,10 +33,10 @@ export function createWardrobe({ character, items, loader, prepare }) {
   }
 
   return {
-    available: (item) => Boolean(item.asset) && item.fits.body === character.id && item.fits.rig === character.rig,
+    available: (item) => Boolean(item.assets?.length) && item.fits.body === character.id && item.fits.rig === character.rig,
     worn: (slot) => slots.get(slot)?.item.id ?? null,
-    /** The mesh of an item he is wearing. */
-    garment: (id) => [...slots.values()].find(({ item }) => item.id === id)?.garment,
+    /** The meshes of an item, while he is wearing it. */
+    meshes: (id) => [...slots.values()].find(({ item }) => item.id === id)?.meshes ?? [],
 
     /** Starts the download early, for example when a garment is picked up. */
     fetch(id) {
@@ -46,8 +48,8 @@ export function createWardrobe({ character, items, loader, prepare }) {
       if (!item || !this.available(item)) throw new Error(`"${id}" is not available for this character`);
       const wish = Symbol(id);
       wanted.set(item.slot, wish);
-      const garment = await load(item);
-      if (wanted.get(item.slot) === wish) put(item.slot, { item, garment });
+      const meshes = await load(item);
+      if (wanted.get(item.slot) === wish) put(item.slot, { item, meshes });
     },
 
     remove(slot) {

@@ -187,10 +187,9 @@ export function createMenu({ character, wardrobe, items, camera, controls, canva
     ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
     let nearest = null;
     for (const item of items) {
-      const garment = wardrobe.garment(item.id);
-      if (!garment) continue;
-      garment.boundingSphere = null; // it was measured in another pose
-      const [hit] = ray.intersectObject(garment, false);
+      const meshes = wardrobe.meshes(item.id);
+      for (const mesh of meshes) mesh.boundingSphere = null; // it was measured in another pose
+      const [hit] = ray.intersectObjects(meshes, false);
       if (hit && hit.distance < (nearest?.distance ?? Infinity)) nearest = { item, distance: hit.distance };
     }
     return nearest?.item;

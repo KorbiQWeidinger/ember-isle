@@ -20,11 +20,18 @@ python3 $T/fit.py coat                    # room for body and both trousers in e
 python3 $T/lining.py
 python3 $T/accessories.py                 # belt around the wider coat, arm guards and boots, each made once and mirrored
 python3 $T/regions.py                     # writes regions.json: copy it to public/wardrobe/ember-man-regions.json
+python3 $T/occlusion.py coat belt guard   # soft shadow in folds and under other pieces, with the pieces worn together;
+                                          # likewise kc belt guard; belt coat; guard coat; boot
 python3 $T/export.py public/wardrobe      # one GLB a garment, with the joints of ember-man.glb
 ```
 
 `python3 $T/frames.py out.png coat,belt,guard,boot rest Running:0.7` draws him in some moments, before anything is exported.
 
+- Colours: Meshy's cloth and leather came out paler than in the picture of the man, so `export.py` darkens them (`GRADE`),
+  measured on patches in the page's own light. The light is in `src/wardrobe/room.js`; there is no tone mapping, because the
+  film curve turned brown into orange.
+- A coat, the belt and the arm guards are one item in the wardrobe (`assets` in the manifest) but stay separate files, so that
+  another outfit can be put together from them.
 - The skirt follows the legs under it, blurred over a few centimetres. It does not swing on its own.
 - Regions are disjoint, because the page gives a triangle to one region only: `upper-body` is what both coats cover,
   `wrists` only the Ember Coat.

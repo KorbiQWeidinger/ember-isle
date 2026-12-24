@@ -14,7 +14,8 @@ import "./wardrobe.css";
 const $ = (id) => document.getElementById(id);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $("view"), antialias: true });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// No tone mapping: the colours of the garments stay as they were painted. A film curve turns brown into orange and red.
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

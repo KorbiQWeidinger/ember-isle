@@ -17,7 +17,11 @@
       "id": "caped-coat",
       "name": "Caped Coat",
       "slot": "upper-body",
-      "asset": "/wardrobe/caped-coat.glb",
+      "assets": [
+        "/wardrobe/caped-coat.glb",
+        "/wardrobe/ember-belt.glb",
+        "/wardrobe/arm-guards.glb"
+      ],
       "picture": "/wardrobe/caped-coat.webp",
       "fits": {
         "body": "ember-man",
@@ -31,7 +35,11 @@
       "id": "ember-coat",
       "name": "Ember Coat",
       "slot": "upper-body",
-      "asset": "/wardrobe/ember-coat.glb",
+      "assets": [
+        "/wardrobe/ember-coat.glb",
+        "/wardrobe/ember-belt.glb",
+        "/wardrobe/arm-guards.glb"
+      ],
       "picture": "/wardrobe/ember-coat.webp",
       "fits": {
         "body": "ember-man",
@@ -43,34 +51,12 @@
       ]
     },
     {
-      "id": "ember-belt",
-      "name": "Ember Belt",
-      "slot": "belt",
-      "asset": "/wardrobe/ember-belt.glb",
-      "picture": "/wardrobe/ember-belt.webp",
-      "fits": {
-        "body": "ember-man",
-        "rig": "ember-man-56-joints"
-      },
-      "covers": []
-    },
-    {
-      "id": "arm-guards",
-      "name": "Arm Guards",
-      "slot": "forearms",
-      "asset": "/wardrobe/arm-guards.glb",
-      "picture": "/wardrobe/arm-guards.webp",
-      "fits": {
-        "body": "ember-man",
-        "rig": "ember-man-56-joints"
-      },
-      "covers": []
-    },
-    {
       "id": "travel-trousers",
       "name": "Travel Trousers",
       "slot": "legs",
-      "asset": "/wardrobe/travel-trousers.glb",
+      "assets": [
+        "/wardrobe/travel-trousers.glb"
+      ],
       "picture": "/wardrobe/travel-trousers.webp",
       "fits": {
         "body": "ember-man",
@@ -84,7 +70,9 @@
       "id": "armored-trousers",
       "name": "Armored Trousers",
       "slot": "legs",
-      "asset": "/wardrobe/armored-trousers.glb",
+      "assets": [
+        "/wardrobe/armored-trousers.glb"
+      ],
       "picture": "/wardrobe/armored-trousers.webp",
       "fits": {
         "body": "ember-man",
@@ -98,7 +86,9 @@
       "id": "ember-boots",
       "name": "Ember Boots",
       "slot": "feet",
-      "asset": "/wardrobe/ember-boots.glb",
+      "assets": [
+        "/wardrobe/ember-boots.glb"
+      ],
       "picture": "/wardrobe/ember-boots.webp",
       "fits": {
         "body": "ember-man",

@@ -2,11 +2,12 @@
 
 The dressing room is at `/wardrobe/`. There is one character, one skeleton and one mixer; clothes are added to them.
 
-- `src/wardrobe/manifest.json`: the body, its moves, and every item (id, slot, file, body and rig it fits, covered regions).
-  An item with `"asset": null` shows as not made yet.
+- `src/wardrobe/manifest.json`: the body, its moves, and every item (id, slot, files, body and rig it fits, covered regions).
+  An item can have several files, such as a coat with its belt and arm guards: they go on and off together.
+  An item with `"assets": null` shows as not made yet.
 - `src/wardrobe/garment.js`: checks a garment's joints against the live skeleton (name, parent, bind pose within 0.5 mm),
   renumbers them and binds the cloth to that skeleton. The joints in the garment's file are dropped.
-- `src/wardrobe/wardrobe.js`: one garment per slot, each file loaded once and kept.
+- `src/wardrobe/wardrobe.js`: one item per slot, each file loaded once and kept.
 - `src/wardrobe/menu.js`: the menu. He stands in the A pose of his skeleton, a garment is dragged onto him to put it on and
   clicked to take it off. Esc, I, the hanger, Menu on a controller or three fingers open it.
 - `src/wardrobe/player.js`, `src/followCamera.js`, `src/controls.js`, `src/gamepad.js`: walking about, from the old game

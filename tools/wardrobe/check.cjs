@@ -343,7 +343,7 @@ async function play(browser) {
     await page.waitForTimeout(120);
   }
   check("controller: an unsteady stick moves on by one", (await chosen()) === "Ember Coat", await chosen());
-  for (const push of [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]) {
+  for (const push of [1, 0, 1, 0, 1, 0, 1, 0, 1, 0]) {
     await page.evaluate((push) => (pad.axes[0] = push), push);
     await page.waitForTimeout(120);
   }
@@ -364,10 +364,10 @@ async function outfit(browser, coat) {
     return { meshes: worn.length, oneSkeleton: worn.every((m) => m.skeleton === room.character.skeleton), hidden: room.character.mesh.material.filter((m) => !m.visible).length };
   });
   await page.evaluate("room.renderer.setAnimationLoop(null)");
-  for (const id of [coat, "ember-belt", "arm-guards", "travel-trousers", "ember-boots"]) await page.evaluate((id) => room.wardrobe.equip(id), id);
+  for (const id of [coat, "travel-trousers", "ember-boots"]) await page.evaluate((id) => room.wardrobe.equip(id), id);
   const all = await state();
   const regions = coat === "ember-coat" ? 4 : 3; // its sleeves reach the wrists
-  check(`${coat}: worn with belt, arm guards, trousers and boots on one skeleton`, all.meshes === 6 && all.oneSkeleton && all.hidden === regions, `${all.meshes} meshes, ${all.hidden} regions hidden`);
+  check(`${coat}: brings its belt and arm guards, worn with trousers and boots on one skeleton`, all.meshes === 6 && all.oneSkeleton && all.hidden === regions, `${all.meshes} meshes, ${all.hidden} regions hidden`);
   for (const trousers of ["travel-trousers", "armored-trousers", null]) {
     const jpegs = await page.evaluate(async (trousers) => {
       const { THREE, renderer, scene, camera, character: c, wardrobe } = room;
@@ -404,7 +404,7 @@ async function outfit(browser, coat) {
     }, trousers);
     for (const [clip, jpeg] of jpegs) writeFileSync(`${out}/${coat}-${trousers ?? "shorts"}-${clip}.jpg`, Buffer.from(jpeg.split(",")[1], "base64"));
   }
-  for (const slot of ["upper-body", "belt", "forearms", "feet"]) await page.evaluate((slot) => room.wardrobe.remove(slot), slot);
+  for (const slot of ["upper-body", "feet"]) await page.evaluate((slot) => room.wardrobe.remove(slot), slot);
   const none = await state();
   check(`${coat}: everything off again, the whole body is back`, none.meshes === 1 && none.hidden === 0);
   check(`${coat}: no errors in the console`, !errors.length, errors.join("; "));
