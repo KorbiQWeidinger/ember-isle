@@ -235,15 +235,23 @@ module.exports = {
   // The dragon over the hall, with arrows from nowhere: every second flare is hit; soarlong: none is
   soar: { query: "at=dragon", seconds: 43, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.2, 35.7, 36.2, 37, 39, 40.5, 41, 41.5, 42] },
   soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
+  // A heavy blow every second: the enemy stumbles, but not more often than every 5 s
+  stumble: { seconds: 40, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
+    const f = boss.story.foe; const move = f?.actor.move;
+    if (f?.alive && Math.round(t * 60) % 60 === 0 && f.stagger()) console.warn(t.toFixed(1), "stumbles out of", move);
+    look(t); return (${bot})(boss, t); }` },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
+  // The dragon falls with her close to a wall: PLACE (0 to 7) is where, all around the hall
+  pillar: { query: "at=dragon", seconds: 15, pilot: `(boss, t) => { const f = boss.foes.dragon; const n = new URLSearchParams(location.search).get("place") ?? 0;
+    if (f.alive && !boss.story.watching) { const a = n * 0.785 + 0.99; boss.player.place(9.5 * Math.sin(a), -18 + 9.5 * Math.cos(a), a + 3.14); f.pos.set(6.1 * Math.sin(a), 0, -18 + 6.1 * Math.cos(a)); if (t > 4) f.hurt(99, f.pos, true); } return {}; }`, shots: [5, 7.5, 10, 12.5] },
   calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
     const d = new boss.THREE.Vector3(); boss.camera.getWorldDirection(d); const f = boss.story.foe;
-    if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
+    if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (d.y < -0.643) window.steep = (window.steep ?? 0) + 1; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
     window.dir = d;
-    if (Math.abs(t - 59.9) < 0.01) { const s = [...window.vs].sort((a, b) => a - b); console.warn("CALM", s.length, "deg/s median", s[s.length >> 1].toFixed(0), "95%", s[Math.floor(s.length * 0.95)].toFixed(0), "99%", s[Math.floor(s.length * 0.99)].toFixed(0), "most", s.at(-1).toFixed(0), "jerks", window.jerks ?? 0); }
+    if (Math.abs(t - 59.9) < 0.01) { const s = [...window.vs].sort((a, b) => a - b); console.warn("CALM", s.length, "deg/s median", s[s.length >> 1].toFixed(0), "95%", s[Math.floor(s.length * 0.95)].toFixed(0), "99%", s[Math.floor(s.length * 0.99)].toFixed(0), "most", s.at(-1).toFixed(0), "jerks", window.jerks ?? 0, "looks down more than 40 degrees", Math.round((100 * (window.steep ?? 0)) / s.length) + "%"); }
     return (${bot})(boss, t); }` },
-  counted: { seconds: 60, setup: count, pilot: counted, shots: [], quiet: true },
+  counted: { seconds: 60, setup: count, pilot: counted, shots: every(5, 57, 3.2), quiet: true },
   frost_hero: { query: "at=golem", seconds: 14, pilot: frost("hero"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   frost_fox: { query: "at=golem", seconds: 14, pilot: frost("fox"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   ices: { query: "at=golem", seconds: 8.6, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: ices, shots: [0.8, 1.05, 1.2, 1.4, 1.6, 1.9, 3.4, 3.7, 4, 5.4, 5.75, 5.9, 6.1, 6.6, 6.8, 8.4] },

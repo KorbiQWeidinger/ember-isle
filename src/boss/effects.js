@@ -55,16 +55,21 @@ function createZones(pieces, flying) {
   return {
     /**
      * shape: "ring", "line" (wide: half its width) or "fan" (wide: half its angle). turn: where a line or fan points.
+     * loose: it does not belong to a blow that can be broken off, such as falling ice.
      * Returns the zone: set warn 0..1 while it is announced, then strike(speed, stays), or end(). stays: s the ice stands.
      */
-    open({ shape = "ring", x, z, turn = 0, reach, wide = 1 }) {
+    open({ shape = "ring", x, z, turn = 0, reach, wide = 1, loose = false }) {
       const zone = zones.find((o) => o.free) ?? zones[0];
-      Object.assign(zone, { free: false, x, z, turn, reach, wide, shape, age: -1, speed: 0, stays: 0, told: 0, closing: -1, points: points(shape, reach, wide) });
+      Object.assign(zone, { free: false, loose, x, z, turn, reach, wide, shape, age: -1, speed: 0, stays: 0, told: 0, closing: -1, points: points(shape, reach, wide) });
       zone.move = (px, pz, t = zone.turn) => Object.assign(zone, { x: px, z: pz, turn: t });
       zone.warn = (k) => (zone.told = clamp(k, 0, 1));
       zone.strike = (speed = 9, stays = 0.35) => Object.assign(zone, { age: 0, speed, stays });
       zone.end = () => !zone.free && zone.closing < 0 && (zone.closing = 0);
       return zone;
+    },
+    /** The blow that was announced does not come. */
+    callOff() {
+      for (const zone of zones) if (!zone.loose && zone.age < 0) zone.end?.();
     },
     clear() {
       for (const zone of zones) zone.free = true;

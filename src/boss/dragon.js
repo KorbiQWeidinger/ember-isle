@@ -15,6 +15,7 @@ export function createDragon(game, cast, { onDown }) {
   let ground = 0; // attacks since it last flew
   let flights = 0; // over the hall, out of the sword's reach
   let shots = 0; // arrows that counted in this flight
+  let surprised = false; // by a strong arrow outside the flare, works once in a flight
   let flare = 0; // 0 to 1: its crystals light up, now an arrow goes through
   let jolt = false; // an arrow has just hit it in the air
   const mouth = new THREE.Vector3();
@@ -232,7 +233,7 @@ export function createDragon(game, cast, { onDown }) {
   function* soar(foe) {
     ground = 0;
     shots = 0;
-    jolt = false;
+    jolt = surprised = false;
     flights++;
     foe.actor.play("roar", { rate: 1.2, to: 1.3, out: 0.3 });
     sound.play("dragon-roar", { at: foe.pos });
@@ -351,10 +352,12 @@ export function createDragon(game, cast, { onDown }) {
   foe.shot = (target, strong = false) => {
     if (!foe.alive) return false;
     if (!foe.aloft) return foe.hurt(strong ? 1 : 0.5, target);
-    const through = shots < SOAR.arrows && !jolt && (flare > 0.35 || (strong && !target.name.startsWith("wing")));
+    const flares = flare > 0.35;
+    const through = shots < SOAR.arrows && !jolt && (flares || (strong && !surprised && !target.name.startsWith("wing")));
     // In the air it never dies: the last blow is hers, with the sword
     if (!through || foe.health > 1.1) foe.hurt(through ? 1 : 0.2, target, through);
     if (!through) return false;
+    if (!flares) surprised = true;
     jolt = true;
     shots++;
     return true;
@@ -362,7 +365,7 @@ export function createDragon(game, cast, { onDown }) {
   const { update, reset } = foe;
   foe.reset = (at) => {
     ground = flights = shots = flare = 0;
-    jolt = foe.flying = foe.aloft = false;
+    jolt = surprised = foe.flying = foe.aloft = false;
     cast.look = null;
     reset(at);
   };
