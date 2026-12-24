@@ -1,7 +1,7 @@
 // Loads the characters and what they carry, and says which part of which clip is which move.
 import * as THREE from "three";
 import { createActor } from "./actor.js";
-import { FIRE, ICE, createStreak } from "./effects.js";
+import { FIRE, ICE } from "./effects.js";
 import { createFitted } from "./hold.js";
 import { createSkin } from "./skin.js";
 import { loadCharacter } from "../wardrobe/character.js";
@@ -75,8 +75,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
     for (const thing of [sword.scene, shield.scene]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
 
-    const streak = createStreak(scene, FIRE);
-    const [base, tip] = [new THREE.Vector3(), new THREE.Vector3()];
+    const edge = { base: new THREE.Vector3(), tip: new THREE.Vector3(), on: false, color: FIRE }; // of the weapon, for fx.trail()
     const blows = ["slash1", "slash2", "slash3"].map((clip, i) => {
       const { hit = 0.45, from, to } = t?.[clip] ?? {};
       const lead = [0.19, 0.2, 0.26][i];
@@ -88,7 +87,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     });
     const air = { from: 0.45, to: 0.82 };
     return {
-      actor, skin, body,
+      actor, skin, body, edge,
       moves: { run: 4.5, blows, air },
       update(dt, speed, blow) {
         for (const hold of holds) hold.release();
@@ -96,11 +95,10 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
         actor.root.updateWorldMatrix(true, true);
         for (const hold of holds) hold.close();
         for (const one of arms) one.frost.value = skin.frost.value;
-        holds[0].point(0.16, base);
-        holds[0].point(0.62, tip);
-        streak.update(dt, base, tip, Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12));
+        holds[0].point(0.16, edge.base);
+        holds[0].point(0.62, edge.tip);
+        edge.on = Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12);
       },
-      hide: () => streak.update(9, base, tip, false),
     };
   }
 
@@ -140,10 +138,9 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const staffSkin = createSkin(staff.scene, { glow: 1.2, all: 1 });
     const t = times.rival;
     const hold = createFitted(gltf.scene, "Right", staff.scene, t.staff, t.grip);
-    const streak = createStreak(scene, ICE);
-    const [base, tip] = [new THREE.Vector3(), new THREE.Vector3()];
+    const edge = { base: new THREE.Vector3(), tip: new THREE.Vector3(), on: false, color: ICE }; // of the weapon, for fx.trail()
     const cast = {
-      actor, skin,
+      actor, skin, edge,
       staff: hold,
       armed: true, // false: the staff is gone
       swing: 0, // s the staff leaves a streak
@@ -157,9 +154,9 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
         if (holds) hold.close();
         staffSkin.ember.value = skin.ember.value;
         cast.swing -= dt;
-        hold.point(0.35, base);
-        hold.point(0.95, tip);
-        streak.update(dt, base, tip, cast.swing > 0);
+        hold.point(0.35, edge.base);
+        hold.point(0.95, edge.tip);
+        edge.on = cast.swing > 0;
       },
     };
     return cast;

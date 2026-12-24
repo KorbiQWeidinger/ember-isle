@@ -20,10 +20,23 @@ import { createRival } from "./rival.js";
 import { createSound } from "./sound.js";
 import { createStory } from "./story.js";
 import "./boss.css";
+import { address } from "./address.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const BASE = `${import.meta.env.BASE_URL}boss/`;
+
+// A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded.
+if (import.meta.env.PROD) {
+  const mine = new URL(import.meta.url).pathname.split("/").pop();
+  fetch(location.href, { cache: "no-cache" })
+    .then((r) => (r.ok ? r.text() : mine))
+    .then((page) => {
+      const newer = !page.includes(mine) && sessionStorage.getItem("left") !== mine;
+      sessionStorage.setItem("left", newer ? mine : "");
+      if (newer) location.reload();
+    })
+    .catch(() => {});
+}
 
 const renderer = new THREE.WebGLRenderer({ canvas: $("view"), powerPreference: "high-performance" });
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the painted colours as they are and only bends the brightest
@@ -58,9 +71,9 @@ let done = 0;
 let all = 1;
 const progress = () => $("ember").style.setProperty("--lit", Math.min(1, done / all).toFixed(3));
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = (path) => loader.loadAsync(`${BASE}${path}.glb`);
-const texture = (path) => new THREE.TextureLoader().loadAsync(BASE + path);
-const json = (path) => fetch(BASE + path).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`))));
+const load = (path) => loader.loadAsync(address(`${path}.glb`));
+const texture = (path) => new THREE.TextureLoader().loadAsync(address(path));
+const json = (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`))));
 
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
@@ -123,7 +136,7 @@ async function start() {
     const d = Math.hypot(dx, dz) || 1;
     const at = new THREE.Vector3(near.x + (dx / d) * near.r * 0.8, player.pos.y + (player.form === "hero" ? 0.95 : 0.6), near.z + (dz / d) * near.r * 0.8);
     const through = foe.hurt(blow.damage, at);
-    fx.burst(at, through ? 34 : 10, through ? 4.2 : 2);
+    fx.scorch(at, { x: dx / d, z: dz / d }, through ? 0.7 + 0.3 * (blow.damage > 1) : 0.15);
     fx.flash(at, FIRE, through ? 8 : 3);
     sound.play(through ? "sword-hit-full" : "sword-hit", { at });
     standstill = through ? 0.07 + 0.03 * (blow.damage > 1) : 0.03;
@@ -154,6 +167,7 @@ async function start() {
     const { foe, watching } = story;
     player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, free: !watching, onLand });
     for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);
+    for (const { edge } of [cast.hero, cast.rival]) fx.trail(edge);
     hazards.update(dt);
     fx.update(dt);
     cam.update(real, { player, foe, input: wishes, fight: Boolean(foe?.alive) });

@@ -29,7 +29,6 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
     alive: false,
     open: false, // every blow counts now
     ember: null, // shown instead of his wounds, if set
-    share: 1, // how orange he is when beaten
     dt: 0,
     get health() {
       return left;
@@ -151,9 +150,9 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       const { root } = actor;
       root.position.copy(pos);
       root.rotation.set(rock.z * 0.5, foe.heading, -rock.x * 0.5, "YXZ");
-      const want = foe.ember ?? foe.wounds * foe.share;
-      shown += (want - shown) * Math.min(1, dt * 3);
-      skin.ember.value = shown < 0.004 ? 0 : Math.max(shown, 0.02);
+      const want = foe.ember ?? foe.wounds;
+      shown += (want - shown) * Math.min(1, dt * 7);
+      skin.ember.value = shown < 0.004 ? 0 : shown;
       skin.flash.value *= Math.exp(-dt * 8);
       // Inside flames or ice it shrinks away or grows out of them
       actor.model.visible = skin.gone.value < 0.97;

@@ -1,13 +1,9 @@
-// Fire and frost in the fight: sparks, dust, the warnings on the floor, ice that breaks out of it and the streak behind the sword. The things themselves: pieces.js.
+// Fire and frost in the fight: sparks, dust, the warnings on the floor, ice that breaks out of it and the trail of a weapon. The things themselves: pieces.js.
 import * as THREE from "three";
 import { bake, createChanges, createFlying, createPieces } from "./pieces.js";
-import { NOISE } from "./skin.js";
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-
-// Premultiplied: alpha 0 only adds light, alpha 1 covers.
-const GLOWING = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 
 export const FIRE = new THREE.Color(1.0, 0.33, 0.05);
 export const ICE = new THREE.Color(0.22, 0.72, 1.0);
@@ -196,59 +192,6 @@ function createShards(scene, model) {
   };
 }
 
-// ---- The streak behind a weapon
-const PAST = 22;
-const LASTS = 0.17;
-export function createStreak(scene, color = FIRE) {
-  const geo = new THREE.BufferGeometry();
-  const pos = new THREE.BufferAttribute(new Float32Array(PAST * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  const look = new THREE.BufferAttribute(new Float32Array(PAST * 4), 2).setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute("position", pos);
-  geo.setAttribute("look", look);
-  const index = [];
-  for (let i = 0; i < PAST - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    ...GLOWING,
-    side: THREE.DoubleSide,
-    uniforms: { tint: { value: color } },
-    vertexShader: "attribute vec2 look; varying vec2 vLook; void main() { vLook = look; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }",
-    fragmentShader: /* glsl */ `
-      varying vec2 vLook; uniform vec3 tint;
-      ${NOISE}
-      void main() {
-        float n = bNoise(vec3(vLook.x * 5.0, vLook.y * 7.0, 3.0));
-        float a = smoothstep(0.0, 0.5, vLook.y) * (1.0 - vLook.x) * (1.0 - vLook.x) * (0.5 + 0.7 * n);
-        vec3 col = mix(tint, vec3(1.0, 0.9, 0.72), smoothstep(0.75, 1.0, vLook.y) * (1.0 - vLook.x));
-        gl_FragColor = vec4(col * a * 1.5, a * 0.4);
-        #include <colorspace_fragment>
-      }`,
-  }));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 6;
-  mesh.visible = false;
-  scene.add(mesh);
-  const past = [];
-  return {
-    update(dt, base, tip, on) {
-      for (const s of past) s.age += dt / LASTS;
-      while (past.length && past.at(-1).age >= 1) past.pop();
-      if (on) past.unshift({ base: base.clone(), tip: tip.clone(), age: 0 });
-      if (past.length > PAST) past.length = PAST;
-      mesh.visible = past.length > 1;
-      if (!mesh.visible) return;
-      for (let i = 0; i < PAST; i++) {
-        const s = past[Math.min(i, past.length - 1)];
-        pos.setXYZ(i * 2, s.base.x, s.base.y, s.base.z);
-        pos.setXYZ(i * 2 + 1, s.tip.x, s.tip.y, s.tip.z);
-        look.setXY(i * 2, Math.min(s.age, 1), 0);
-        look.setXY(i * 2 + 1, Math.min(s.age, 1), 1);
-      }
-      pos.needsUpdate = look.needsUpdate = true;
-    },
-  };
-}
-
 /** models: spike, icicle and those named in PIECES, loaded scenes. */
 export function createEffects(scene, models) {
   const pieces = createPieces(scene, models);
@@ -281,6 +224,51 @@ export function createEffects(scene, models) {
         const a = rand(6.28);
         const v = speed * rand(0.3, 1);
         particles.emit(i % 5 === 4 ? 1 : 0, p.x, p.y, p.z, Math.sin(a) * v, rand(-0.2, 0.9) * speed, Math.cos(a) * v, i % 5 === 4 ? rand(0.06, 0.14) : rand(0.012, 0.035), rand(0.3, 0.9), color, { fall: 5, drag: 2.2 });
+      }
+    },
+    /** Fire or ice that comes off a blade while it swings. edge: { base, tip, on, color }, base and tip in the world. */
+    trail(edge) {
+      const last = (edge.last ??= { base: edge.base.clone(), tip: edge.tip.clone(), on: false });
+      if (edge.on && last.on) {
+        const n = Math.min(12, Math.ceil(last.tip.distanceTo(edge.tip) / 0.11));
+        for (let i = 0; i < n; i++) {
+          const k = (i + rand()) / n;
+          at.lerpVectors(last.base, last.tip, 0.35 + 0.65 * Math.sqrt(rand()));
+          size.lerpVectors(edge.base, edge.tip, 0.35 + 0.65 * Math.sqrt(rand()));
+          at.lerp(size, k);
+          if (edge.color === ICE) flying.emit(i % 3 ? SPARKS.ice[i % 2] : "frost-puff", at.x, at.y, at.z, rand(-0.5, 0.5), rand(-0.2, 0.6), rand(-0.5, 0.5), i % 3 ? rand(0.07, 0.15) : rand(0.14, 0.24), rand(0.25, 0.5), { drag: 2, fall: i % 3 ? 3 : 0, swell: i % 3 === 0 });
+          else flying.emit("flame-small", at.x, at.y - 0.08, at.z, rand(-0.3, 0.3), rand(0.2, 0.9), rand(-0.3, 0.3), rand(0.17, 0.3), rand(0.2, 0.36), { drag: 2, spin: 2, swell: true, upright: true });
+        }
+      }
+      last.base.copy(edge.base);
+      last.tip.copy(edge.tip);
+      last.on = edge.on;
+    },
+    /** Fire where a blow lands: tongues of flame and embers that fly back from the enemy. away: { x, z } from him to her, length 1. power 0..1 */
+    scorch(p, away, power = 1) {
+      const from = Math.atan2(away.x, away.z);
+      for (let i = 0; i < 3 + 6 * power; i++) {
+        const a = from + rand(-1.5, 1.5);
+        const v = rand(0.8, 2.6);
+        flying.emit(i % 3 ? "flame-small" : "flame-curl", p.x, p.y + rand(-0.12, 0.12), p.z, Math.sin(a) * v, rand(0.4, 2.2), Math.cos(a) * v, rand(0.2, 0.38) * (0.6 + 0.4 * power), rand(0.3, 0.55), { drag: 2.5, spin: 3, swell: true, upright: true });
+      }
+      for (let i = 0; i < 6 + 24 * power; i++) {
+        const a = from + rand(-1.3, 1.3);
+        const v = rand(1.5, 5);
+        flying.emit(SPARKS.fire[i % 2], p.x, p.y, p.z, Math.sin(a) * v, rand(0, 4), Math.cos(a) * v, rand(0.05, 0.13), rand(0.5, 1.2), { fall: 9, drag: 1, spin: 12 });
+      }
+    },
+    /** Ice where she is hit: splinters that fly on past her, and snow. away: { x, z } from the enemy to her, length 1. */
+    shatter(p, away) {
+      const from = Math.atan2(away.x, away.z);
+      for (let i = 0; i < 34; i++) {
+        const a = i % 3 ? from + rand(-1.2, 1.2) : rand(6.28);
+        const v = rand(1.2, 4.6);
+        flying.emit(SPARKS.ice[i % 3], p.x, p.y + rand(-0.25, 0.3), p.z, Math.sin(a) * v, rand(0.3, 3.6), Math.cos(a) * v, i % 6 ? rand(0.07, 0.15) : rand(0.2, 0.3), rand(0.6, 1.3), { fall: 9, drag: 0.9, spin: 11 });
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = rand(6.28);
+        flying.emit("frost-puff", p.x, p.y, p.z, Math.sin(a) * 1.7, rand(-0.3, 1), Math.cos(a) * 1.7, rand(0.16, 0.3), rand(0.35, 0.7), { drag: 2.8, spin: 1.5, swell: true });
       }
     },
     /** Snow dust from the floor. */

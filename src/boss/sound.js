@@ -1,7 +1,7 @@
 // Everything you can hear: public/boss/audio/. Browsers stay silent until the player has clicked, tapped or pressed a key.
 import * as THREE from "three";
 
-const BASE = `${import.meta.env.BASE_URL}boss/audio/`;
+import { address } from "./address.js";
 const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
 const FALL = RISE.slice().reverse();
 
@@ -37,7 +37,7 @@ export function createSound(camera) {
   const files = (name) => entry(name)?.files ?? [entry(name)?.file ?? `${name}.mp3`];
   function load(file) {
     if (buffers.has(file)) return Promise.resolve(buffers.get(file));
-    const loading = fetch(BASE + file)
+    const loading = fetch(address(`audio/${file}`))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${file}`))))
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => (buffers.set(file, buffer), buffer));
@@ -89,7 +89,7 @@ export function createSound(camera) {
     /** Reads what there is and loads the short sounds. */
     async start() {
       try {
-        const r = await fetch(`${BASE}audio.json`);
+        const r = await fetch(address("audio/audio.json"));
         if (r.ok) list = { ...list, ...(await r.json()) };
       } catch (error) {
         console.warn("No list of sounds", error);

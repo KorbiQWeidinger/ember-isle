@@ -241,7 +241,7 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(0.75, (k) => {
         rival.pos.lerpVectors(at, middle, k);
         rival.pos.y = 1.9 * Math.sin((k * Math.PI) / 2);
-        rival.ember = rival.share * (1 - k);
+        rival.ember = 1 - k;
         fx.swirl(rival.pos, 1.4, 0.8, 2, ICE);
       });
       // Ice closes around her and grows
