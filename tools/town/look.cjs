@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
-const [, , out, list, width = "1280", height = "720", at = "woods"] = process.argv;
+const [, , out, list, width = "1280", height = "720", at = "town"] = process.argv;
 const root = path.resolve(__dirname, "../..");
 const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : list);
 

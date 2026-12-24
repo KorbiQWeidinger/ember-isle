@@ -1,8 +1,8 @@
-// What happens in the town, from the first step in the woods to the morning after. Written like the final fight: one routine
+// What happens in the town, from the evening she wakes up to the morning after. Written like the final fight: one routine
 // per chapter, each `yield` waits for the next frame. The scenes and lines are described in docs/town.md.
 import * as THREE from "three";
 import { FIRE, ICE } from "../boss/effects.js";
-import { BASE, CRYSTAL, GATE, HOOKS, RIDGE, START } from "./plan.js";
+import { BASE, BED, CRYSTAL, GATE, HOOKS, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
@@ -20,7 +20,7 @@ export function createStory(game, leave) {
   let dt = 0;
   let input = {};
   let watching = false;
-  let chapter = "woods";
+  let chapter = "wake";
   let losing = false;
   const byId = Object.fromEntries(lines.map((l) => [l.id, l]));
   const side = []; // routines that run beside the chapter
@@ -91,6 +91,13 @@ export function createStory(game, leave) {
     crowd.put("berta", HOOK.x - 1.4, HOOK.z + 1.5, 0.4);
     crowd.put("jory", 0.9, 26.6, Math.PI);
   }
+  /** The first time she comes out of the door: the town lies before her. */
+  function* stepOut(home) {
+    while (houses.inside || crowd.partner) yield;
+    place.snow = 0.15; // the first flakes
+    cam.place(player, home.turn + Math.PI);
+    yield* say("wake-2");
+  }
   /** As the attack left it. */
   function burnt() {
     for (const id of BURN) houses.char(houses.find(id), 1);
@@ -121,24 +128,45 @@ export function createStory(game, leave) {
   }
 
   const CHAPTERS = {
-    *woods() {
-      player.place(START.x, START.z, START.turn);
-      cam.place(player);
+    /** Three knocks out of an old evening wake her. The bed beside hers is made, and empty. */
+    *wake() {
+      const home = houses.find("home");
+      const at = (x, z, y = 0) => home.toWorld(x, z, y);
+      const [bed, floor] = [at(BED.x, BED.z, BED.high), at(BED.x, 0.7)];
       crowd.quiet = true;
+      lookOn(true);
+      player.place(bed.x, bed.z, home.turn);
+      player.rest = bed.clone();
+      player.pose("knockdown", { from: 1.05, hold: true, fade: 0 });
+      cam.place(player, home.turn);
+      cam.show({ from: at(0.5, 1.5, 1.9), at: at(-1.9, -1.2, 0.6), rate: 0.4 }, true);
       if (voice.hasOpening) {
         veil.dark = 1;
-        lookOn(true);
         yield* wait(0.65); // Let the browser resume audio before the first knock.
         yield* knock();
         for (const id of ["pro-1", "pro-2", "pro-3", "pro-4"]) yield* say(id);
-        yield* dark(0);
-        lookOn(false);
+        yield* wait(0.8);
+        yield* knock();
+        yield* dark(0, 0.5);
       }
-      yield* wait(2.5);
-      yield* say("wood-1");
-      while (player.pos.z > 48) yield;
-      yield* say("wood-3");
+      yield* wait(0.3);
+      beside(say("wake-1"));
+      yield* wait(player.pose("getup", { rate: 0.75, fade: 0.25 }), (t) => player.rest.lerpVectors(bed, floor, smoothstep(t, 0.15, 0.85)));
+      player.rest = null;
+      yield* wait(0.2);
+      // She looks at the other bed
+      cam.show({ from: at(0.2, 1.7, 1.7), at: at(-2.9, -1.2, 0.7), rate: 0.9 });
+      const other = at(-3.05, -1.2);
+      const from = player.heading;
+      const turn = looksAt(floor.x, floor.z, other.x, other.z) - from;
+      const by = Math.atan2(Math.sin(turn), Math.cos(turn));
+      yield* wait(0.6, (t) => player.place(floor.x, floor.z, from + by * t));
+      while (voice.speaking) yield;
+      yield* wait(1);
+      cam.show(null);
+      lookOn(false);
       crowd.quiet = false;
+      beside(stepOut(home));
       yield* CHAPTERS.town();
     },
 
@@ -652,7 +680,7 @@ export function createStory(game, leave) {
   };
 
   return {
-    CHAPTERS: ["woods", "town", "feast", "attack", "doors", "ember", "morning"],
+    CHAPTERS: ["wake", "town", "feast", "attack", "doors", "ember", "morning"],
     get chapter() {
       return chapter;
     },
@@ -660,10 +688,11 @@ export function createStory(game, leave) {
       return watching;
     },
     /** at: a chapter to begin with. */
-    begin(at = "woods") {
+    begin(at = "wake") {
       chapter = at;
       if (at === "town") {
-        player.place(GATE.x, 40, Math.PI);
+        const home = houses.find("home");
+        player.place(home.step.x, home.step.z, home.turn);
         cam.place(player);
       }
       if (["attack", "doors", "ember"].includes(at)) {

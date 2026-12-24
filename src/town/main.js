@@ -216,8 +216,8 @@ async function start() {
   const draw = () => composer.render();
 
   // Only the inn memory needs Korbi. Sabri returns after the last fight.
-  const first = params.get("at") ?? "woods";
-  const coming = stock.want(first === "woods" || first === "town" ? ["memory", "sabri"] :
+  const first = params.get("at") ?? "wake";
+  const coming = stock.want(first === "wake" || first === "town" ? ["memory", "sabri"] :
     first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
   all = done + stock.missing;
   await Promise.all([coming, audio]);
@@ -231,7 +231,7 @@ async function start() {
   for (const o of hidden) o.visible = false;
   draw();
   // A fresh tab may need a gesture before the first whispered line.
-  if (!inspect && first === "woods" && voice.hasOpening && sound.ctx.state !== "running") {
+  if (!inspect && first === "wake" && voice.hasOpening && sound.ctx.state !== "running") {
     const loading = $("loading");
     loading.setAttribute("role", "button");
     loading.setAttribute("aria-label", "Start Ember Isle");

@@ -1,11 +1,11 @@
 # The opening: woods and town
 
-Start at `/` (also reachable from `/town/`). The story, its scenes and its 117 lines are Korbi's to approve; names are working names.
+Start at `/` (also reachable from `/town/`). The story, its scenes and its 116 lines are Korbi's to approve; names are working names.
 Rules: no text and no controls on the screen, nobody chooses an answer. People speak when she comes close, she answers by herself, and she may walk away at any time.
 
 ## The place (`src/town/plan.js`)
 
-She comes from the woods in the south, down the path to the one gate (0, 30), through the main street to the square with the ember crystal (0, -2). Around it: inn (west), forge (east), workshop (north-west), her home (north-east). The mountains stand behind the square. All walkable ground is flat at y = 0.
+She wakes up at home, north-east of the square with the ember crystal (0, -2). The main street leads from there south to the one gate (0, 30) and the woods. Around it: inn (west), forge (east), workshop (north-west), her home (north-east). The mountains stand behind the square. All walkable ground is flat at y = 0.
 
 ## Houses are put together from one kit (`src/town/kit.js`)
 
@@ -14,7 +14,7 @@ Every house can be entered. While she is inside, its roof, upper floor and front
 
 ## What happens (`src/town/story.js`)
 
-One routine per chapter: `woods`, `town` (free, until she has listened to five people), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
+One routine per chapter: `wake` (three knocks out of an old evening, her bed, Halvard, the first step out of the door), `town` (free, until she has listened to five people), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
 `/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
 The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at most two jump at the same time, and a beaten one thaws and runs away. The first six never leave her a way out in `ember`: there she is meant to nearly freeze before the crystal helps her.
 
