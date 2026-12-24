@@ -333,7 +333,7 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.skin.gone.value = 1;
       rival.actor.play("kneel", { hold: true, from: Math.max(rival.actor.length("kneel") - 0.05, 0), fade: 0.01 });
       fx.flash(V(at.x, 1.5, at.z), FIRE, 70);
-      fx.changes.whirl(at, { high: 3.6, wide: 2.3, to: { high: 1.8, wide: 0.7 }, seconds: 2.4 });
+      fx.changes.blaze(at, { high: 5.6, wide: 2.9, to: { high: 3.4, wide: 1.1 }, seconds: 2.4 });
       yield* wait(2.2, (k) => {
         dragon.skin.gone.value = smoothstep(k, 0.08, 0.42);
         rival.skin.gone.value = 1 - smoothstep(k, 0.4, 0.6);

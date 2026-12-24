@@ -69,7 +69,8 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     onTheSpot(named.find((c) => c.name === "jump"), hips);
     const fresh = moves.animations.filter((c) => !named.some((n) => n.name === c.name));
     const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53 }, upper: ["block"] });
-    const skin = createSkin(body.root, { glow: 0 });
+    const skin = createSkin(body.root, { glow: 0, bare: ["body"] });
+    const arms = [sword, shield].map((thing) => createSkin(thing.scene, { glow: 0 }));
     const t = times.heroine;
     const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
     for (const thing of [sword.scene, shield.scene]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
@@ -94,6 +95,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
         actor.update(dt, speed);
         actor.root.updateWorldMatrix(true, true);
         for (const hold of holds) hold.close();
+        for (const one of arms) one.frost.value = skin.frost.value;
         holds[0].point(0.16, base);
         holds[0].point(0.62, tip);
         streak.update(dt, base, tip, Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12));
@@ -105,7 +107,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
   async function fox() {
     const gltf = await load("fox");
     const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox") });
-    const skin = createSkin(gltf.scene, { glow: 0 });
+    const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5 });
     const hit = times.fox?.bite?.hit ?? 0.2;
     const rate = clamp(hit / 0.18, 0.8, 1.8);
     const lands = hit / rate;
@@ -123,7 +125,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const t = times.golem;
     return {
       actor,
-      skin: createSkin(gltf.scene, { glow: 1, stone: 0.8 }),
+      skin: createSkin(gltf.scene, { glow: 1, all: 1 }),
       moves: { slam: attack(actor, t, "slam", 1.2, { ahead: 1.1 }), sweep: attack(actor, t, "sweep", 0.85) },
       update: (dt, speed) => actor.update(dt, speed),
     };
@@ -135,7 +137,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const actor = createActor(gltf.scene, withSink(gltf.animations), { paces: paces("rival") });
     const skin = createSkin(gltf.scene, { emberMap, glow: 0.8 });
     staff.scene.traverse((o) => o.isMesh && (o.castShadow = true));
-    const staffSkin = createSkin(staff.scene, { glow: 1.2 });
+    const staffSkin = createSkin(staff.scene, { glow: 1.2, all: 1 });
     const t = times.rival;
     const hold = createFitted(gltf.scene, "Right", staff.scene, t.staff, t.grip);
     const streak = createStreak(scene, ICE);

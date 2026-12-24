@@ -64,7 +64,7 @@ const moves = `(boss, t) => {
 /** Heroine to fox from the side, for pictures. */
 const fox = `(boss, t) => {
   const once = (name, at) => t >= at && !window[name] && (window[name] = true);
-  boss.cam.show({ from: new boss.THREE.Vector3(3.6, 1.5, 12.8), at: new boss.THREE.Vector3(0, 1.25, 15), rate: 9 }, true);
+  boss.cam.show({ from: new boss.THREE.Vector3(3.8, 1.5, 12.6), at: new boss.THREE.Vector3(0, 1.45, 15), rate: 9 }, true);
   return { jump: once("a", 0.5) || once("b", 0.8) };
 }`;
 
@@ -98,10 +98,33 @@ const overTail = `(boss, t) => {
 /** Lifts the shield again and again towards the rival, so that some shards are caught at the right moment. */
 const mirror = `(boss, t) => ({ shield: t % 0.5 < 0.3 })`;
 
+/** One figure from close by: untouched, half and nearly beaten. who: name in cast, side and far: where the camera stands. */
+const colours = (who, side, far) => `(boss, t) => {
+  const { cast, foes, player, cam, THREE } = boss;
+  const foe = foes.${who};
+  const { skin } = cast.${who};
+  if (!window.level) {
+    window.level = [0];
+    Object.defineProperty(foe ? skin.ember : skin.frost, "value", { get: () => window.level[0], set() {} });
+  }
+  window.level[0] = t < 1.6 ? 0 : t < 2.2 ? 0.45 : 0.86;
+  const at = foe ? foe.pos : player.pos;
+  const from = new THREE.Vector3(at.x + ${far * side}, at.y + ${far * 0.32}, at.z + ${far});
+  cam.show({ from, at: new THREE.Vector3(at.x, at.y + ${far * 0.24}, at.z), rate: 60 }, true);
+  const once = (name, when) => t >= when && !window[name] && (window[name] = true);
+  return { jump: ${who === "fox"} && (once("a", 0.1) || once("b", 0.4)) };
+}`;
+const three = { shots: [1.5, 2.1, 2.5], seconds: 2.6 };
+const front = "(boss) => boss.player.place(0, 15, 0.3)";
+
 module.exports = {
+  colours_hero: { query: "at=golem", ...three, setup: front, pilot: colours("hero", 0.3, 2.4) },
+  colours_fox: { query: "at=golem", ...three, setup: "(boss) => boss.player.place(0, 15, 1.9)", pilot: colours("fox", 0, 2.2) },
+  colours_golem: { query: "at=golem", ...three, pilot: colours("golem", 0.3, 5.6) },
+  colours_dragon: { query: "at=dragon", ...three, pilot: colours("dragon", 0.5, 6.5) },
   tail: { query: "at=dragon", seconds: 60, setup: tell, pilot: overTail, shots: [] },
   mirror: { query: "at=rival", seconds: 40, setup: tell, pilot: mirror, shots: [] },
-  fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.7, 0.86, 0.93, 1.05, 1.2, 1.35] },
+  fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.78, 0.95, 1.12, 1.32, 1.42, 1.55] },
   dragonform: { query: "at=rival", seconds: 12, pilot: quick, shots: [7.1, 8.4, 9.1, 9.55, 10.5, 11.3] },
   moves: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1/60); boss.player.place(0, 15, 0.1); }", pilot: moves, shots: [0.3, 0.6, 0.7, 0.8, 0.95, 1.05, 1.2, 1.35, 1.5, 1.8, 2.7, 3.2, 5.15, 5.4, 6, 6.6] },
   forms: { query: "at=golem", seconds: 7, pilot: forms, shots: [0.5, 1.5, 1.8, 2, 2.3, 3] },

@@ -166,47 +166,32 @@ export function createFlying(pieces) {
 }
 
 // ---- Changes of form
-/** Flames that whirl up around a body and close over it, then embers fly apart. high and wide may change to `to` on the way. */
-function* whirl(pieces, flying, at, { high, wide, to = { high, wide }, seconds = 0.6 }, tick) {
-  const flames = 24;
+/**
+ * One great flame shoots up around a body, hides it, and draws out upwards while the other one leaps from its foot.
+ * high: how high it burns, wide: its half width. Both may change to `to` on the way.
+ */
+function* blaze(pieces, flying, at, { high, wide, to = { high, wide }, seconds = 0.75 }) {
   const from = rand(6.28);
   let burst = false;
   for (let t = 0; t < seconds; t += yield) {
     const k = t / seconds;
-    const h = lerp(high, to.high, smoothstep(k, 0, 1));
-    const w = lerp(wide, to.wide, smoothstep(k, 0, 1));
-    const up = Math.min(1, k * 5) * (1 - smoothstep(k, 0.62, 1)); // how strongly it burns
-    const y = Math.max(at.y, 0);
-    // A rising spiral, two and a half times around
-    for (let i = 0; i < flames; i++) {
-      const level = i / flames;
-      const a = from + level * 15.7 + t * 10;
-      const r = w * lerp(1.15, 0.75, level) * (0.92 + 0.08 * Math.sin(t * 11 + i));
-      const lick = up * (0.85 + 0.2 * Math.sin(t * 15 + i * 2.1));
-      const [name, size] = [["flame-tall", 0.42], ["flame-curl", 0.36], ["flame-small", 0.3]][i % 3];
-      pieces.put(name, at.x + Math.sin(a) * r, y + level * h * 0.95 - 0.05, at.z + Math.cos(a) * r, h * size * lick, { turn: a + (name === "flame-curl" ? 0 : t * 3), roll: name === "flame-curl" ? 0.15 : 0 });
-    }
-    // For a moment they close over the body
-    const over = smoothstep(k, 0.12, 0.28) * (1 - smoothstep(k, 0.42, 0.62));
-    for (let i = 0; i < 8; i++) {
-      const a = from - i * 0.785 - t * 5;
-      const r = w * (i % 2 ? 0.55 : 0.3);
-      pieces.put("flame-tall", at.x + Math.sin(a) * r, y - 0.05, at.z + Math.cos(a) * r, h * (i % 2 ? 0.95 : 1.25) * (1 + 0.12 * Math.sin(i * 5 + t * 14)) * over, { turn: a * 2, wide: 0.85 });
-    }
-    for (let i = 0; i < 9; i++) {
-      const a = from + (i / 9) * 6.283 + t * 13;
-      const r = w * (1.15 + 0.5 * k);
-      pieces.put("ember-crystal", at.x + Math.sin(a) * r, y + h * ((i * 0.37 + t * 1.6) % 1), at.z + Math.cos(a) * r, 0.11 * h * up, { turn: a * 3, lean: t * 8 + i });
-    }
+    const h = lerp(high, to.high, smoothstep(k, 0.2, 0.7));
+    const w = lerp(wide, to.wide, smoothstep(k, 0.2, 0.7));
+    const up = smoothstep(k, 0, 0.26);
+    const past = smoothstep(k, 0.24, 0.42);
+    const off = clamp((k - 0.56) / 0.44, 0, 1); // it lets go of the floor
+    // Shoots up slim and a little too high, then settles broad
+    const tall = h * up * (1.12 - 0.12 * past) * (1 + 0.3 * off) * (1 - smoothstep(off, 0.75, 1));
+    const broad = w * lerp(0.75, 1, past) * up * (1 - off) ** 1.4;
+    pieces.put("flame-tall", at.x, Math.max(at.y, 0) - 0.06 * h + off * off * h * 0.75, at.z, tall, { turn: from + t * 5, wide: broad / (0.29 * Math.max(tall, 0.01)) });
     if (!burst && k > 0.55) {
       burst = true;
-      for (let i = 0; i < 36; i++) {
+      for (let i = 0; i < 26; i++) {
         const a = rand(6.28);
-        const v = rand(1.2, 3.6) * Math.sqrt(h);
-        flying.emit(i % 4 ? (i % 2 ? "ember-shard-a" : "ember-shard-b") : "flame-small", at.x + Math.sin(a) * w * 0.6, y + rand(0.2, 1) * h, at.z + Math.cos(a) * w * 0.6, Math.sin(a) * v, rand(0.5, 3), Math.cos(a) * v, rand(0.05, 0.11) * h, rand(0.5, 1.1), { fall: i % 4 ? 6 : -1, drag: 1.2, spin: 12 });
+        const v = rand(1.2, 3.4) * Math.sqrt(h);
+        flying.emit(i % 2 ? "ember-shard-a" : "ember-shard-b", at.x + Math.sin(a) * w * 0.6, Math.max(at.y, 0) + rand(0.1, 0.8) * h, at.z + Math.cos(a) * w * 0.6, Math.sin(a) * v, rand(0.5, 3), Math.cos(a) * v, rand(0.03, 0.06) * h, rand(0.5, 1.1), { fall: 6, drag: 1.2, spin: 12 });
       }
     }
-    tick?.(k);
   }
 }
 
@@ -260,7 +245,7 @@ export function createChanges(pieces, flying) {
   };
   return {
     /** at: a vector that may move on. */
-    whirl: (at, how) => run(whirl(pieces, flying, at, how)),
+    blaze: (at, how) => run(blaze(pieces, flying, at, how)),
     cocoon: (at, how) => run(cocoon(pieces, flying, at, how)),
     clear: () => (running.length = 0),
     update(dt) {

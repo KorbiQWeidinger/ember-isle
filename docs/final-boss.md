@@ -2,12 +2,12 @@
 
 The start page. Dusk before an ice temple: a stone golem guards the gate, and behind it the rival waits on her throne.
 
-1. **Golem.** He wakes when the heroine comes near. Every blow turns him more orange. Beaten, he kneels and his embers open the gate.
+1. **Golem.** He wakes when the heroine comes near. Every blow turns more of his crystals and glowing lines orange. Beaten, he kneels and his embers open the gate.
 2. **Rival.** Ice shards, spikes and leaps with her staff. Beaten, she becomes the dragon.
 3. **Dragon.** Breath, tail, wave and dive. Beaten, the dragon burns away, and morning comes into the hall.
 
-Dodge, then strike: enemies take full damage only while they catch their breath. Every hit the heroine takes turns her
-more to ice; at six she freezes and the chapter starts again, but the
+Dodge, then strike: enemies take full damage only while they catch their breath. Every hit the heroine takes turns more
+of her red signs and gems to ice; at six she freezes and the chapter starts again, but the
 enemy keeps half of his wounds. The shield, raised just before a shard lands, throws it back. A burning bowl in the hall thaws her once. There are no bars
 and no text: colour, sound and light tell everything.
 
@@ -23,7 +23,8 @@ and no text: colour, sound and light tell everything.
 
 `src/boss/story.js` leads through the chapters; enemies (`golem.js`, `rival.js`, `dragon.js` on `foe.js`) and story are
 generators in which each `yield` waits for the next frame. `place.js` builds the temple from
-`public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` changes their own colours to orange or ice. Flames, ice and snow, also of the two
+`public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` turns only their crystals, glowing lines, gems and signs
+to fire or ice; stone, scales, skin and hair stay. The rival fades to a second picture instead. Flames, ice and snow, also of the two
 transformations, are 3D models drawn by `pieces.js`; nothing is laid over the characters.
 
 `/?at=golem`, `/?at=rival` and `/?at=dragon` start at a chapter.
