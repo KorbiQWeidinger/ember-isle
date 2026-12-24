@@ -24,6 +24,8 @@ export function createStory(game, { golem, rival, dragon }) {
   let chapter = "golem";
   let over = false;
   let gone = false; // the golem has left
+  let still = 0; // s since the last press
+  let go = false; // a fresh press, not one of a row of blows: on with the story
 
   function* wait(seconds, each) {
     for (let t = 0; t < seconds; t += dt) {
@@ -36,7 +38,7 @@ export function createStory(game, { golem, rival, dragon }) {
   function* say(name, atLeast = 1.6) {
     const long = Math.max(sound.say(name) + 0.35, atLeast);
     for (let t = 0; t < long; t += dt) {
-      if (t > 0.5 && input.accept) {
+      if (t > 1 && go) {
         sound.quiet();
         break;
       }
@@ -55,7 +57,7 @@ export function createStory(game, { golem, rival, dragon }) {
   }
   /** The freed golem goes his way: past her, across the court and down the stairs. */
   function* leave(side) {
-    for (const [x, z] of [[side * 3.4, 5], [side * 2.5, 14], [0, 23.5], [0, 34]]) {
+    for (const [x, z] of [[side * 3.4, 5], [side * 2.5, 14], [0, 23.5], [0, 34]].filter(([, z]) => z > golem.pos.z + 1)) {
       yield* golem.go(1.75, 1.8, () => {
         golem.pos.y = -2.4 * smoothstep(golem.pos.z, 26.5, 31);
         return Math.hypot(golem.pos.x - x, golem.pos.z - z) < 0.6;
@@ -77,7 +79,6 @@ export function createStory(game, { golem, rival, dragon }) {
     place.dawn = 0;
     golem.reset({ ...GUARD, keep });
     golem.dark = true;
-    golem.ember = 0;
     golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
     rival.reset({ ...DAIS });
     rival.actor.root.visible = false;
@@ -101,7 +102,7 @@ export function createStory(game, { golem, rival, dragon }) {
         cam.show({ from: V(3.5, 5.4, 15), at: V(0, 3.6, 0), rate: 0.5 }, true);
         yield* wait(1.2);
         cam.show({ from: V(1.6, 1.7, 25), at: V(0, 1.5, 8), rate: 0.75 });
-        yield* wait(3.2, (k) => input.accept && k > 0.2 && cam.show(null));
+        yield* wait(3.2, (k) => go && k > 0.2 && cam.show(null));
         cam.show(null);
         lookOn(false);
       }
@@ -403,6 +404,12 @@ export function createStory(game, { golem, rival, dragon }) {
 
       // Morning comes in through the gate
       yield* there("court");
+      // Outside the freed golem is on his way
+      gone = false;
+      golem.reset({ x: -2.5, z: 9, heading: 0 });
+      golem.ember = 1;
+      golem.dark = false;
+      golem.run(leave(-1));
       show({ court: true, hall: true });
       sound.play("gate-open", { at: V(0, 2, -2), volume: 0.7 });
       cam.show({ from: V(at.x * 0.9 + 0.6, 3, Math.max(at.z - 6.5, HALL.z - 9)), at: V(0, 2.1, 0), rate: 0.6 }, true);
@@ -415,8 +422,9 @@ export function createStory(game, { golem, rival, dragon }) {
         place.swing(smoothstep(k, 0, 0.6));
       });
       place.gate = "open";
+      yield* wait(2.5);
       over = true;
-      while (!input.accept) yield;
+      while (!go) yield;
       over = false;
       yield* wait(0.7, (k) => (veil.dark = k));
       rival.cast.armed = true;
@@ -452,6 +460,10 @@ export function createStory(game, { golem, rival, dragon }) {
     get chapter() {
       return chapter;
     },
+    /** What she cannot walk through: her enemy, or the freed golem. */
+    get solid() {
+      return (foe ?? (chapter !== "golem" && golem.actor.root.visible ? golem : null))?.solid() ?? [];
+    },
     get watching() {
       return watching;
     },
@@ -471,6 +483,8 @@ export function createStory(game, { golem, rival, dragon }) {
     update(seconds, wishes) {
       dt = seconds;
       input = wishes;
+      go = Boolean(input.accept) && still > 0.7;
+      still = input.accept || input.strike ? 0 : still + dt;
       if (player.frozen && !losing) {
         losing = true;
         routine = CHAPTERS.lost();

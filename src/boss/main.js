@@ -197,7 +197,7 @@ async function start() {
     standstill -= real;
     story.update(dt, wishes);
     const { foe, watching } = story;
-    player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, free: !watching, onLand });
+    player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, solid: story.solid, free: !watching, onLand });
     for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);
     fx.trail(cast.rival.edge);
     hazards.update(dt);

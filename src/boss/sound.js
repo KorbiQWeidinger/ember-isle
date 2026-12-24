@@ -31,6 +31,7 @@ export function createSound(camera, ctx = new AudioContext()) {
 
   const wake = () => ctx.state !== "running" && !document.hidden && ctx.resume().catch(() => {});
   for (const type of ["pointerup", "touchend", "click", "keydown"]) addEventListener(type, wake, true);
+  addEventListener("gamepadconnected", wake);
   document.addEventListener("visibilitychange", () => (document.hidden ? ctx.suspend().catch(() => {}) : wake()));
 
   const entry = (name) => list.sounds[name] ?? list.music[name] ?? list.loops[name] ?? list.lines[name];

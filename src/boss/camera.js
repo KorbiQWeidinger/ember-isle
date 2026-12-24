@@ -144,8 +144,9 @@ export function createCamera(camera, place) {
       // An enemy in the air: a wider view, so that he and she both fit
       let more = 0;
       if (foe && fight && foe.flying) {
-        const up = Math.atan2(foe.pos.y + foe.high - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
+        const up = Math.atan2(foe.pos.y + 4.2 - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
         const down = Math.atan2(player.pos.y - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
+        // (its clips fly 3 m above the place where it is)
         more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.1 - normal(), 0, 24);
         look = seat.y + Math.tan(clamp((up + down) / 2, -1, 0.6)) * Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
       }
@@ -162,7 +163,20 @@ export function createCamera(camera, place) {
         const lowest = Math.atan2(seat.y - player.pos.y - 0.25, her) - THREE.MathUtils.degToRad(camera.fov / 2) * 0.86;
         look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, foe.flying ? 1.2 : 0.45)) * ground);
       }
-      aim.set(target.x, look, target.z).lerp(led.at, k);
+      aim.set(target.x, look, target.z);
+      if (foe && fight) {
+        // She stays between the left and right edge as well, which is close on an upright phone
+        const to = Math.atan2(aim.x - seat.x, aim.z - seat.z);
+        const off = wrap(Math.atan2(player.pos.x - seat.x, player.pos.z - seat.z) - to);
+        const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 0.72;
+        if (Math.abs(off) > half) {
+          const a = to + off - Math.sign(off) * half;
+          const d = Math.hypot(aim.x - seat.x, aim.z - seat.z);
+          aim.x = seat.x + Math.sin(a) * d;
+          aim.z = seat.z + Math.cos(a) * d;
+        }
+      }
+      aim.lerp(led.at, k);
       camera.lookAt(aim);
       if (trauma > 0) {
         const s = trauma * trauma * (still.matches ? 0 : 1);

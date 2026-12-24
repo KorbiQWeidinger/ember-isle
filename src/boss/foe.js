@@ -102,6 +102,13 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       foe.open = false;
     },
 
+    /** She has caught his blow at the right moment: it throws him back, and he stands open. */
+    *caught(seconds = 1.6) {
+      foe.actor.play("hit", { fade: 0.06 });
+      sound.play("sword-hit-full", { at: pos, volume: 0.6 });
+      yield* foe.rest(seconds);
+    },
+
     inReach(from, facing, reach) {
       if (!foe.alive) return false;
       return foe.solid().some(({ x, z, r }) => {

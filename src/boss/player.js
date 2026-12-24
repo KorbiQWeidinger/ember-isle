@@ -9,6 +9,8 @@ const LIFT = 4.6; // a change of form in the air carries her up again
 const JUMP_MEMORY = 0.14; // s a press just before landing still counts
 const STRIKE_MEMORY = 0.28;
 const CHANGE = 0.6; // s
+const SAFE = 0.25; // s of it in which nothing can hurt her
+const BETWEEN = 1.1; // s from one change to the next
 const AIM = 5; // m within which she turns to an enemy by herself
 const PERFECT = 0.25; // s after raising the shield in which it throws things back
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -29,6 +31,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   let wantsJump = 0;
   let wantsStrike = 0;
   let change = -1; // s into the change of form, or -1
+  let sinceChange = 9; // s
   let blow = null; // the attack she is in: { ...move, time, landed }
   let step = 0; // which blow of the row comes next
   let since = 9; // s since the last blow
@@ -50,7 +53,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   const middle = () => spot.set(pos.x, pos.y + (form === "hero" ? 0.75 : 0.4), pos.z);
 
   function toggle() {
-    change = 0;
+    change = sinceChange = 0;
     changed = true;
     form = form === "hero" ? "fox" : "hero";
     shield = -1;
@@ -180,7 +183,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
      * block: the shield helps. Returns "hit", "block", "perfect" or null if it missed her.
      */
     hit({ from, heavy = false, block = true, ice = 0, share = 1 }) {
-      if (safe > 0 || down > 0 || change >= 0 || frozen) return null;
+      if (safe > 0 || down > 0 || (change >= 0 && change < SAFE) || frozen) return null;
       const dx = pos.x - from.x;
       const dz = pos.z - from.z;
       const d = Math.hypot(dx, dz) || 1;
@@ -224,7 +227,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
         actor.play("hit", { rate: 1.3, fade: 0.05 });
         down = heavy ? 0.7 : 0.32;
       }
-      safe = down + 1.1;
+      safe = down + 0.75;
       return "hit";
     },
     /** Ice on the floor below her. */
@@ -232,12 +235,13 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       if (form === "hero" && !airborne) slip = Math.max(slip, 0.15);
     },
 
-    /** foe: whom she fights, or null. free: she may act. onLand(blow): asks whether a blow hits. */
-    update(dt, input, yaw, { foe, free, onLand }) {
+    /** foe: whom she fights, or null. solid: rounds she cannot walk through. free: she may act. onLand(blow): asks whether a blow hits. */
+    update(dt, input, yaw, { foe, solid = foe?.solid() ?? [], free, onLand }) {
       const { moves, actor } = body();
       safe -= dt;
       slip -= dt;
       since += dt;
+      sinceChange += dt;
       const wasDown = down > 0;
       down -= dt;
       if (wasDown && down <= 0.9 && actor.move === "knockdown" && !frozen) actor.play("getup", { rate: actor.length("getup") / 0.95, fade: 0.2 }) || actor.stop(0.3);
@@ -288,7 +292,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       if (can && change < 0) {
         if (input.change || (input.jump && airborne && !changed)) {
           wantsJump = 0;
-          if (!airborne || !changed) toggle();
+          if ((!airborne || !changed) && sinceChange > BETWEEN) toggle();
         } else if (wantsJump > 0 && !airborne) {
           wantsJump = 0;
           blow = null;
@@ -332,16 +336,14 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       pos.x += (Math.sin(heading) * speed + push.x + pace.x) * dt;
       pos.z += (Math.cos(heading) * speed + push.z + pace.z) * dt;
       push.multiplyScalar(Math.exp(-dt * (shield >= 0 ? 9 : 4)));
-      if (foe?.solid) {
-        for (const { x, z, r } of foe.solid()) {
-          const dx = pos.x - x;
-          const dz = pos.z - z;
-          const d = Math.hypot(dx, dz) || 1e-3;
-          const near = r + this.radius;
-          if (d < near && pos.y < 1.2) {
-            pos.x = x + (dx / d) * near;
-            pos.z = z + (dz / d) * near;
-          }
+      for (const { x, z, r } of solid) {
+        const dx = pos.x - x;
+        const dz = pos.z - z;
+        const d = Math.hypot(dx, dz) || 1e-3;
+        const near = r + this.radius;
+        if (d < near && pos.y < 1.2) {
+          pos.x = x + (dx / d) * near;
+          pos.z = z + (dz / d) * near;
         }
       }
       place.keepInside(pos, this.radius);
@@ -376,7 +378,6 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
         if (k === 1) {
           change = -1;
           forms[form].skin.gone.value = 0;
-          safe = Math.max(safe, 0.15);
         }
       }
       chill += (clamp(cold / HITS, 0, 1) - chill) * Math.min(1, dt * 7);

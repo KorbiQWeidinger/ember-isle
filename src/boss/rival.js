@@ -166,7 +166,7 @@ export function createRival(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 0.45, health: 14, armour: 0.4, high: 1.5, reel: 3, brain, onDown,
+    radius: 0.45, health: 14, armour: 0.2, high: 1.5, reel: 3, brain, onDown,
     onHurt(f, through) {
       if (through) sound.play("rival-hurt", { at: f.pos, gap: 0.6 });
       bruises++;

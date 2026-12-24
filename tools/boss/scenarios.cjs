@@ -172,7 +172,42 @@ const frost = (as) => `(boss, t) => {
   return { jump: ${as === "fox"} && (once("a", 0.1) || once("b", 0.4)) };
 }`;
 
+/** Counts what she suffers: how often she is hit and frozen, and in how much of the fight she or a flying enemy is outside the picture. */
+const count = `(boss) => {
+  const n = (window.n = { hits: 0, frames: 0, her: 0, air: 0, lost: 0 });
+  const hit = boss.player.hit;
+  boss.player.hit = (what) => { const did = hit(what); if (did === "hit") { n.hits++; if (boss.player.frozen) n.frozen = (n.frozen ?? 0) + 1; } return did; };
+  const spot = new boss.THREE.Vector3();
+  const seen = (x, y, z) => { spot.set(x, y, z).project(boss.camera); return Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 && spot.z < 1; };
+  window.look = (t) => {
+    const f = boss.story.foe;
+    if (!f?.alive || boss.story.watching) return;
+    n.frames++;
+    const p = boss.player.pos;
+    if (!seen(p.x, p.y + 0.7, p.z)) n.her++;
+    if (f.flying) { n.air++; if (!seen(f.pos.x, f.pos.y + 3.6, f.pos.z)) n.lost++; }
+    if (n.frames % 600 === 0) console.warn("COUNT", t.toFixed(0), boss.story.chapter, JSON.stringify(n));
+  };
+}`;
+/** Walks at the enemy and strikes without a pause, never dodges. */
+const mash = `(boss, t) => {
+  const { player, cam, story } = boss;
+  look(t);
+  if (story.foe !== window.whom) { window.whom = story.foe; console.warn("NOW", t.toFixed(1), story.chapter, JSON.stringify(n)); }
+  const f = story.foe;
+  if (!f || story.watching) return {};
+  const a = Math.atan2(f.pos.x - player.pos.x, f.pos.z - player.pos.z) - cam.yaw;
+  return { x: Math.sin(a), y: Math.cos(a), strike: Math.round(t * 60) % 9 === 0 };
+}`;
+/** Changes form again and again next to the enemy. */
+const flicker = `(boss, t) => ({ ...(${mash})(boss, t), strike: false, change: Math.round(t * 60) % 7 === 0 })`;
+const counted = `(boss, t) => { look(t); return (${bot})(boss, t); }`;
+
 module.exports = {
+  // Without a chapter in the address: AS="at=rival" node tools/boss/play.cjs mash ...
+  mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
+  flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
+  counted: { seconds: 60, setup: count, pilot: counted, shots: [], quiet: true },
   frost_hero: { query: "at=golem", seconds: 14, pilot: frost("hero"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   frost_fox: { query: "at=golem", seconds: 14, pilot: frost("fox"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   ices: { query: "at=golem", seconds: 8.6, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: ices, shots: [0.8, 1.05, 1.2, 1.4, 1.6, 1.9, 3.4, 3.7, 4, 5.4, 5.75, 5.9, 6.1, 6.6, 6.8, 8.4] },

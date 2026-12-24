@@ -5,8 +5,9 @@
 import { createGamepad } from "../gamepad.js";
 
 const RADIUS = 52; // px from where the thumb landed to full speed
-const STILL = 12; // px a thumb may wander and still count as held
-const FLICK = 36; // px upwards
+const STILL = 24; // px a thumb may wander and still count as held
+const FLICK = 22; // px upwards
+const STEEP = 0.55; // of the way sideways it has to go up as well: about 60 degrees from upright still count
 const DECIDE = 190; // ms in which a movement can still turn out to be a flick
 const HOLD = 260; // ms until a resting thumb raises the shield
 
@@ -62,10 +63,11 @@ export function createInput(el) {
       look.moved = Math.max(look.moved, Math.hypot(e.clientX - look.x0, up));
       if (look.mode === "open") {
         const quick = e.timeStamp - look.t0 < DECIDE;
-        if (quick && up > FLICK && up > Math.abs(e.clientX - look.x0)) {
+        const flick = up > Math.abs(e.clientX - look.x0) * STEEP;
+        if (quick && up > FLICK && flick) {
           look.mode = "done";
           pressed.add("jump");
-        } else if (look.moved > STILL && (!quick || up < Math.abs(e.clientX - look.x0))) look.mode = "look";
+        } else if (look.moved > STILL && (!quick || (!flick && look.moved > STILL * 2))) look.mode = "look";
       }
       if (look.mode === "look") {
         turn += (e.clientX - look.x) * 0.008;
@@ -83,7 +85,9 @@ export function createInput(el) {
     }
     if (e.pointerId === stick?.id) stick = null;
     if (e.pointerId === look?.id) {
-      if (e.type === "pointerup" && look.mode === "open" && look.moved <= STILL && e.timeStamp - look.t0 < HOLD) pressed.add("strike");
+      if (e.type === "pointerup" && look.mode === "open" && e.timeStamp - look.t0 < HOLD) {
+        if (look.moved <= STILL) pressed.add("strike");
+      }
       look = null;
     }
   };
