@@ -235,6 +235,11 @@ module.exports = {
   // The dragon over the hall, with arrows from nowhere: every second flare is hit; soarlong: none is
   soar: { query: "at=dragon", seconds: 43, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.2, 35.7, 36.2, 37, 39, 40.5, 41, 41.5, 42] },
   soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
+  // A heavy blow every second: the enemy stumbles, but not more often than every 5 s
+  stumble: { seconds: 40, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
+    const f = boss.story.foe; const move = f?.actor.move;
+    if (f?.alive && Math.round(t * 60) % 60 === 0 && f.stagger()) console.warn(t.toFixed(1), "stumbles out of", move);
+    look(t); return (${bot})(boss, t); }` },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
   calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
