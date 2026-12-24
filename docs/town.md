@@ -1,6 +1,6 @@
 # The opening: woods and town
 
-Start at `/` (also reachable from `/town/`). The story, its scenes and its 90 lines are Korbi's to approve; names are working names.
+Start at `/` (also reachable from `/town/`). The story, its scenes and its 117 lines are Korbi's to approve; names are working names.
 Rules: no text and no controls on the screen, nobody chooses an answer. People speak when she comes close, she answers by herself, and she may walk away at any time.
 
 ## The place (`src/town/plan.js`)
@@ -20,7 +20,9 @@ The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at 
 
 ## The people (`src/town/people.js`)
 
-Three sheets with three people each and one each for the smith's son and Ferenc (with Berta's pole), one shared set of pictures per sheet, movements named `who|movement`. The extra townspeople in `plan.js` borrow a body (`model`) and wear other colours (`dye`).
+Three sheets with three people each and one each for the smith's son and Ferenc (with Berta's pole), one shared set of pictures per sheet, movements named `who|movement`. The extra townspeople in `plan.js` borrow a body (`model`). Everybody in the town wears the same red and orange: `tools/town/ember.py` recolours only the cloth of Meshy's pictures, `sheet.py` calls it.
+
+Everybody talks when she comes near (`talk`), and has a word for her when she comes back later (`again`). `small` people don't count for the evening to come.
 `memory` in the story: when Ferenc has spoken and she stands at the table in the inn, she remembers the evening three years ago when four friends sat there.
 Lines without ElevenLabs recordings keep their scene timing and remain silent.
 

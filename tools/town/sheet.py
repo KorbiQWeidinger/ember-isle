@@ -4,6 +4,8 @@ Nothing is drawn here: the shape is Meshy's with fewer triangles, the pictures a
 import os, sys, time
 import bpy, numpy as np, xatlas, fast_simplification
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ember
 
 T0 = time.time()
 sheet = sys.argv[1]
@@ -189,6 +191,10 @@ if "ferenc" in spans:  # Meshy left the gaps between his curls black or grey: th
     print("gaps", round(bad.sum() / on.sum(), 3))
     c[bad] = np.median(c[on & ~bad], 0) * 0.5
     Image.fromarray(c.astype("u1")).save(files["color"])
+if set(spans) & set(ember.CLOTH):
+    corners = uv[ix].reshape(-1, 3, 2)
+    heights = lambda name: (lambda y: (y - y.min()) / np.ptp(y))(real[name][0][:, 1])
+    ember.dress(files["color"], {n: (heights(n)[LF[a:a + m] - LF[a:a + m].min()], corners[a:a + m]) for n, (a, m) in spans.items() if n in ember.CLOTH})
 # Where the finer shape was not met the pictures stay empty: flat and dull instead of black
 for kind, plain in (("normal", (128, 128, 255)), ("orm", (255, 205, 0))):
     c = np.array(Image.open(files[kind]).convert("RGB"))

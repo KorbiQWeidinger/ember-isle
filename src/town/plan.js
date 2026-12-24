@@ -75,21 +75,22 @@ export const HOUSES = [
 ];
 
 // ---- People. talk: which scene of lines.json they have before the feast.
-// model: whose body it is, if not the own one. dye: another colour for the cloth. busy: what they do while nobody talks to them.
+// model: whose body it is, if not the own one. busy: what they do while nobody talks to them.
+// again: the line for when she comes back later and has heard everything.
 export const PEOPLE = [
-  { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory" },
-  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home" },
-  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer" },
-  { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja" },
-  { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol" },
-  { id: "berta", x: -3.4, z: -10.4, turn: 30, talk: "berta" },
-  { id: "child-1", x: BASE.x - 0.35, y: 0.55, z: BASE.z + 0.1, turn: -40, talk: "kids", model: "girl", busy: "cheer" },
-  { id: "child-2", x: BASE.x + 0.55, y: 0.55, z: BASE.z - 0.2, turn: -70, model: "boy" },
-  // They only stand about and hang lanterns
-  { id: "town-1", x: -4.4, z: 15.2, turn: 100, model: "farmer" },
-  { id: "town-2", x: -3.5, z: 14.7, turn: -70, model: "baker" },
-  { id: "town-3", x: 4.9, z: 17.4, turn: -100, model: "farmer", dye: 0x3f6d9c, size: 0.95 },
-  { id: "town-4", x: -7.8, z: 4.4, turn: 140, model: "baker", dye: 0x8c3f63, size: 0.97 },
+  { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory", again: "jory-3" },
+  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home", again: "back-halvard" },
+  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer", again: "back-ferenc" },
+  { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja", again: "back-maja" },
+  { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol", again: "back-kol" },
+  { id: "berta", x: -3.4, z: -10.4, turn: 30, talk: "berta", again: "berta-1" },
+  { id: "child-1", x: BASE.x - 0.35, y: 0.55, z: BASE.z + 0.1, turn: -40, talk: "kids", again: "back-girl", model: "girl", busy: "cheer" },
+  { id: "child-2", x: BASE.x + 0.55, y: 0.55, z: BASE.z - 0.2, turn: -70, talk: "boy", again: "back-boy", small: true, model: "boy" },
+  // small: a few words in passing, the evening does not wait for them
+  { id: "town-1", x: -4.4, z: 15.2, turn: 100, talk: "farm", again: "back-farmer", small: true, model: "farmer" },
+  { id: "town-2", x: -3.5, z: 14.7, turn: -70, talk: "bake", again: "back-baker", small: true, model: "baker" },
+  { id: "town-3", x: 4.9, z: 17.4, turn: -100, talk: "cut", again: "back-cutter", small: true, model: "farmer", size: 0.95 },
+  { id: "town-4", x: -7.8, z: 4.4, turn: 140, talk: "well", again: "back-well", small: true, model: "baker", size: 0.97 },
   // Only in the memory at the inn table
   { id: "korbi", house: "inn", x: -1.9, z: 0.6, turn: -90, gone: true },
   { id: "sabri", house: "inn", x: -1.9, z: -0.3, turn: -80, gone: true },
