@@ -1,9 +1,9 @@
 # Ember Isle
 
-A free browser game. This is a fresh start: the start page is the [final boss fight](docs/final-boss.md), and there is a
-dressing room for the heroine at `/wardrobe/` ([how she is made](tools/heroine/README.md)).
+A free browser game. Start at `/` for the [woods and town](docs/town.md). The town gate leads to the
+[final boss fight](docs/final-boss.md) at `/fight/`. The old `/town/` link still works.
 
-Play the opening story through the woods and town at `/town/` ([docs/town.md](docs/town.md)).
+Visit the dressing room at `/wardrobe/` ([how the heroine is made](tools/heroine/README.md)).
 
 The first version of the game, with all its models, music, tools and notes, is on the branch
 [`game-v1`](https://github.com/KorbiQWeidinger/ember-isle/tree/game-v1).

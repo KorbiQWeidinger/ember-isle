@@ -154,7 +154,7 @@ async function start() {
     sabri: { show: (on) => (sabri.visible = on) },
     become: false, // she turns into the fox without being asked
   };
-  const story = createStory(game, () => (location.href = import.meta.env.BASE_URL));
+  const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
   let standstill = 0;
   function onLand(blow) {
     if (!wolves.strike(blow)) return;

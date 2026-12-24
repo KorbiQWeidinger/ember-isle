@@ -1,6 +1,6 @@
 # The final boss fight
 
-The start page. Dusk before an ice temple: a stone golem guards the gate, and behind it the rival waits on her throne.
+The fight at `/fight/`. Dusk before an ice temple: a stone golem guards the gate, and behind it the rival waits on her throne.
 
 1. **Golem.** He wakes when the heroine comes near. Every blow turns more of his crystals and glowing lines orange. Beaten, he kneels and his embers open the gate.
 2. **Rival.** Ice shards, spikes and leaps with her staff. Beaten, she becomes the dragon.
@@ -32,7 +32,7 @@ holds the scripts that split, level and reduce Meshy's originals: `parts.py`, `s
 `ITEMS` with its models. `node tools/boss/menu.cjs <folder>` tries all of it and takes pictures.
 
 What she holds decides what the buttons do (`player.hold`, from the belt). For now she has all four from the beginning (`START` in `belt.js`;
-`/?inspect&found` starts with the sword alone).
+`/fight/?inspect&found` starts with the sword alone).
 
 | | Strike | Shield button held | Good for |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ generators in which each `yield` waits for the next frame. `place.js` builds the
 to fire or ice; stone, scales, skin and hair stay. The rival fades to a second picture instead. Flames, ice and snow, also of the two
 transformations, are 3D models drawn by `pieces.js`; nothing is laid over the characters.
 
-`/?at=golem`, `/?at=rival` and `/?at=dragon` start at a chapter.
+`/fight/?at=golem`, `/fight/?at=rival` and `/fight/?at=dragon` start at a chapter.
 
 ## Check
 
@@ -73,7 +73,7 @@ unpacks one at a time and hands it over. Each belongs to a set: `court`, `hall`,
 `story.js` asks for the sets of a chapter with `stock.want()` and waits with `there()` before they are seen. The most is needed while court and
 hall are both in the picture, at the open gate and in the ending, so nothing else may be there then: the hall comes only once the golem is
 beaten, the rival once he has gone, her frozen looks go 4 s after she has thawed. `tools/boss/play.cjs memory` plays it all and prints the numbers
-(about 1,190 MiB at most on 2026-12-24, 1,036 at the start). `boss.stock.bytes` in the console of `/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
+(about 1,190 MiB at most on 2026-12-24, 1,036 at the start). `boss.stock.bytes` in the console of `/fight/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
 The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.

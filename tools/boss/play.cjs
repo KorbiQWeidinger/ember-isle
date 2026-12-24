@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, "../..");
   const page = await browser.newPage({ viewport: { width: +width, height: +height }, deviceScaleFactor: scenario.sharp ?? 1 });
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && console.log("!", m.text().slice(0, 1200)));
   page.on("pageerror", (e) => console.log("ERROR", e.stack.slice(0, 1200)));
-  await page.goto(`http://localhost:${port}/?inspect&${scenario.query ?? ""}${process.env.AS ? `&${process.env.AS}` : ""}`);
+  await page.goto(`http://localhost:${port}/fight/?inspect&${scenario.query ?? ""}${process.env.AS ? `&${process.env.AS}` : ""}`);
   await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 300 });
   fs.mkdirSync(out, { recursive: true });
   const fps = scenario.fps ?? 30;
