@@ -97,10 +97,13 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock
 const SETS = Object.fromEntries(
   Object.entries({
     frozen: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-frozen-${part}.webp`), "characters/fox-frozen.webp"],
-    court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/cliff", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp", "temple/floor-snow.webp", "temple/floor-snow-normal.webp", ..."abcde".split("").map((x) => `temple/drift-${x}`)],
+    fox: ["characters/fox"],
+    golem: ["characters/golem"],
+    court: ["temple/statue", "temple/column-broken", "temple/boulder", "temple/cliff", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp", "temple/floor-snow.webp", "temple/floor-snow-normal.webp", ..."abcde".split("").map((x) => `temple/drift-${x}`)],
     rival: ["characters/rival", "characters/staff"],
     burning: ["characters/rival-ember.webp"],
-    hall: ["temple/dais", "temple/throne", "temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
+    throne: ["temple/dais", "temple/throne"],
+    hall: ["temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
     dragon: ["characters/dragon"],
     fire: ["characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
@@ -260,6 +263,12 @@ async function start() {
     sound.loop("fire", near < 7 ? 0.35 * (1 - near / 7) : 0);
     sound.loop("wind", place.inside ? 0.1 : 0.3);
     sound.update();
+    thawed(real);
+  }
+  let warm = 0; // s without any ice on her
+  function thawed(dt) {
+    warm = player.cold < 2 ? warm + dt : 0;
+    if (warm > 4) stock.drop("frozen");
   }
   function draw() {
     if (veil.dark !== veil.shown) $("veil").style.opacity = veil.shown = veil.dark;
