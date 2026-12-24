@@ -1,5 +1,7 @@
 {
-  "assets": [],
+  "assets": [
+    { "picture": "project files, items/sheet-menu.png", "meshy": "the picture itself, ordered 2026-12-24", "files": ["public/menu/gem.webp", "public/menu/key.webp"] }
+  ],
   "code": [
     { "file": "src/items/ring.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "darkens the screen around her while she chooses" },
     { "file": "src/menu/menu.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "the blurred game behind the menu" },

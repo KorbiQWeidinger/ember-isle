@@ -10,14 +10,13 @@
 #menu nav { position: absolute; top: max(16px, env(safe-area-inset-top)); right: var(--safe); left: var(--safe); display: flex; justify-content: center; align-items: center; gap: 8px; }
 #menu nav [data-tab] { min-height: 44px; padding: 0 18px; font-size: clamp(16px, 2.5vmin, 22px); letter-spacing: 0.04em; opacity: 0.55; position: relative; transition: opacity 0.2s, color 0.2s; }
 #menu nav [aria-current="true"] { opacity: 1; color: #ffd08a; }
-#menu nav [aria-current="true"]::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 7px; height: 7px; margin-left: -3.5px; transform: rotate(45deg); background: #ff8a2e; box-shadow: 0 0 10px 1px #ff8a2e; }
+#menu nav [aria-current="true"]::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 13px; height: 14px; margin-left: -6.5px; background: url("/menu/gem.webp") center / contain no-repeat; }
 #menu .back { position: absolute; top: max(14px, env(safe-area-inset-top)); left: var(--safe); width: 48px; height: 48px; display: grid; place-items: center; }
 #menu .back::before { content: ""; width: 13px; height: 13px; border: solid #f1dfc2; border-width: 0 0 2px 2px; transform: translateX(3px) rotate(45deg); opacity: 0.8; }
 #menu:not([data-device="touch"]) .back { display: none; }
 
 /* Keys and buttons that are pressed. Only those of the device in use. */
-#menu kbd { font: inherit; font-size: 0.82em; display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.4em; box-sizing: border-box; border-radius: 0.3em; color: #f1dfc2; background: #2b2a3e; box-shadow: inset 0 1px 0 #6f6c8c, inset 0 -2px 0 #15141f, 0 1px 3px #0008; }
-#menu .pad kbd { border-radius: 1em; }
+#menu kbd { font: inherit; font-size: 0.82em; display: inline-grid; place-items: center; min-width: 2.1em; height: 2.1em; padding: 0 0.15em; box-sizing: border-box; color: #f8ecd8; text-shadow: 0 1px 2px #000c, 0 0 3px #0009; border: 0.42em solid transparent; border-image: url("/menu/key.webp") 34 fill / 0.42em; }
 #menu .pad, #menu .keys, #menu .thumbs { display: none; }
 #menu[data-device="pad"] .pad, #menu[data-device="keyboard"] .keys, #menu[data-device="touch"] .thumbs { display: revert; }
 
@@ -28,10 +27,10 @@
 #menu .name { margin: 0; font-weight: 400; font-size: clamp(20px, 3.6vmin, 34px); line-height: 1.15; color: #ffd08a; }
 #menu .use { margin: 5px 0 0; font-size: clamp(13px, 1.9vmin, 18px); line-height: 1.3; opacity: 0.85; }
 #menu .what.ice .name { color: #a9d8ee; }
-#menu .gems { display: flex; justify-content: center; gap: 12px; height: 12px; margin-top: 10px; }
+#menu .gems { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
 #menu .gems:empty { display: none; }
-#menu .gems i { width: 9px; height: 9px; transform: rotate(45deg); background: #3a3048; box-shadow: 0 0 0 2px #7d7a96; }
-#menu .gems i.lit { background: #ff9a35; box-shadow: 0 0 0 2px #a7a2ba, 0 0 12px 3px #ff8a2e99; }
+#menu .gems i { width: 22px; height: 24px; background: url("/menu/gem.webp") center / contain no-repeat; filter: grayscale(0.9) brightness(0.5); }
+#menu .gems i.lit { filter: none; }
 #menu .help { position: absolute; right: var(--safe); bottom: max(16px, env(safe-area-inset-bottom)); margin: 0; font-size: clamp(13px, 1.8vmin, 16px); opacity: 0.8; }
 #menu .help span span { margin-left: 18px; }
 
@@ -49,7 +48,7 @@
 @media (max-height: 460px) {
   #menu .use { display: none; }
   #menu .what { top: calc(var(--y) - 2px); }
-  #menu .gems { margin-top: 6px; }
+  #menu .gems { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
 }
 
 /* The way in on a touch screen: one small ember, almost gone while she fights */
