@@ -9,8 +9,8 @@ import { createSkin } from "../boss/skin.js";
 const JUMPERS = 2; // at the same time
 const PACK = 6;
 
-/** gltf: with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. ribbon: what it wears. Returns the pack and its big white leader. */
-export function createWolves(game, scene, gltf, { white, ribbon }) {
+/** gltf: with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
+export function createWolves(game, scene, gltf, white) {
   const { player, fx, sound, hazards, place } = game;
   const all = [];
   /** How many jump right now. Counted, not kept: a scene may stop a wolf in the middle of its jump. */
@@ -24,17 +24,6 @@ export function createWolves(game, scene, gltf, { white, ribbon }) {
       o.material = o.material.clone();
       if (leads) o.material.map = white;
     });
-    if (leads) {
-      // Sabri's ribbon, around the neck as it is drawn at rest
-      const neck = model.getObjectByName("neck1");
-      const worn = new THREE.Group().add(ribbon.clone());
-      model.updateMatrixWorld(true);
-      worn.scale.set(1, 1, 1.7);
-      worn.rotation.x = 0.75;
-      worn.position.set(0, 0.62, 0.42);
-      model.add(worn);
-      neck.attach(worn);
-    }
     const actor = createActor(model, gltf.animations, { paces: { walk: 1.4, run: 6.5 } });
     model.scale.multiplyScalar(size);
     scene.add(actor.root);

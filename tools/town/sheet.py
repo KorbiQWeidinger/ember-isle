@@ -37,7 +37,7 @@ SHEETS = {
     "people-2": (2048, {0: ("halvard", (None, 1.86, None), 14000, []), 1: ("berta", (None, 1.32, None), 12000, []), 2: ("baker", (None, 1.72, None), 12000, [])}),
     "people-3": (2048, {0: ("farmer", (None, 1.82, None), 12000, []), 1: ("girl", (None, 1.2, None), 11000, []), 2: ("boy", (None, 1.12, None), 11000, [])}),
     "korbi": (2048, {0: ("korbi", (None, 1.92, None), 15000, [])}),
-    "ferenc": (2048, {0: ("ferenc", (None, 1.84, None), 14000, []), 1: ("ribbon", (0.5, None, None), 1500, []), 2: ("pole", (None, 1.9, None), 1600, [])}),
+    "ferenc": (2048, {0: ("ferenc", (None, 1.84, None), 14000, []), 2: ("pole", (None, 1.9, None), 1600, [])}),
     "wolf": (2048, {0: ("wolf", (None, 1.2, None), 14000, [])}),
 }
 HEAD = {"kol": 0.2, "maja": 0.24, "jory": 0.22, "halvard": 0.24, "berta": 0.31, "baker": 0.24, "farmer": 0.22, "girl": 0.32, "boy": 0.33, "korbi": 0.2, "ferenc": 0.24}  # its part of the height

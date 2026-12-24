@@ -20,7 +20,7 @@ The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at 
 
 ## The people (`src/town/people.js`)
 
-Three sheets with three people each and one each for the smith's son and Ferenc (with the wolf's ribbon and Berta's pole), one shared set of pictures per sheet, movements named `who|movement`. The extra townspeople in `plan.js` borrow a body (`model`) and wear other colours (`dye`).
+Three sheets with three people each and one each for the smith's son and Ferenc (with Berta's pole), one shared set of pictures per sheet, movements named `who|movement`. The extra townspeople in `plan.js` borrow a body (`model`) and wear other colours (`dye`).
 `memory` in the story: when Ferenc has spoken and she stands at the table in the inn, she remembers the evening three years ago when four friends sat there.
 The browser's own voice reads the lines until they are recorded (`src/town/talk.js`).
 

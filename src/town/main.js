@@ -85,7 +85,7 @@ async function start() {
   const pieces = {};
   const textures = {};
   const people = {};
-  const things = {}; // that belong to them
+  let pole; // Berta's
   const [cast, rival, wolf, ...sheets] = await Promise.all([
     loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path)), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
@@ -96,7 +96,7 @@ async function start() {
     ...CROWD.map(async (name) => {
       const sheet = await glb(town(`${name}.glb`));
       Object.assign(people, openPeople(sheet));
-      for (const thing of ["ribbon", "pole"]) things[thing] ??= sheet.scene.getObjectByName(`${thing}_0`);
+      pole ??= sheet.scene.getObjectByName("pole_0");
     }),
     ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
     picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
@@ -131,7 +131,7 @@ async function start() {
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
   const voice = createVoice(sound);
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
-  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole: things.pole });
+  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole });
   const walk = place.keepInside;
   place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
 
@@ -139,7 +139,7 @@ async function start() {
   const veil = { dark: 0, shown: -1 };
   const shake = (power, at) => cam.shake(power, at);
   const hazards = createHazards({ player, fx, sound, shake });
-  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf, { white: textures.white, ribbon: things.ribbon });
+  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf, textures.white);
   const sabri = rival.scene;
   const sabriMoves = new THREE.AnimationMixer(sabri);
   sabriMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();
