@@ -149,6 +149,7 @@ async function start() {
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissive.set(0xffb070); // firelight
   const place = createPlace(renderer, scene, { kit, flake: pieces["frost-puff"], textures });
   const fx = createEffects(scene, pieces);
+  fx.pieces.floor = (x, z) => place.floor(x, z);
   const input = createInput(renderer.domElement, { ring: { open: false }, her: () => null });
   const cam = createCamera(camera, place);
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });

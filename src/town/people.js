@@ -171,6 +171,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
         const want = !p.lying && p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         p.root.position.copy(p.pos);
+        p.root.position.y += place?.floor(p.pos.x, p.pos.z) ?? 0;
         if (p.lying && !p.fallen) {
           p.fallen = true;
           p.play("fall", { fade: 0.12, once: true });

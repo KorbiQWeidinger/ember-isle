@@ -36,6 +36,11 @@ Lines without ElevenLabs recordings keep their scene timing and remain silent.
 
 The same as in the final fight, one version of each: `src/boss/player.js`, `BEHIND` in `src/boss/camera.js`, `src/menu/` (`page.js` puts the markup into both pages). In the town she starts with four lumps of ice in the menu; the sword thaws when Kol gives it to her. While the menu is open the houses' pictures leave the graphics card (`stock.rest("town")`).
 
+## Heights
+
+Everything is reckoned on flat ground: positions, blows and jumps count y from the ground (y = 0). Only drawing adds the height, `place.floor(x, z)`: the bodies in `player.js`, `foe.js` and `people.js`, the camera, and `fx.pieces` (`fixed: true` for what is already a point in the world). So the final fight, which is flat, is the same code.
+`src/town/levels.js` holds the ledges and stairs of the coming gorge, not used by the game yet; `node tools/town/levels.mjs` checks that everything can be reached and prints a map.
+
 ## Trying it out
 
 `node tools/town/look.cjs <folder> <views>` takes pictures without a graphics card; see the top of the file.

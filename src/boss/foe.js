@@ -170,6 +170,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       rock.z += rock.vz * dt;
       const { root } = actor;
       root.position.copy(pos);
+      root.position.y += place.floor?.(pos.x, pos.z) ?? 0;
       root.rotation.set(rock.z * 0.5, foe.heading, -rock.x * 0.5, "YXZ");
       const want = foe.ember ?? foe.wounds;
       shown += (want - shown) * Math.min(1, dt * 7);

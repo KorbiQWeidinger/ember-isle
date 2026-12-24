@@ -229,6 +229,8 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     hour: 0,
     golden: 0, // the light of the memory
     snow: 0,
+    /** How high the ground is. Everything is reckoned as if it were flat, and only drawn higher. */
+    floor: () => 0,
     keepInside(pos, room) {
       for (const s of solids) {
         const [dx, dz] = [pos.x - s.x, pos.z - s.z];
@@ -293,7 +295,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
           const down = ((i * 0.38) % 1) * 0.85 * (i % 2 ? 1 : -1);
           const p = house.toWorld(s * half, down * KIT.wide, floors * KIT.high + KIT.rise * (1 - Math.abs(down)) - 0.15);
           const high = 2.2 + 1.1 * Math.sin(i * 5.1) + 0.35 * Math.sin(time * 5 + i * 1.7);
-          pieces.put("flame-tall", p.x, p.y, p.z, k * high, { turn: time * 0.7 + i, wide: 1.15 });
+          pieces.put("flame-tall", p.x, p.y, p.z, k * high, { turn: time * 0.7 + i, wide: 1.15, fixed: true });
         }
       }
       ground.snow.value = place.snow;

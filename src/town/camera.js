@@ -30,7 +30,7 @@ export function createCamera(camera, place) {
       yaw = turn;
       pitch = place.houses.inside ? 0.62 : 0.2;
       dist = place.houses.inside ? 6.4 : BEHIND.hero;
-      target.set(player.pos.x, 0.95, player.pos.z);
+      target.set(player.pos.x, player.ground + 0.95, player.pos.z);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       short = place.houses.inside ? 1 : place.clearView(target, seat);
       scene = null;
@@ -85,7 +85,7 @@ export function createCamera(camera, place) {
       dist += (far - dist) * near(BEHIND.reach, dt);
       target.x += (mid[0] - target.x) * near(partner ? 3 : 9, dt);
       target.z += (mid[1] - target.z) * near(partner ? 3 : 9, dt);
-      target.y += (player.pos.y * 0.55 + high - target.y) * near(6, dt);
+      target.y += (player.ground + player.pos.y * 0.55 + high - target.y) * near(6, dt);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       const clear = house ? 1 : place.clearView(target, seat);
       short += (clear - short) * near(clear < short ? 18 : 3, dt);
@@ -93,7 +93,7 @@ export function createCamera(camera, place) {
         seat.lerpVectors(target, seat, short);
         seat.y += (1 - short) * 0.7;
       }
-      seat.y = Math.max(seat.y, 0.25);
+      seat.y = Math.max(seat.y, place.floor(seat.x, seat.z) + 0.25);
       if (scene) {
         const k = near(scene.rate ?? 1.6, dt);
         led.from.lerp(scene.from, k);
