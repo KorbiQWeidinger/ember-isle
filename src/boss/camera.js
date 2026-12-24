@@ -166,7 +166,7 @@ export function createCamera(camera, place) {
       // An enemy in the air: a wider view, so that he and she both fit
       let more = 0;
       if (foe && fight && foe.flying) {
-        const up = Math.atan2(foe.pos.y + 4.2 - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
+        const up = Math.atan2(foe.pos.y + (foe.aloft ? 5 : 4.2) - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
         const down = Math.atan2(player.pos.y - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
         // (its clips fly 3 m above the place where it is)
         more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.12 - normal(), 0, 28);
@@ -216,7 +216,7 @@ export function createCamera(camera, place) {
         };
         const tall = Math.atan(up);
         const feet = height(player, 0);
-        const head = height(foe, foe.flying ? 4.4 : foe.high);
+        const head = height(foe, foe.aloft ? 5.2 : foe.flying ? 4.4 : foe.high);
         const nod = Math.min(Math.max(0, head - tall * 0.92), Math.max(0, feet + tall * 0.9)) + Math.min(0, feet + tall * 0.9);
         tip += (nod - tip) * near(9, dt);
         if (Math.abs(tip) > 1e-4) {
