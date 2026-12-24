@@ -86,13 +86,27 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
       return { clip, from: start, to: end, rate, hit: lands, next: lands + [0.13, 0.13, 0.3][i], length: lands + 0.34, damage: [1, 1, 2][i], speed: [4.2, 4, 5.4][i], reach: 1.35 };
     });
     const air = { from: 0.45, to: 0.82 };
+    // Behind the shield her legs go where she steps, while her upper body keeps facing the enemy
+    const spine = body.root.getObjectByName("mixamorigSpine");
+    const straight = new THREE.Quaternion();
+    const [q, parentQ, up] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
+    let twisted = false;
     return {
       actor, skin, body, edge,
+      twist: 0, // how far the legs are turned away from where she looks
       moves: { run: 4.5, blows, air },
       update(dt, speed, blow) {
         for (const hold of holds) hold.release();
+        if (twisted) spine.quaternion.copy(straight);
         actor.update(dt, speed);
         actor.root.updateWorldMatrix(true, true);
+        twisted = Math.abs(this.twist) > 0.01;
+        if (twisted) {
+          straight.copy(spine.quaternion);
+          spine.parent.getWorldQuaternion(parentQ).invert();
+          spine.quaternion.premultiply(q.setFromAxisAngle(up.set(0, 1, 0).applyQuaternion(parentQ), -this.twist));
+          spine.updateMatrixWorld(true);
+        }
         for (const hold of holds) hold.close();
         for (const one of arms) one.frost.value = skin.frost.value;
         holds[0].point(0.16, edge.base);
@@ -104,7 +118,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
 
   async function fox() {
     const gltf = await load("fox");
-    const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox") });
+    const actor = createActor(gltf.scene, gltf.animations, { paces: paces("fox"), quickest: 1.7 });
     const skin = createSkin(gltf.scene, { glow: 0, tail: 0.5 });
     const hit = times.fox?.bite?.hit ?? 0.2;
     const rate = clamp(hit / 0.18, 0.8, 1.8);
@@ -112,7 +126,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const bite = { clip: "bite", from: 0, to: actor.length("bite"), rate, hit: lands, next: lands + 0.2, length: lands + 0.3, damage: 0.5, speed: 8.5, reach: 0.95 };
     return {
       actor, skin,
-      moves: { run: 7, blows: [bite], air: times.fox?.leap?.off ? { from: times.fox.leap.off, to: times.fox.leap.land } : undefined },
+      moves: { run: 5, blows: [bite], air: times.fox?.leap?.off ? { from: times.fox.leap.off, to: times.fox.leap.land } : undefined },
       update: (dt, speed) => actor.update(dt, speed),
     };
   }
@@ -123,7 +137,7 @@ export async function loadCast({ scene, loader, load, texture, times, ready }) {
     const t = times.golem;
     return {
       actor,
-      skin: createSkin(gltf.scene, { glow: 1, all: 1 }),
+      skin: createSkin(gltf.scene, { glow: 1, all: 1, even: 1 }),
       moves: { slam: attack(actor, t, "slam", 1.2, { ahead: 1.1 }), sweep: attack(actor, t, "sweep", 0.85) },
       update: (dt, speed) => actor.update(dt, speed),
     };

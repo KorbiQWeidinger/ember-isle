@@ -5,10 +5,9 @@ import { address } from "./address.js";
 const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
 const FALL = RISE.slice().reverse();
 
-/** camera: whose ears they are. */
-export function createSound(camera) {
+/** camera: whose ears they are. ctx: an output that is already in use. */
+export function createSound(camera, ctx = new AudioContext()) {
   if (navigator.audioSession) navigator.audioSession.type = "playback"; // otherwise iPhones are silent in silent mode
-  const ctx = new AudioContext();
   const master = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 6 });
   master.connect(ctx.destination);
   const tone = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.4 });

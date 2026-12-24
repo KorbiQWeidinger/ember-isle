@@ -17,6 +17,7 @@ import { createInput } from "./input.js";
 import { createPlace } from "./place.js";
 import { createPlayer } from "./player.js";
 import { createRival } from "./rival.js";
+import { createLoadingMusic } from "./loading-music.js";
 import { createSound } from "./sound.js";
 import { createStock } from "./stock.js";
 import { SCENERY, createStory } from "./story.js";
@@ -74,7 +75,11 @@ resize();
 // ---- Loading: an ember that fills with light
 let done = 0;
 let all = 1;
-const progress = () => $("loading").style.setProperty("--fire", `${(100 * Math.min(1, done / all)).toFixed(1)}%`);
+const tune = createLoadingMusic(`${import.meta.env.BASE_URL}loading/loading.mp3`);
+const progress = () => {
+  $("loading").style.setProperty("--fire", `${(100 * Math.min(1, done / all)).toFixed(1)}%`);
+  tune.warm(done / all);
+};
 const stock = createStock(renderer);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock.plugin);
 /** What only one part of the game needs, by file. */
@@ -107,7 +112,7 @@ async function start() {
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "backdrop", "emblem", "emblem-glow"];
   all = names.length + PIECES.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
   const step = (x) => (done++, progress(), x);
-  const sound = createSound(camera);
+  const sound = createSound(camera, tune.ctx);
   const pieces = {};
   const textures = {};
   const [cast] = await Promise.all([
@@ -162,8 +167,8 @@ async function start() {
     const d = Math.hypot(dx, dz) || 1;
     const at = new THREE.Vector3(near.x + (dx / d) * near.r * 0.8, player.pos.y + (player.form === "hero" ? 0.95 : 0.6), near.z + (dz / d) * near.r * 0.8);
     const through = foe.hurt(blow.damage, at);
-    fx.scorch(at, { x: dx / d, z: dz / d }, through ? 0.7 + 0.3 * (blow.damage > 1) : 0.15);
-    fx.flash(at, FIRE, through ? 8 : 3);
+    fx.scorch(at, { x: dx / d, z: dz / d }, through ? 0.7 + 0.3 * (blow.damage > 1) : 0.25);
+    fx.flash(at, FIRE, through ? 1.6 : 0.6);
     sound.play(through ? "sword-hit-full" : "sword-hit", { at });
     standstill = through ? 0.07 + 0.03 * (blow.damage > 1) : 0.03;
     shake(through ? 0.42 : 0.16);
@@ -193,7 +198,7 @@ async function start() {
     const { foe, watching } = story;
     player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, free: !watching, onLand });
     for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);
-    for (const { edge } of [cast.hero, cast.rival]) fx.trail(edge);
+    fx.trail(cast.rival.edge);
     hazards.update(dt);
     fx.update(dt);
     cam.update(real, { player, foe, input: wishes, fight: Boolean(foe?.alive) });
@@ -226,6 +231,7 @@ async function start() {
   for (const o of hidden) o.visible = false;
   for (const one of Object.values(foes)) one.actor.root.visible = one === story.foe;
 
+  tune.end();
   $("loading").classList.add("done");
   setTimeout(() => $("loading").remove(), params.has("inspect") ? 0 : 2300);
   if (!params.has("inspect")) stock.calm();

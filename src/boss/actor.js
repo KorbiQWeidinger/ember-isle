@@ -6,9 +6,10 @@ const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
 
 /**
  * model: the object the clips move. paces: { walk, run }, m/s at which the feet of these clips stand still on the ground.
+ * quickest: how many times faster than recorded its legs may go at most.
  * upper: clips that only move the upper body, so that the legs go on walking.
  */
-export function createActor(model, clips, { paces = {}, upper = [] } = {}) {
+export function createActor(model, clips, { paces = {}, upper = [], quickest = Infinity } = {}) {
   const root = new THREE.Group();
   root.add(model);
   const mixer = new THREE.AnimationMixer(model);
@@ -84,7 +85,8 @@ export function createActor(model, clips, { paces = {}, upper = [] } = {}) {
         weights[2] = moving * fast;
         const cycle = (g) => g.pace * length(g.name); // metres per round
         const metres = run ? THREE.MathUtils.lerp(cycle(walk), cycle(run), fast) : cycle(walk);
-        phase = (phase + (dt * going) / metres + 1) % 1;
+        const most = quickest * THREE.MathUtils.lerp(walk.pace, run?.pace ?? walk.pace, fast);
+        phase = (phase + (dt * clamp(going, -most, most)) / metres + 1) % 1;
       }
       let left = 1;
       if (shot) {

@@ -128,7 +128,55 @@ const impacts = `(boss, t) => {
   return { strike: once("blow", 6) };
 }`;
 
+/** Behind the shield: standing, to the left, to the right, back and ahead; seen from the side. */
+const guard = `(boss, t) => {
+  const { foes, player, cam, THREE } = boss;
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  foes.golem.halt();
+  if (once("near", 0.02)) player.place(0, foes.golem.pos.z + 6, Math.PI);
+  const p = player.pos;
+  cam.show({ from: new THREE.Vector3(p.x + 1.5, 1.2, p.z - 2.1), at: new THREE.Vector3(p.x, 0.7, p.z), rate: 60 }, true);
+  const step = Math.floor((t - 0.8) / 0.9);
+  const [x, z] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]][step] ?? [0, 0];
+  const a = Math.atan2(x, z) - cam.yaw;
+  return { shield: t > 0.3, x: x || z ? Math.sin(a) : 0, y: x || z ? Math.cos(a) : 0 };
+}`;
+
+/** Every attack that brings ice out of the floor or the sky, from a little above; she stays out of it. */
+const ices = `(boss, t) => {
+  const { cam, foes, hazards, fx, player, THREE } = boss;
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  foes.golem.update = () => {};
+  player.place(0, 20, Math.PI);
+  cam.show({ from: new THREE.Vector3(5, 4.2, 19), at: new THREE.Vector3(0, 0, 9), rate: 60 }, true);
+  if (once("a", 0.1)) window.zone = fx.zones.open({ x: 0, z: 9, reach: 6.2 });
+  if (t < 0.9) window.zone?.warn(t / 0.8);
+  if (once("b", 0.9)) hazards.wave(window.zone);
+  if (once("c", 3)) window.line = fx.zones.open({ shape: "line", x: -5, z: 5, turn: 0.9, reach: 13, wide: 0.85 });
+  if (once("d", 3.2)) hazards.row(window.line);
+  if (once("e", 5)) for (const [x, z] of [[0, 9], [2, 7], [-2, 10], [-1, 13]]) hazards.icicle(x, z);
+  if (once("f", 7.5)) hazards.patch(0, 10, 1.7);
+  return {};
+}`;
+
+/** She is hit six times and freezes, from close by. */
+const frost = (as) => `(boss, t) => {
+  const { cam, foes, player, THREE } = boss;
+  const once = (name, at) => t >= at && !window[name] && (window[name] = true);
+  foes.golem.update = () => {};
+  if (once("near", 0.02)) player.place(0, 15, 0.3);
+  const p = player.pos;
+  const low = player.form === "fox";
+  cam.show({ from: new THREE.Vector3(p.x + 0.7, low ? 0.9 : 1.2, p.z + (low ? 2 : 2.3)), at: new THREE.Vector3(p.x, low ? 0.35 : 0.72, p.z), rate: 60 }, true);
+  for (let i = 0; i < 6; i++) if (once("hit" + i, 1.2 + i * 1.9)) player.hit({ from: { x: p.x, z: p.z + 3 }, block: false });
+  return { jump: ${as === "fox"} && (once("a", 0.1) || once("b", 0.4)) };
+}`;
+
 module.exports = {
+  frost_hero: { query: "at=golem", seconds: 14, pilot: frost("hero"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 13.5] },
+  frost_fox: { query: "at=golem", seconds: 14, pilot: frost("fox"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 13.5] },
+  ices: { query: "at=golem", seconds: 8.6, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: ices, shots: [0.8, 1.05, 1.2, 1.4, 1.6, 1.9, 3.4, 3.7, 4, 5.4, 5.75, 5.9, 6.1, 6.6, 6.8, 8.4] },
+  guard: { query: "at=golem", seconds: 5.4, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: guard, shots: [1.2, 1.5, 2.1, 2.3, 2.5, 3, 3.2, 3.4, 3.9, 4.1, 4.3, 4.8, 5, 5.2] },
   impacts: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: impacts, shots: [6.16, 6.24, 6.3, 6.42] },
   colours_hero: { query: "at=golem", ...three, setup: front, pilot: colours("hero", 0.3, 2.4) },
   colours_fox: { query: "at=golem", ...three, setup: "(boss) => boss.player.place(0, 15, 1.9)", pilot: colours("fox", 0, 2.2) },

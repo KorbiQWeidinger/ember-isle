@@ -60,7 +60,7 @@ export function createGolem(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 1.05, health: 14, armour: 0.25, high: 3, reel: 4, brain, onDown,
+    radius: 1.05, health: 16, armour: 0.4, high: 3, reel: 4, brain, onDown,
     onHurt: (f, through) => through && sound.play("golem-hurt", { at: f.pos, gap: 0.5 }),
   });
   let phase = 0;

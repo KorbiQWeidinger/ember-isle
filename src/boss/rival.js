@@ -78,6 +78,26 @@ export function createRival(game, cast, { onDown }) {
     for (const zone of zones) hazards.row(zone);
   }
 
+  /** She lifts the staff, and ice falls out of the sky around her enemy. */
+  function* hail(foe, count) {
+    const { hit, rate, clip } = moves.cast;
+    foe.actor.play(clip, { rate, out: 0.6 });
+    sound.play("staff-charge", { at: foe.pos, rate: 0.7 });
+    yield* foe.wait(hit / rate, () => {
+      foe.turn(4);
+      const head = staffHead(foe);
+      fx.swirl(head, 0.3, 0.4, Math.random() < 0.4 ? 1 : 0, ICE);
+    });
+    fx.flash(staffHead(foe), ICE, 14);
+    for (let i = 0; i < count; i++) {
+      // The first where she is going, the others around her
+      const { x, z } = player.drift;
+      const wide = i ? 2.4 : 0.2;
+      hazards.icicle(player.pos.x + x * 0.6 + rand(-wide, wide), player.pos.z + z * 0.6 + rand(-wide, wide));
+      yield* foe.wait(0.3, () => foe.turn(4));
+    }
+  }
+
   function* sweep(foe) {
     const { hit, rate, clip } = moves.sweep;
     foe.actor.play(clip, { rate, out: 0.3 });
@@ -135,6 +155,7 @@ export function createRival(game, cast, { onDown }) {
 
     const angry = foe.wounds > 0.5;
     if (foe.distance() < 2.8) yield* sweep(foe);
+    else if (foe.wounds > 0.2 && Math.random() < 0.35) yield* hail(foe, angry ? 6 : 4);
     else if (Math.random() < 0.55) yield* shards(foe, angry ? 5 : 3);
     else yield* spikes(foe, angry ? 3 : 1);
     tired++;

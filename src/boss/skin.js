@@ -18,24 +18,27 @@ float bNoise(vec3 x) {
 
 const PARS = /* glsl */ `#include <common>
 varying vec3 vRest;
-uniform float all, burns, tail, ember, frost, flash, glow;
-uniform sampler2D emberMap;
+uniform float all, burns, tail, even, ember, frost, flash, glow;
+uniform sampler2D emberMap, emberGlow, iceMap, frozenMap;
+uniform float solid;
 uniform float order[17];
 ${NOISE}
 /**
- * How far a spot has turned. It creeps upwards in patches. order says which share of all the spots that can turn comes
+ * How far a spot has turned. It creeps upwards in patches; even = 1: they appear all over and blend slowly. order says which share of all the spots that can turn comes
  * before this one, so every hit turns the same amount, and the last hit the last spot.
  */
 float turned(float k, vec3 rest) {
-  float at = clamp(rest.y * 0.65 + bNoise(rest * 6.0) * 0.35, 0.0, 0.9999) * 16.0;
+  float at = clamp(mix(rest.y * 0.65 + bNoise(rest * 6.0) * 0.35, bNoise(rest * 9.0), even), 0.0, 0.9999) * 16.0;
   int i = int(at);
   float before = mix(order[i], order[i + 1], at - float(i));
-  return smoothstep(before, before + 0.07, k * 1.07);
+  float soft = mix(0.07, 0.45, even);
+  return smoothstep(before, before + soft, k * (1.0 + soft));
 }`;
 
 const COLOR = /* glsl */ `#include <map_fragment>
 vec3 skinLight = vec3(0.0);
 float skinIce = 0.0;
+float skinRough = 0.38;
 {
   vec3 c = diffuseColor.rgb;
   float top = max(max(c.r, max(c.g, c.b)), 0.02);
@@ -52,10 +55,30 @@ float skinIce = 0.0;
       vec3 warm = vec3(c.b * 1.1, c.g * 0.33, c.r * 0.2);
       float part = mix(smoothstep(0.42, 0.62, cool) * smoothstep(0.05, 0.22, c.g), smoothstep(0.05, 0.3, cool), all);
     #endif
-    diffuseColor.rgb = mix(c, warm, m * part);
-    lit = mix(lit, vec3(0.80, 0.17, 0.01) * crystal, m);
+    diffuseColor.rgb = mix(c, warm, m * part) + vec3(0.45, 0.22, 0.0) * (m * (1.0 - m) * part * top); // by way of gold, not of grey
+    #ifdef EMBER_GLOW
+      lit = mix(lit, texture2D(emberGlow, vMapUv).rgb * 1.1, m);
+    #else
+      lit = mix(lit, vec3(0.80, 0.17, 0.01) * crystal, m);
+    #endif
   }
   skinLight += lit;
+  #ifdef ICE_MAP
+  if (frost > 0.0) {
+    // A second picture of her in the cold, and a third one once she is nothing but ice and snow
+    vec3 cold = texture2D(iceMap, vMapUv).rgb;
+    skinIce = turned(frost, vRest);
+    diffuseColor.rgb = mix(c, cold, skinIce);
+    skinRough = 0.6;
+    if (solid > 0.0) {
+      vec3 ice = texture2D(frozenMap, vMapUv).rgb;
+      float over = smoothstep(0.0, 0.25, solid * 1.6 - vRest.y - bNoise(vRest * 7.0) * 0.35);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ice, over);
+      skinRough = mix(skinRough, mix(0.12, 0.9, smoothstep(0.25, 0.7, dot(ice, vec3(0.33)))), over);
+      skinIce = max(skinIce, over);
+    }
+  }
+  #else
   if (frost > 0.0) {
     // Burning parts: gems, signs and trimmings in strong red, orange or gold. Leather, cream, hair and skin stay
     float part = smoothstep(0.87, 0.94, (c.r - c.b) / top) * smoothstep(0.07, 0.2, c.r) * burns;
@@ -65,6 +88,7 @@ float skinIce = 0.0;
     diffuseColor.rgb = mix(c, vec3(0.05, 0.42, 0.86) * (0.2 + c.r * 1.1) + vec3(0.25, 0.3, 0.12) * c.g, skinIce);
     skinLight += vec3(0.02, 0.22, 0.42) * skinIce;
   }
+  #endif
 }`;
 
 const LIGHT = /* glsl */ `#include <emissivemap_fragment>
@@ -93,13 +117,15 @@ function noise(x, y, z) {
 const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 
 const PIXELS = 512;
+const SPOTS = 30;
 /**
  * Fills order, 17 steps through turned()'s patches: which share of the area that can turn lies before each of them.
  * Every mesh adds its part as soon as its picture is there.
  */
-function share(meshes, { order, restFrom, restSize }, { frozen, whole, all, bare, tail }) {
+function share(meshes, { order, restFrom, restSize }, { frozen, whole, looks, all, bare, tail, even }, spots) {
   const bins = new Float64Array(16);
-  function add({ geometry }, picture) {
+  function add(mesh, picture) {
+    const { geometry } = mesh;
     const canvas = Object.assign(document.createElement("canvas"), { width: PIXELS, height: PIXELS });
     const pen = canvas.getContext("2d", { willReadFrequently: true });
     pen.drawImage(picture, 0, 0, PIXELS, PIXELS);
@@ -122,16 +148,25 @@ function share(meshes, { order, restFrom, restSize }, { frozen, whole, all, bare
       c.fromBufferAttribute(position, r);
       mid.copy(a).add(b).add(c).divideScalar(3).sub(restFrom.value).divideScalar(restSize.value);
       let part = 1;
-      if (!whole && frozen) {
+      if (!whole && !looks && frozen) {
         const cool = (blue - red) / top;
         part = THREE.MathUtils.lerp(step(0.42, 0.62, cool) * step(0.05, 0.22, green), step(0.05, 0.3, cool), all);
-      } else if (!whole) {
+      } else if (!whole && !looks) {
         part = step(0.87, 0.94, (red - blue) / top) * step(0.07, 0.2, red);
         if (tail) part = Math.max((1 - step(tail * 0.7, tail, mid.z)) * step(0.34, 0.46, mid.y), part * step(0.24, 0.32, green / top));
       }
       if (part < 0.05) continue;
       const area = b.sub(a).cross(c.sub(a)).length();
-      const place = THREE.MathUtils.clamp(mid.y * 0.65 + noise(mid.x * 6, mid.y * 6, mid.z * 6) * 0.35, 0, 0.9999);
+      const place = THREE.MathUtils.clamp(even ? noise(mid.x * 9, mid.y * 9, mid.z * 9) : mid.y * 0.65 + noise(mid.x * 6, mid.y * 6, mid.z * 6) * 0.35, 0, 0.9999);
+      // A few spots, spread by area, on which something can grow
+      if (part > 0.6 && !bare.includes([mesh.material].flat()[0].name)) {
+        const luck = Math.random() ** (1 / area);
+        if (spots.length < SPOTS || luck > spots.at(-1).luck) {
+          spots.push({ mesh, vertex: p, place, luck });
+          spots.sort((x, y) => y.luck - x.luck);
+          spots.length = Math.min(spots.length, SPOTS);
+        }
+      }
       bins[Math.floor(place * 16)] += area * part;
     }
     const sum = bins.reduce((x, y) => x + y, 0);
@@ -139,15 +174,15 @@ function share(meshes, { order, restFrom, restSize }, { frozen, whole, all, bare
   }
   for (const mesh of meshes) {
     const { map, name } = [mesh.material].flat()[0]; // the heroine's body is one skin in several regions
-    if (map && !bare.includes(name)) whenSeen(map, (picture) => add(mesh, picture));
+    if (map && (looks || !bare.includes(name))) whenSeen(map, (picture) => add(mesh, picture));
   }
 }
 
-/** all: 1 if every blue spot is ice, 0 if the body itself is blue. bare: names of materials that never freeze. tail: where it ends, in body heights from behind. root: the model, still in its bind pose. emberMap: how it looks when fire has won, on the same UVs. Returns the uniforms. */
-export function createSkin(root, { emberMap = null, glow = 0.35, all = 0, bare = [], tail = 0 } = {}) {
+/** all: 1 if every blue spot is ice, 0 if the body itself is blue. bare: names of materials that never freeze. tail: where it ends, in body heights from behind. root: the model, still in its bind pose. looks: material name -> { ice, frozen }, how it looks in the cold and as solid ice. emberGlow: its light then. emberMap: how it looks when fire has won, on the same UVs. Returns the uniforms. */
+export function createSkin(root, { emberMap = null, emberGlow = null, looks = null, glow = 0.35, all = 0, bare = [], tail = 0, even = 0 } = {}) {
   const uniforms = {
-    all: { value: all }, tail: { value: tail }, ember: { value: 0 }, frost: { value: 0 }, gone: { value: 0 }, flash: { value: 0 }, glow: { value: glow },
-    emberMap: { value: emberMap },
+    all: { value: all }, tail: { value: tail }, even: { value: even }, ember: { value: 0 }, frost: { value: 0 }, gone: { value: 0 }, flash: { value: 0 }, glow: { value: glow },
+    emberMap: { value: emberMap }, emberGlow: { value: emberGlow }, solid: { value: 0 },
   };
   const meshes = [];
   const box = new THREE.Box3();
@@ -159,7 +194,8 @@ export function createSkin(root, { emberMap = null, glow = 0.35, all = 0, bare =
   });
   const order = { value: new Float32Array(17).map((_, i) => i / 16) };
   const rest = { order, restFrom: { value: box.min.clone() }, restSize: { value: Math.max(box.max.y - box.min.y, 1e-6) } };
-  share(meshes, rest, { frozen: glow > 0, whole: Boolean(emberMap), all, bare, tail });
+  const spots = [];
+  share(meshes, rest, { frozen: glow > 0, whole: Boolean(emberMap), looks, all, bare, tail, even }, spots);
   const seen = new Set();
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;
@@ -168,21 +204,41 @@ export function createSkin(root, { emberMap = null, glow = 0.35, all = 0, bare =
       if (seen.has(material) || !material.isMeshStandardMaterial) continue;
       seen.add(material);
       if (material.map) material.map.anisotropy = 8;
-      if (emberMap && material.map) material.defines = { ...material.defines, EMBER_MAP: "" };
+      if (emberMap && material.map) material.defines = { ...material.defines, EMBER_MAP: "", ...(emberGlow && { EMBER_GLOW: "" }) };
+      const look = looks?.[material.name];
+      if (look) material.defines = { ...material.defines, ICE_MAP: "" };
       material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms, rest, { burns: { value: bare.includes(material.name) ? 0 : 1 } });
+        Object.assign(shader.uniforms, uniforms, rest, { burns: { value: bare.includes(material.name) ? 0 : 1 }, iceMap: { value: look?.ice ?? null }, frozenMap: { value: look?.frozen ?? null } });
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", "#include <common>\nvarying vec3 vRest;\nuniform vec3 restFrom;\nuniform float restSize;")
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = (position - restFrom) / restSize;");
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", PARS)
           .replace("#include <map_fragment>", COLOR)
-          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, skinIce);")
+          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, skinRough, skinIce);")
           .replace("#include <emissivemap_fragment>", LIGHT);
       };
-      material.customProgramCacheKey = () => (emberMap ? "skin-map" : "skin");
+      material.customProgramCacheKey = () => `skin ${Boolean(emberMap)} ${Boolean(emberGlow)} ${Boolean(look)}`;
       material.needsUpdate = true;
     }
   }
-  return uniforms;
+  const at = new THREE.Vector3();
+  return {
+    ...uniforms,
+    /** Calls each(point in the world, how far it has grown 0..1, number) for the spots that have turned at k. Returns how many. */
+    rime(k, each) {
+      let n = 0;
+      root.updateWorldMatrix(true, true);
+      for (const mesh of meshes) mesh.bindMatrixInverse?.copy(mesh.matrixWorld).invert(); // three does this only when it draws
+      spots.forEach(({ mesh, vertex, place }, i) => {
+        const bin = Math.floor(place * 16);
+        const before = THREE.MathUtils.lerp(order.value[bin], order.value[bin + 1], place * 16 - bin);
+        const grown = step(before, before + 0.12, k * 1.12);
+        if (grown < 0.02 || !mesh.visible) return;
+        n++;
+        each(mesh.localToWorld(mesh.getVertexPosition(vertex, at)), grown, i);
+      });
+      return n;
+    },
+  };
 }

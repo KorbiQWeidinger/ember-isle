@@ -15,13 +15,14 @@ const KINDS = {
   "ember-shard-b": { most: 300, fire: true, still: true },
   "ice-shell": { most: 40 },
   "ice-blade": { most: 700 },
-  "ice-cluster": { most: 60 },
+  "ice-cluster": { most: 200 },
   "ice-shard-a": { most: 300 },
   "ice-shard-b": { most: 300 },
   "ice-shard-c": { most: 300 },
   "frost-puff": { most: 200, puff: true },
+  smoke: { most: 60, puff: true, as: "frost-puff" },
 };
-export const PIECES = Object.keys(KINDS);
+export const PIECES = Object.keys(KINDS).filter((name) => !KINDS[name].as);
 
 /** One geometry with everything baked in: 1 m high (or long, whichever way it lies), its origin where the model has it. */
 export function bake(model, long = false) {
@@ -48,9 +49,9 @@ export function bake(model, long = false) {
 export function createPieces(scene, models) {
   const time = { value: 0 };
   const sets = {};
-  for (const [name, { most, fire, still, puff }] of Object.entries(KINDS)) {
-    const spare = !models[name];
-    const { geometry, material: own } = bake(models[name] ?? (fire && (still ? models["ember-crystal"] : models["flame-small"])) ?? models[name === "ice-blade" ? "spike" : "icicle"], name.includes("shard"));
+  for (const [name, { most, fire, still, puff, as }] of Object.entries(KINDS)) {
+    const spare = !models[as ?? name];
+    const { geometry, material: own } = bake(models[as ?? name] ?? (fire && (still ? models["ember-crystal"] : models["flame-small"])) ?? models[name === "ice-blade" ? "spike" : "icicle"], name.includes("shard"));
     const material = own.clone();
     if (spare && fire && !models[still ? "ember-crystal" : "flame-small"]) {
       material.map = null;
@@ -77,7 +78,8 @@ export function createPieces(scene, models) {
         };
         material.customProgramCacheKey = () => "piece-flame";
       }
-    } else if (puff) {
+    } else if (name === "smoke") material.color.set(0x57504e);
+    else if (puff) {
       material.emissive = new THREE.Color(0x9fc4e0);
       material.emissiveIntensity = 0.3; // stays the white of snow in violet light
     } else if (!material.emissiveMap) material.emissive = new THREE.Color(0x0c4a66);

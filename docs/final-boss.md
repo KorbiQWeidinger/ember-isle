@@ -34,6 +34,10 @@ transformations, are 3D models drawn by `pieces.js`; nothing is laid over the ch
 `node tools/boss/play.cjs <scenario> <folder>` plays a scenario from `tools/boss/scenarios.cjs` by itself, frame by frame,
 and saves pictures and a log.
 
+Hits move the colours a step: `skin.js` turns a share of an enemy's ice to fire, the golem's all over his body (`even`). What has frozen on
+the heroine grows small crystals (`skin.rime()`), drawn by `player.js`. Attacks on an area push ice up out of the floor (`zones` in `effects.js`);
+before that only a few tips break through. `loading-music.js` plays while the crystal fills, after the first tap.
+
 ## Memory and loading
 
 Unpacked, all pictures take about 1.2 GB on the graphics card, too much for a phone in one page. `src/boss/stock.js` keeps them packed,
