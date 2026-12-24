@@ -11,11 +11,11 @@ export const ITEMS = {
 // For now she has all four from the beginning, for the last fight follows right after the town
 const START = { found: { sword: 2, bow: 1, hammer: 1, lantern: 1 }, slots: ["sword", "bow", "hammer", "lantern"], hand: "sword" };
 
-/** found: what she has at the beginning, for tests. */
+/** found: what she has at the beginning. key: where the browser keeps it, null for not at all. */
 export function createBelt({ key = "ember-isle-belt", found = START.found } = {}) {
   let state = structuredClone({ ...START, found });
   try {
-    const kept = JSON.parse(localStorage.getItem(key));
+    const kept = key && JSON.parse(localStorage.getItem(key));
     const known = (id) => id === null || id in ITEMS;
     if (kept?.slots?.length === 4 && kept.slots.every(known) && kept.found?.[kept.hand]) state = { ...state, ...kept, found: { ...state.found, ...kept.found } };
   } catch {
@@ -24,7 +24,7 @@ export function createBelt({ key = "ember-isle-belt", found = START.found } = {}
   const watchers = [];
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      if (key) localStorage.setItem(key, JSON.stringify(state));
     } catch {
       // See above
     }

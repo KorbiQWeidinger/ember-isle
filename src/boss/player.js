@@ -255,7 +255,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       heading = turn;
       speed = rise = 0;
       push.set(0, 0, 0);
-      airborne = false;
+      if (airborne) body().actor.stop(0); // or she would stay in the pose of the jump
+      airborne = changed = false;
     },
     /** As fresh as in the beginning. */
     reset() {
@@ -477,6 +478,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
           }
         }
       }
+
+      // Whoever runs moves her legs: no pose outlasts its reason
+      if (body().actor.held && speed > 0.6 && !airborne && down <= 0 && !frozen && !this.rest) body().actor.stop(0.12);
 
       this.show(dt);
     },

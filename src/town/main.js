@@ -16,6 +16,9 @@ import { PIECES } from "../boss/pieces.js";
 import { createPlayer } from "../boss/player.js";
 import { createSound } from "../boss/sound.js";
 import { createStock } from "../boss/stock.js";
+import { createBelt } from "../items/belt.js";
+import { createMenu } from "../menu/menu.js";
+import { layMenu } from "../menu/page.js";
 import "../boss/boss.css";
 import "./town.css";
 import { createCamera } from "./camera.js";
@@ -29,6 +32,7 @@ import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
 
 const $ = (id) => document.getElementById(id);
+layMenu();
 const params = new URLSearchParams(location.search);
 const inspect = params.has("inspect");
 
@@ -40,7 +44,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 600);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
+const world = new RenderPass(scene, camera);
+composer.addPass(world);
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 0.9));
 composer.addPass(new OutputPass());
 
@@ -53,7 +58,9 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 58 : 46;
   camera.updateProjectionMatrix();
+  menu?.arrange();
 }
+let menu = null;
 addEventListener("resize", resize);
 resize();
 
@@ -76,7 +83,7 @@ async function start() {
   const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
   const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
-  all = 5 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
+  all = 7 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
   const picture = async (url, set) => {
     const t = await stock.picture(url, set);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -86,15 +93,23 @@ async function start() {
   };
   const glb = (url) => loader.loadAsync(url).then(step);
   const pieces = {};
+  const loaded = {}; // what the menu shows, by file
+  const show = async (file, set) => {
+    const gltf = await loader.loadAsync(address(`${file}.glb`));
+    loaded[file] = gltf.scene;
+    if (set) stock.sort(gltf.scene, set);
+    return gltf;
+  };
   const textures = {};
   const people = {};
   let pole; // Berta's
   const [cast, rival, wolf, ...sheets] = await Promise.all([
-    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path), path.includes("-frozen-") || path.endsWith("fox-frozen.webp") ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always"), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
+    loadCast({ scene, loader, load: (file) => show(`characters/${file}`), texture: async (path) => Object.assign(await stock.picture(address(path), path.includes("-frozen-") || path.endsWith("fox-frozen.webp") ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always"), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
     glb(town("wolf.glb")),
     ...SHEETS.map((name) => glb(town(`${name}.glb`))),
     ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
+    ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu").then(step)),
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
     ...CROWD.map(async (name) => {
       const sheet = await glb(town(`${name}.glb`));
@@ -113,6 +128,9 @@ async function start() {
       textures.ember = t;
     }),
   ]);
+  loaded["effects/ice-cluster"] = pieces["ice-cluster"];
+  for (const sheet of sheets.slice(0, SHEETS.length)) stock.sort(sheet.scene, "town");
+  stock.keep("town");
   stock.sort(rival.scene, "sabri");
   stock.sort(wolf.scene, "wolves");
   // Sabri as she was before the ice, for the memory
@@ -196,24 +214,54 @@ async function start() {
     return THREE.MathUtils.clamp(dark, 0, 1);
   }
 
-  let paused = false;
-  function pause(on) {
-    paused = on;
-    $("pause").hidden = !on;
-    sound.hush(on);
-    if (on) document.exitPointerLock?.();
+  // ---- The same menu as in the final fight. What she has not been given yet lies there in ice
+  const belt = createBelt({ key: null, found: {} });
+  menu = createMenu({
+    renderer, belt, sound,
+    models: (file) => loaded[file],
+    ready: () => stock.has("menu"),
+    here: () => true,
+    device: () => input.device,
+    leave() {
+      if (!stock.resting) return true;
+      stock.giveBack("menu");
+      stock.wake();
+      return !stock.missing;
+    },
+    hero() {
+      const one = cast[player.form];
+      return { root: one.actor.root, rest: () => one.actor.stop(0.05), update: (dt) => one.update(dt, 0, null) };
+    },
+    onClose() {
+      stock.giveBack("menu");
+      world.scene = scene;
+      world.camera = camera;
+      sound.hush(false);
+      $("ember").hidden = false;
+    },
+  });
+  function pause() {
+    if (menu.open) return;
+    sound.hush(true);
+    $("ember").hidden = true;
+    menu.show(scene, camera);
+    stock.rest("town"); // nobody sees it behind the menu, and a phone needs the room
+    stock.borrow("menu");
+    world.scene = menu.scene;
+    world.camera = menu.camera;
+    document.exitPointerLock?.();
   }
-  $("pause").addEventListener("click", () => pause(false));
-  document.addEventListener("visibilitychange", () => document.hidden && !inspect && pause(true));
+  $("ember").addEventListener("click", pause);
+  document.addEventListener("visibilitychange", () => document.hidden && !inspect && pause());
 
   /** One moment of the world. */
   function step1(real) {
     const wishes = input.read(real);
-    if (paused) {
-      if (wishes.pause || wishes.accept) pause(false);
-      return;
-    }
-    if (wishes.pause) return pause(true);
+    if (can.sword && !belt.strength("sword")) belt.find("sword", 2);
+    if (menu.open) return menu.update(real, wishes);
+    if (wishes.pause) return pause();
+    $("ember").classList.toggle("on", input.device === "touch");
+    $("ember").classList.toggle("fight", Boolean(wolves.nearest()));
     // What she cannot do yet
     const dt = standstill > 0 ? real * 0.07 : real;
     standstill -= real;
@@ -268,6 +316,7 @@ async function start() {
   for (const o of hidden) o.visible = true;
   await renderer.compileAsync(scene, camera);
   for (const o of hidden) o.visible = false;
+  await menu.warm();
   draw();
   // A fresh tab may need a gesture before the first whispered line.
   if (!inspect && first === "wake" && voice.hasOpening && sound.ctx.state !== "running") {
@@ -305,7 +354,7 @@ async function start() {
   setTimeout(() => $("loading").remove(), inspect ? 0 : 2300);
   if (inspect) {
     // For tools/town/: the clock is turned by hand.
-    window.town = { story, wolves, can, veil, sound, hazards, THREE, scene, camera, renderer, player, cam, place, crowd, fx, input, cast, stock, voice, step: step1, draw };
+    window.town = { menu, belt, pause, story, wolves, can, veil, sound, hazards, THREE, scene, camera, renderer, player, cam, place, crowd, fx, input, cast, stock, voice, step: step1, draw };
     return;
   }
   stock.calm();

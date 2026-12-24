@@ -26,10 +26,12 @@ import { createBelt } from "../items/belt.js";
 import { createReach } from "../items/reach.js";
 import { createRing, SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
+import { layMenu } from "../menu/page.js";
 import "./boss.css";
 import { address } from "./address.js";
 
 const $ = (id) => document.getElementById(id);
+layMenu();
 const params = new URLSearchParams(location.search);
 
 // A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded.

@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { ITEMS } from "../items/belt.js";
 import { showItem } from "../items/show.js";
-import "./menu.css";
 
 const { damp, lerp } = THREE.MathUtils;
 const WAY = [[0, 1], [1, 0], [0, -1], [-1, 0]];
