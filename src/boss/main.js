@@ -349,8 +349,16 @@ async function start() {
   await renderer.compileAsync(scene, camera);
   await menu.warm();
   step1(1 / 60);
+  // The first step hides unused effects. Warm their linear shaders and off-camera meshes too.
+  const culled = [];
+  scene.traverse((o) => {
+    if (!o.visible) hidden.push(o);
+    if (o.isMesh && o.frustumCulled) culled.push(o);
+  });
   for (const o of hidden) o.visible = true;
+  for (const o of culled) o.frustumCulled = false;
   composer.render();
+  for (const o of culled) o.frustumCulled = true;
   for (const o of hidden) o.visible = false;
   for (const one of Object.values(foes)) one.actor.root.visible = one === story.foe;
 
