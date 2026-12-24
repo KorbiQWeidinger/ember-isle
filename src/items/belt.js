@@ -4,9 +4,9 @@
 /** models: files in public/boss, shown together. turn: rad, how a model leans when it is shown. */
 export const ITEMS = {
   sword: { name: "Sword and shield", use: "For close fights. The shield throws ice back.", models: [{ file: "characters/shield", size: 0.8, at: [0.02, -0.02, 0] }, { file: "characters/sword", size: 1.12, turn: -0.72, at: [0.02, 0, 0.16] }] },
-  bow: { name: "Bow", use: "Reaches what flies.", models: [] },
-  hammer: { name: "Hammer", use: "Breaks armour of ice.", models: [] },
-  lantern: { name: "Lantern", use: "Melts ice and lights fires.", models: [] },
+  bow: { name: "Bow", use: "Reaches what flies.", models: [{ file: "items/quiver", size: 0.62, turn: 0.2, at: [0.12, 0.03, 0] }, { file: "items/bow", size: 1.08, turn: -0.5, at: [-0.05, 0, 0.14] }] },
+  hammer: { name: "Hammer", use: "Breaks armour of ice.", models: [{ file: "items/hammer", size: 1.05, turn: -0.6 }] },
+  lantern: { name: "Lantern", use: "Melts ice and lights fires.", models: [{ file: "items/lantern", size: 0.92 }] },
 };
 const START = { found: { sword: 2 }, slots: ["sword", "bow", "hammer", "lantern"], hand: "sword" };
 

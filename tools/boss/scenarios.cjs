@@ -262,6 +262,8 @@ module.exports = {
     const mb = Math.round(boss.stock.bytes / 1048576);
     window.most = Math.max(window.most ?? 0, mb);
     if (Math.abs(mb - (window.told ?? 0)) > 25) { console.warn(t.toFixed(1), boss.story.chapter, mb, "most", window.most, "waits for", boss.stock.missing); window.told = mb; }
+    const f = boss.story.foe;
+    if (f?.alive && !boss.story.watching && Math.round(t * 60) % 120 === 0) f.hurt(0.8, f.pos, true);
     return (${bot})(boss, t);
   }` },
   whole: { seconds: 420, pilot: bot, shots: [] },

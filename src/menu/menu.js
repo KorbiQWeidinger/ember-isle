@@ -10,18 +10,22 @@ const { damp, lerp } = THREE.MathUtils;
 const WAY = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 const STONE = 0.5; // m, middle to corner of one stone
 const GAP = 0.53; // m, middle of the rune to the middle of a stone
-const RUNE = 0.252; // the same on the picture of the emblem, whose side is 1
 
-/** One stone out of the temple's emblem. Its line turns from ice to fire. */
-function stoneMaterial(map) {
+/** A stone of the temple whose line turns from ice to fire. */
+function stoneOf(model) {
   const heat = { value: 0 };
   const dim = { value: 1 };
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0, transparent: true });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { heat, dim });
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float heat, dim;\nvec3 lineLight;")
-      .replace("#include <map_fragment>", `#include <map_fragment>
+  const mesh = model.clone(true);
+  mesh.position.set(0, 0, 0);
+  mesh.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    o.material = o.material.clone();
+    o.material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { heat, dim });
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float heat, dim;\nvec3 lineLight;")
+        .replace("#include <map_fragment>", `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
           float line = smoothstep(0.35, 0.75, (c.b - c.r) / max(c.b, 0.02)) * smoothstep(0.2, 0.5, c.g);
@@ -29,14 +33,16 @@ function stoneMaterial(map) {
           diffuseColor.rgb = mix(c * dim, mix(c, hot, heat), line);
           lineLight = mix(c * 0.22, hot * 0.7, heat) * line;
         }`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += lineLight;");
-  };
-  material.customProgramCacheKey = () => "menu-stone";
-  return { material, heat, dim };
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += lineLight;");
+    };
+    o.material.customProgramCacheKey = () => "menu-stone";
+  });
+  return { mesh, heat, dim };
 }
 
-/** hero(): { root, update(dt), take(), back() }, whoever she is at the moment. models(file): a loaded model. */
-export function createMenu({ renderer, belt, models, emblem, hero, sound, device, onClose }) {
+/** hero(): { root, update(dt), take(), back() }, whoever she is at the moment. models(file): a loaded model. ready(): are the
+ *  pictures of the stones there? */
+export function createMenu({ renderer, belt, models, ready, hero, sound, device, onClose }) {
   const el = document.getElementById("menu");
   const labels = [...el.querySelectorAll("[data-slot]")];
   const scene = new THREE.Scene();
@@ -103,26 +109,20 @@ export function createMenu({ renderer, belt, models, emblem, hero, sound, device
   // ---- What she stands on
   const place = new THREE.Group();
   scene.add(place);
-  const floor = stoneMaterial(emblem);
+  const floor = stoneOf(models("items/pedestal"));
   floor.heat.value = 1;
-  floor.dim.value = 0.8;
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 72).rotateX(-Math.PI / 2), floor.material);
-  disc.geometry.attributes.uv.array.forEach((v, i, list) => (list[i] = 0.5 + (v - 0.5) * 0.985));
-  place.add(disc);
+  floor.dim.value = 0.85;
+  floor.mesh.scale.setScalar(1.2);
+  place.add(floor.mesh);
 
   // ---- The rune
   const rune = new THREE.Group();
   scene.add(rune);
-  const shape = new THREE.BufferGeometry();
-  shape.setAttribute("position", new THREE.Float32BufferAttribute(WAY.flatMap(([x, y]) => [x * STONE, y * STONE, 0]), 3));
-  shape.setAttribute("normal", new THREE.Float32BufferAttribute(WAY.flatMap(() => [0, 0, 1]), 3));
-  shape.setAttribute("uv", new THREE.Float32BufferAttribute(WAY.flatMap(([x, y]) => [0.5 + x * RUNE, 0.5 + y * RUNE]), 2));
-  shape.setIndex([0, 2, 1, 0, 3, 2]);
   const stones = WAY.map(([x, y]) => {
-    const stone = stoneMaterial(emblem);
+    const stone = stoneOf(models("items/rune"));
     stone.dim.value = 0.62;
-    const mesh = new THREE.Mesh(shape, stone.material);
-    const group = new THREE.Group().add(mesh);
+    stone.mesh.scale.set((STONE * 2) / 0.92, STONE * 2, STONE * 2); // Meshy's stone is a little narrower than high
+    const group = new THREE.Group().add(stone.mesh);
     group.position.set(x * GAP, y * GAP, 0);
     rune.add(group);
     return { ...stone, group, thing: null, id: undefined };
@@ -324,7 +324,8 @@ export function createMenu({ renderer, belt, models, emblem, hero, sound, device
         }
       }
       this.her.update(dt);
-      rune.visible = page === "items";
+      floor.mesh.visible = ready();
+      rune.visible = page === "items" && ready();
       const scale = (camera.aspect < 1 ? 0.9 : 1) * 0.86;
       stones.forEach((stone, i) => {
         const on = i === chosen;
