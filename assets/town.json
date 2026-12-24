@@ -69,6 +69,41 @@
       "files": [
         "public/town/planks.webp"
       ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-1.png",
+      "meshy": "task 01a2a83b-2872-757d-b7fa-f06b9389aabd",
+      "files": [
+        "public/town/people-1.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-2.png",
+      "meshy": "task 01a2a83b-2be2-742f-bd49-ee01d65ab991",
+      "files": [
+        "public/town/people-2.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/people-3.png",
+      "meshy": "task 01a2a83b-2f9c-726d-8bed-cf3176e58f24",
+      "files": [
+        "public/town/people-3.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/wolf.png",
+      "meshy": "task 01a2a83b-33dc-711c-bb68-16f0ae01aea5",
+      "files": [
+        "public/town/wolf.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/sheets/white-wolf.png",
+      "meshy": "task 01a2a851-cf48-72ba-b2f0-f669a5556f84 (new colours on the wolf)",
+      "files": [
+        "public/town/wolf-white.webp"
+      ]
     }
   ],
   "code": [

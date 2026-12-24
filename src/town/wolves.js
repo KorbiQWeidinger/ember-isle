@@ -9,28 +9,21 @@ import { createSkin } from "../boss/skin.js";
 const JUMPERS = 2; // at the same time
 const PACK = 6;
 
-/** gltf: with idle, walk, run, leap, alert, howl. Returns the pack and its big white leader. */
-export function createWolves(game, scene, gltf) {
+/** gltf: with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
+export function createWolves(game, scene, gltf, white) {
   const { player, fx, sound, hazards, place } = game;
   const all = [];
   /** How many jump right now. Counted, not kept: a scene may stop a wolf in the middle of its jump. */
   const jumping = () => all.filter((wolf) => wolf.alive && wolf.jumps).length;
   let thawed = 0;
 
-  function make(size, white) {
+  function make(size, leads) {
     const model = clone(gltf.scene);
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.material = o.material.clone();
-      if (white) o.material.color.set(0xffffff).multiplyScalar(2.6);
+      if (leads) o.material.map = white;
     });
-    if (white) {
-      // Sunna's yellow ribbon, by which Maja knows it. Stand-in.
-      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.028, 8, 24), new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.7, emissive: 0x3a2600 }));
-      ribbon.rotation.x = Math.PI / 2;
-      ribbon.position.y = 0.06;
-      model.getObjectByName("neck1").add(ribbon);
-    }
     const actor = createActor(model, gltf.animations, { paces: { walk: 1.4, run: 6.5 } });
     model.scale.multiplyScalar(size);
     scene.add(actor.root);

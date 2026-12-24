@@ -20,6 +20,8 @@ const HOURS = [
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ];
 
+const GOLD = new THREE.Color(0xffbd6b);
+
 export function createPlace(renderer, scene, { kit, flake, textures }) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -217,6 +219,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     fires,
     bowls: [], // fires she can warm herself at
     hour: 0,
+    golden: 0, // the light of the memory
     snow: 0,
     keepInside(pos, room) {
       for (const s of solids) {
@@ -297,6 +300,13 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       color(heaven.groundColor, "below");
       heaven.intensity = value("sky");
       scene.environmentIntensity = value("room");
+      if (place.golden) {
+        sun.color.lerp(GOLD, place.golden);
+        heaven.color.lerp(GOLD, place.golden * 0.8);
+        heaven.groundColor.lerp(GOLD, place.golden * 0.5);
+        heaven.intensity += place.golden * 0.9;
+        sun.intensity += place.golden * 1.4;
+      }
       color(scene.fog.color, "fog");
       scene.fog.near = value("near");
       scene.fog.far = value("far");

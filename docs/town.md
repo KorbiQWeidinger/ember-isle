@@ -1,6 +1,6 @@
 # The opening: woods and town
 
-Page `/town/`. The story, its scenes and its 80 or so lines are Korbi's to approve; names are working names.
+Page `/town/`. The story, its scenes and its 90 lines are Korbi's to approve; names are working names.
 Rules: no text and no controls on the screen, nobody chooses an answer. People speak when she comes close, she answers by herself, and she may walk away at any time.
 
 ## The place (`src/town/plan.js`)
@@ -9,7 +9,7 @@ She comes from the woods in the south, down the path to the one gate (0, 30), th
 
 ## Houses are put together from one kit (`src/town/kit.js`)
 
-A house is a line of letters: `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every body is two pieces deep. Pieces: `wall`, `wall-window`, `wall-door`, `wall-open`, `door` (hinge at x = 0), `roof` (one slope, from the ridge down), `gable`, `chimney`, `floor`. Origin: middle of the foot, outside to +z. The real pieces replace the grey boxes of `standInKit()` under the same names and sizes.
+A house is a line of letters: `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every body is two pieces deep. Pieces: `wall`, `wall-window`, `wall-door`, `wall-open`, `door` (hinge at x = 0), `roof` (one slope, from the ridge down), `gable`, `chimney`, `floor`. Origin: middle of the foot, outside to +z. The pieces come from Meshy's sheets (`public/town/*.glb`), each with lighter versions for further away.
 Every house can be entered. While she is inside, its roof, upper floor and front are not drawn and the camera looks in from the front.
 
 ## What happens (`src/town/story.js`)
@@ -18,9 +18,17 @@ One routine per chapter: `woods`, `town` (free, until she has listened to five p
 `/town/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
 The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at most two jump at the same time, and a beaten one thaws and runs away. The first six never leave her a way out in `ember`: there she is meant to nearly freeze before the crystal helps her.
 
-## Stand-ins
+## The people (`src/town/people.js`)
 
-`public/town/standin/`: trees, stones, grass, ground and two people of the first game. Houses, wall, gate, crystal and everybody without a model are simple shapes. The browser's own voice reads the lines until they are recorded (`src/town/talk.js`).
+Three sheets with three people each, one shared set of pictures per sheet, movements named `who|movement`. The extra townspeople in `plan.js` borrow a body (`model`) and wear other colours (`dye`).
+`memory` in the story: when Ferenc has spoken and she stands at the table in the inn, she remembers the evening three years ago when four friends sat there.
+The browser's own voice reads the lines until they are recorded (`src/town/talk.js`).
+
+## From a sheet of Meshy's to the game (`tools/town/`)
+
+1. `split.py <sheet>`: the big model into its separate pieces. 2. `sheet.py <sheet>`: fewer triangles, one shared set of pictures, sizes in metres.
+3. People: Meshy's skeleton (`rigging create` with the mixamo template), then `people.py <sheet>` carries movements over from characters that have them (`plain.mjs` unpacks those for Blender). The wolf: `wolf.py`.
+4. `gltf-transform meshopt --level medium` into `public/town/`, and an entry in `assets/town.json`. Look at the result: `pieces.cjs`, `moves.cjs`.
 
 ## Trying it out
 

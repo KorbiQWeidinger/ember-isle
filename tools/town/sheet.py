@@ -32,7 +32,13 @@ SHEETS = {
     "outdoors": (2048, {
         0: ("well", (None, 2.6, None), 4200, [900]), 1: ("crystal-foot", (2.0, 0.8, 2.0), 1200, []), 3: ("crystal", (None, 1.5, None), 700, []),
         5: ("base", (3.2, 0.55, 3.2), 1200, []), 4: ("cart", (None, 1.15, None), 3600, [800]), 6: ("anvil", (None, 0.95, None), 1200, []), 7: ("lantern", (None, 3.0, None), 2600, [600])}),
+    # People and the wolf get their skeletons afterwards (people.py)
+    "people-1": (2048, {0: ("kol", (None, 1.94, None), 13000, []), 1: ("maja", (None, 1.66, None), 13000, []), 2: ("jory", (None, 1.74, None), 12000, [])}),
+    "people-2": (2048, {0: ("halvard", (None, 1.86, None), 14000, []), 1: ("berta", (None, 1.32, None), 12000, []), 2: ("baker", (None, 1.72, None), 12000, [])}),
+    "people-3": (2048, {0: ("farmer", (None, 1.82, None), 12000, []), 1: ("girl", (None, 1.2, None), 11000, []), 2: ("boy", (None, 1.12, None), 11000, [])}),
+    "wolf": (2048, {0: ("wolf", (None, 1.2, None), 14000, [])}),
 }
+HEAD = {"kol": 0.2, "maja": 0.24, "jory": 0.22, "halvard": 0.24, "berta": 0.31, "baker": 0.24, "farmer": 0.22, "girl": 0.32, "boy": 0.33}  # its part of the height
 # Cut out of a finished piece, in its metres: the lamp comes off its post, and hangs from its own origin
 CUT = {"lantern": ("lamp", lambda c: (c[:, 0] > 0.15) & (c[:, 1] < 2.3), (0.47, 2.3, 0.34))}
 GLOW = {"wall-window", "crystal", "hearth", "lantern"}
@@ -118,6 +124,13 @@ atlas = xatlas.Atlas()
 # Charts by real size, so that every piece is equally sharp
 RP = np.concatenate([real[s[0]][0] for s in PIECES.values()])
 weight = np.concatenate([np.full(len(real[s[0]][0]), 1 / max(1.0, (np.ptp(real[s[0]][0], axis=0).max() / 2.4)) ** 0.75) for s in PIECES.values()])
+k = 0
+for spec in PIECES.values():  # faces are what one looks at
+    P = real[spec[0]][0]
+    if spec[0] in HEAD:
+        high_up = P[:, 1] / P[:, 1].max()
+        weight[k:k + len(P)] *= 1 + 0.9 * np.clip((high_up - 1 + HEAD[spec[0]]) / 0.03, 0, 1)
+    k += len(P)
 atlas.add_mesh((RP * weight[:, None]).astype("f4"), LF.astype("u4"))
 co = xatlas.ChartOptions(); co.max_iterations = 2
 po = xatlas.PackOptions(); po.padding = 5; po.resolution = SIZE; po.bruteForce = False

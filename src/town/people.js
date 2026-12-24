@@ -9,48 +9,71 @@ const LOSE = 5.5; // m from which they stop
 const { clamp, degToRad } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** A wooden pawn, for everybody who has no model yet. */
-function pawn(tall, color) {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  const group = new THREE.Group();
-  const head = tall * 0.13;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(tall * 0.1, tall * 0.19, tall - head * 2, 16).translate(0, (tall - head * 2) / 2, 0), material);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(head, 20, 14).translate(0, tall - head, 0), material);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(head * 0.22, 10, 8).translate(0, tall - head, head), material);
-  group.add(body, ball, nose);
-  group.traverse((o) => (o.castShadow = o.receiveShadow = o.isMesh));
-  return group;
+const PACE = { walk: 1.35, run: 3.9 }; // m/s of the recorded steps of someone 1.8 m tall
+
+/** The same body in other clothes: only green cloth and strong yellow and orange change, never skin, hair or leather. */
+function dyed(material, color) {
+  const other = material.clone();
+  const dye = { value: new THREE.Color(color) };
+  other.onBeforeCompile = (shader) => {
+    shader.uniforms.dye = dye;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 dye;")
+      .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+        {
+          vec3 c = diffuseColor.rgb;
+          float cloth = max(smoothstep(1.0, 1.15, c.g / max(c.r, 0.003)), smoothstep(0.09, 0.05, c.b / max(c.r, 0.003)) * smoothstep(0.08, 0.2, c.r));
+          diffuseColor.rgb = mix(c, dye * dot(c, vec3(0.45, 0.9, 0.2)) * 2.4, cloth);
+        }`);
+  };
+  other.customProgramCacheKey = () => "dyed";
+  return other;
+}
+
+/** Everybody of one sheet from people.py: who -> { scene, animations }. */
+export function openPeople({ scene, animations }) {
+  const people = {};
+  for (const clip of animations) {
+    const [who, move] = clip.name.split("|");
+    people[who] ??= { scene: scene.getObjectByName(who), animations: [] };
+    people[who].animations.push(Object.assign(clip.clone(), { name: move }));
+  }
+  return people;
 }
 
 /** models: id -> loaded glTF. scenes: talk -> [{ id, who, text }]. voice: from talk.js. */
 export function createPeople(scene, { models, scenes, houses, voice }) {
-  const people = PEOPLE.map((plan, i) => {
+  const people = PEOPLE.filter((plan) => models[plan.model ?? plan.id]).map((plan, i) => {
     const house = plan.house && houses.find(plan.house);
     const pos = house ? house.toWorld(plan.x, plan.z) : new THREE.Vector3(plan.x, plan.y ?? 0, plan.z);
     const rest = degToRad(plan.turn) + (house?.turn ?? 0);
     const root = new THREE.Group();
     const person = { ...plan, pos, root, rest, heading: rest, lines: scenes[plan.talk] ?? [], next: 0, mixer: null };
-    const gltf = models[plan.id];
-    if (gltf) {
-      const body = clone(gltf.scene);
-      body.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = true;
-        o.frustumCulled = false;
-      });
-      root.add(body);
-      person.mixer = new THREE.AnimationMixer(body);
-      person.moves = Object.fromEntries(gltf.animations.map((clip) => [clip.name, person.mixer.clipAction(clip)]));
-      person.play = (name, fade = 0.35) => {
-        const next = person.moves[name] ?? person.moves.stand ?? person.moves.idle;
-        if (next === person.now) return;
-        next.reset().fadeIn(fade).play();
-        person.now?.fadeOut(fade);
-        person.now = next;
-      };
-      person.play(gltf.animations.some((c) => c.name === "stand") ? "stand" : "idle", 0.01);
-      person.mixer.update(i * 0.7);
-    } else root.add(pawn(plan.tall, [0x9a7b62, 0x7f8799, 0xa08a5c, 0x8c6f78][i % 4]));
+    const gltf = models[plan.model ?? plan.id];
+    const body = clone(gltf.scene);
+    body.position.set(0, body.position.y, 0);
+    body.scale.multiplyScalar(plan.size ?? 1);
+    body.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      if (plan.dye) o.material = dyed(o.material, plan.dye);
+    });
+    root.add(body);
+    person.mixer = new THREE.AnimationMixer(body);
+    person.moves = Object.fromEntries(gltf.animations.map((clip) => [clip.name, person.mixer.clipAction(clip)]));
+    const tall = new THREE.Box3().setFromObject(body).max.y;
+    person.play = (name, { fade = 0.35, pace = 0, once = false } = {}) => {
+      const next = person.moves[name] ?? person.moves.stand ?? person.moves.idle;
+      if (pace) next.timeScale = pace / (PACE[name] * Math.sqrt(tall / 1.8));
+      if (next === person.now) return;
+      next.reset().fadeIn(fade).play();
+      next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat);
+      next.clampWhenFinished = once;
+      person.now?.fadeOut(fade);
+      person.now = next;
+    };
+    person.play(plan.busy ?? "stand", { fade: 0.01 });
+    person.mixer.update(i * 0.7);
     scene.add(root);
     return person;
   });
@@ -62,12 +85,12 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
   /** Sends someone somewhere, in a straight line that slides along walls. then: at the end. */
   function send(person, x, z, pace = 1.6, then = null) {
     person.goal = { x, z, pace, then, time: 0 };
-    person.play?.(pace > 2.5 && person.moves.run ? "run" : "walk");
+    person.play(pace > 2.5 ? "run" : "walk", { pace });
   }
 
   function stop() {
     voice.stop();
-    partner?.play?.("idle");
+    partner?.play(partner.busy ?? "stand");
     partner = speaking = null;
   }
   return {
@@ -78,9 +101,9 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
     /** Puts someone somewhere at once. */
     put(id, x, z, turn = 0, y = 0) {
       const p = this.find(id);
-      Object.assign(p, { goal: null, rest: turn, heading: turn, gone: false, lying: 0, house: undefined });
+      Object.assign(p, { goal: null, rest: turn, heading: turn, gone: false, lying: 0, fallen: false, house: undefined });
       p.pos.set(x, y, z);
-      p.play?.("idle");
+      p.play("stand");
       return p;
     },
     get partner() {
@@ -122,7 +145,7 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
         if (speaking && !voice.speaking) {
           speaking = null;
           pause = 0.35;
-          partner.play?.("idle");
+          partner.play("stand");
         }
         if (!speaking && (pause -= dt) <= 0) {
           const line = partner.lines[partner.next];
@@ -131,7 +154,7 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
             partner.next++;
             speaking = line;
             voice.say(line);
-            if (line.who !== "hero") partner.play?.(["talkhands", "talkright", "talklong"][partner.next % 3]);
+            if (line.who !== "hero") partner.play(["talkhands", "talkright"][partner.next % 2]);
           }
         }
       }
@@ -144,7 +167,7 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
           goal.time += dt;
           if (left < 0.4 || goal.time > 20) {
             p.goal = null;
-            p.play?.("idle");
+            p.play("stand");
             goal.then?.(p);
           } else {
             const go = Math.min(left, goal.pace * dt);
@@ -155,13 +178,16 @@ export function createPeople(scene, { models, scenes, houses, voice }) {
         }
         // Whoever is near looks at her
         const d = far(p);
-        const want = p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
+        const want = !p.lying && p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         p.root.position.copy(p.pos);
-        p.fallen = (p.fallen ?? 0) + ((p.lying ?? 0) - (p.fallen ?? 0)) * Math.min(1, dt * 6);
-        p.root.rotation.set(-p.fallen * 1.5, p.heading, 0, "YXZ");
-        p.root.visible = d < 60 && !p.gone;
-        if (d < 45) p.mixer?.update(dt);
+        if (p.lying && !p.fallen) {
+          p.fallen = true;
+          p.play("fall", { fade: 0.12, once: true });
+        }
+        p.root.rotation.y = p.heading;
+        p.root.visible = d < 45 && !p.gone;
+        if (p.root.visible) p.mixer.update(dt);
       }
     },
   };

@@ -6,7 +6,7 @@ export const GATE = { x: 0, z: 30, half: 1.9 };
 export const SQUARE = { x: 0, z: -2, r: 11 };
 export const CRYSTAL = { x: 0, z: -2 };
 export const BASE = { x: 5.6, z: 4.2 }; // the empty stone base where the guardian stood
-export const RIDGE = { x: 7, y: 11, z: -46 }; // where Sunna stands after the attack
+export const RIDGE = { x: 7, y: 11, z: -46 }; // where Sabri stands after the attack
 
 /** Ways through the woods: [x, z, how far to each side one can walk]. */
 export const PATH = [
@@ -75,21 +75,24 @@ export const HOUSES = [
 ];
 
 // ---- People. talk: which scene of lines.json they have before the feast.
+// model: whose body it is, if not the own one. dye: another colour for the cloth. busy: what they do while nobody talks to them.
 export const PEOPLE = [
-  { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory", tall: 1.68 },
-  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home", tall: 1.78 },
-  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer", tall: 1.8 },
-  { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja", tall: 1.6 },
-  { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol", tall: 1.86 },
-  { id: "berta", x: -3.4, z: -10.4, turn: 30, talk: "berta", tall: 1.35 },
-  { id: "child-1", x: BASE.x - 0.35, y: 0.55, z: BASE.z + 0.1, turn: -40, talk: "kids", tall: 1.05 },
-  { id: "child-2", x: BASE.x + 0.55, y: 0.55, z: BASE.z - 0.2, turn: -70, tall: 0.98 },
+  { id: "jory", x: 2.6, z: 27.4, turn: 180, talk: "jory" },
+  { id: "halvard", house: "home", x: 1.5, z: -0.6, turn: -20, talk: "home" },
+  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer" },
+  { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja" },
+  { id: "kol", house: "forge", x: 0.4, z: -0.3, turn: 40, talk: "kol" },
+  { id: "berta", x: -3.4, z: -10.4, turn: 30, talk: "berta" },
+  { id: "child-1", x: BASE.x - 0.35, y: 0.55, z: BASE.z + 0.1, turn: -40, talk: "kids", model: "girl", busy: "cheer" },
+  { id: "child-2", x: BASE.x + 0.55, y: 0.55, z: BASE.z - 0.2, turn: -70, model: "boy" },
   // They only stand about and hang lanterns
-  { id: "town-1", x: -4.4, z: 15.2, turn: 100, tall: 1.72 },
-  { id: "town-2", x: -3.5, z: 14.7, turn: -70, tall: 1.62 },
-  { id: "town-3", x: 4.9, z: 17.4, turn: -100, tall: 1.75 },
-  { id: "town-4", x: -7.8, z: 4.4, turn: 140, tall: 1.58 },
-  { id: "town-5", x: 9.2, z: -8.4, turn: -40, tall: 1.7 },
+  { id: "town-1", x: -4.4, z: 15.2, turn: 100, model: "farmer" },
+  { id: "town-2", x: -3.5, z: 14.7, turn: -70, model: "baker" },
+  { id: "town-3", x: 4.9, z: 17.4, turn: -100, model: "farmer", dye: 0x3f6d9c, size: 0.95 },
+  { id: "town-4", x: -7.8, z: 4.4, turn: 140, model: "baker", dye: 0x8c3f63, size: 0.97 },
+  // Only in the memory at the inn table
+  { id: "korbi", house: "inn", x: -1.9, z: 0.6, turn: -90, gone: true },
+  { id: "sabri", house: "inn", x: -1.9, z: -0.3, turn: -80, gone: true },
 ];
 
 /** Posts for the lanterns of the feast, from the gate to the square. The last one is the empty one. */

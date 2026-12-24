@@ -21,7 +21,7 @@ import "./town.css";
 import { createCamera } from "./camera.js";
 import { openKit } from "./kit.js";
 import lines from "./lines.json";
-import { createPeople } from "./people.js";
+import { createPeople, openPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
 import { createStory } from "./story.js";
@@ -70,10 +70,10 @@ const step = (x) => {
 
 async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
-  const STANDINS = { halvard: "standin/elder", ferenc: "standin/innkeeper" };
+  const CROWD = ["people-1", "people-2", "people-3"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
   const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
-  all = 5 + PIECES.length + SHEETS.length + 5 + 40;
+  all = 5 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
   const picture = async (url) => {
     const t = await stock.picture(url);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -88,26 +88,31 @@ async function start() {
   const [cast, rival, wolf, ...sheets] = await Promise.all([
     loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path)), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
-    glb(town("standin/ice-wolf.glb")),
+    glb(town("wolf.glb")),
     ...SHEETS.map((name) => glb(town(`${name}.glb`))),
     ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
-    ...Object.entries(STANDINS).map(async ([id, file]) => (people[id] = await glb(town(`${file}.glb`)))),
+    ...CROWD.map(async (name) => Object.assign(people, openPeople(await glb(town(`${name}.glb`))))),
     ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
     picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
+    picture(town("wolf-white.webp")).then((t) => {
+      t.flipY = false;
+      textures.white = t;
+    }),
     picture(address("characters/rival-ember.webp")).then((t) => {
       t.flipY = false;
-      textures.maja = t;
+      textures.ember = t;
     }),
   ]);
-  // Until Maja has a model of her own, she is Sunna as she was before the ice
+  // Sabri as she was before the ice, for the memory
   const red = clone(rival.scene);
   red.traverse((o) => {
     if (!o.isMesh) return;
     o.material = o.material.clone();
-    o.material.map = textures.maja;
+    o.material.map = textures.ember;
   });
-  people.maja = { scene: red, animations: rival.animations };
+  if (inspect) { people.ferenc ??= people.farmer; people.korbi ??= people.kol; } // TEMP
+  people.sabri = { scene: red, animations: rival.animations };
   textures.sky.wrapT = THREE.ClampToEdgeWrapping;
 
   const sound = createSound(camera);
@@ -130,16 +135,16 @@ async function start() {
   const veil = { dark: 0, shown: -1 };
   const shake = (power, at) => cam.shake(power, at);
   const hazards = createHazards({ player, fx, sound, shake });
-  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf);
-  const sunna = rival.scene;
-  const sunnaMoves = new THREE.AnimationMixer(sunna);
-  sunnaMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();
-  sunna.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
-  sunna.visible = false;
-  scene.add(sunna);
+  const wolves = createWolves({ player, place, fx, sound, hazards, shake }, scene, wolf, textures.white);
+  const sabri = rival.scene;
+  const sabriMoves = new THREE.AnimationMixer(sabri);
+  sabriMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();
+  sabri.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
+  sabri.visible = false;
+  scene.add(sabri);
   const game = {
     player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, shake, veil, can,
-    sunna: { show: (on) => (sunna.visible = on) },
+    sabri: { show: (on) => (sabri.visible = on) },
     become: false, // she turns into the fox without being asked
   };
   const story = createStory(game, () => (location.href = import.meta.env.BASE_URL));
@@ -190,7 +195,7 @@ async function start() {
     fx.trail(cast.hero.edge);
     hazards.update(dt);
     crowd.update(dt, player, place.houses, place);
-    if (sunna.visible) sunnaMoves.update(dt);
+    if (sabri.visible) sabriMoves.update(dt);
     fx.update(dt);
     cam.update(real, { player, input: wishes, partner: crowd.partner });
     place.update(dt, camera, player.pos, crowd.people, fx.pieces);

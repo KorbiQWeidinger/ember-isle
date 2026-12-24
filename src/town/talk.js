@@ -1,7 +1,7 @@
 // Voices. A recorded line is played; until the lines are recorded, the browser reads them out as a stand-in.
 const VOICES = { // pitch and pace of the stand-in
   hero: [1.35, 1.05], jory: [1.1, 1.1], children: [1.8, 1], child: [1.8, 1.05], ferenc: [0.8, 1.1], maja: [1.2, 0.95],
-  kol: [0.45, 0.9], berta: [1.05, 0.75], halvard: [0.55, 0.85], sunna: [1.0, 0.85],
+  kol: [0.45, 0.9], berta: [1.05, 0.75], halvard: [0.55, 0.85], sabri: [1.0, 0.85],
 };
 
 /** sound: from src/boss/sound.js, or null. recorded: the names of the lines that exist as files. */

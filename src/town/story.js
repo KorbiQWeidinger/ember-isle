@@ -11,9 +11,9 @@ const ENOUGH = 5; // conversations until the feast can begin
 const BURN = ["street-1", "street-4", "back-1", "back-2"]; // houses that burn in the attack
 const FORGE = { x: 11.4, z: 1.2 }; // where Kol stands in front of it
 
-/** game: { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sunna, shake, veil, can }. leave(): on to the final fight. */
+/** game: { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can }. leave(): on to the final fight. */
 export function createStory(game, leave) {
-  const { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sunna, shake, veil, can } = game;
+  const { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can } = game;
   const { houses } = place;
   let routine = null;
   let dt = 0;
@@ -35,13 +35,13 @@ export function createStory(game, leave) {
   function* say(id, by = null) {
     const line = byId[id];
     if (!line) return;
-    by?.play?.("talkhands");
+    by?.play("talkhands");
     voice.say(line);
     for (let t = 0; voice.speaking; t += dt) {
       if (watching && t > 0.5 && input.accept) voice.stop();
       yield;
     }
-    by?.play?.("idle");
+    by?.play("stand");
     yield* wait(0.25);
   }
   const beside = (what) => side.push(what);
@@ -82,7 +82,7 @@ export function createStory(game, leave) {
   function gather() {
     crowd.stop();
     crowd.quiet = true;
-    const ring = [["halvard", -3.6, -7.6], ["maja", 3.6, -8.4], ["kol", 6.4, -6.6], ["ferenc", -6.2, -5.4], ["town-1", 5.6, -3.8], ["town-2", 7.6, -4.4], ["town-3", -7.6, -3.2], ["town-4", -5.4, -9.4], ["town-5", 2.2, -10.4]];
+    const ring = [["halvard", -3.6, -7.6], ["maja", 3.6, -8.4], ["kol", 6.4, -6.6], ["ferenc", -6.2, -5.4], ["town-1", 5.6, -3.8], ["town-2", 7.6, -4.4], ["town-3", -7.6, -3.2], ["town-4", -5.4, -9.4]];
     for (const [id, x, z] of ring) crowd.put(id, x, z, looksAt(x, z, HOOK.x, HOOK.z));
     crowd.put("berta", HOOK.x - 1.4, HOOK.z + 1.5, 0.4);
     crowd.put("jory", 0.9, 26.6, Math.PI);
@@ -131,11 +131,77 @@ export function createStory(game, leave) {
     /** Free to explore. The evening comes a little further with everyone she has listened to. */
     *town() {
       chapter = "town";
+      const table = houses.find("inn").toWorld(-3.3, 0.3);
+      const keeper = who("ferenc");
+      const soup = keeper.lines.findIndex((l) => l.id === "fer-6");
+      keeper.lines = keeper.lines.slice(0, soup); // he says it when she has come back from her memory
+      let remembered = false;
       while (crowd.heard < ENOUGH || crowd.partner || far(HOOK.x, HOOK.z) > 9 || houses.inside) {
+        if (!remembered && keeper.next >= keeper.lines.length && !crowd.partner && far(table.x, table.z) < 2.6) {
+          remembered = true;
+          yield* CHAPTERS.memory();
+        }
         place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, dt * 0.25);
         yield;
       }
       yield* CHAPTERS.feast();
+    },
+
+    /** At the table set for four: the same evening three years ago, when all four of them sat there. */
+    *memory() {
+      const inn = houses.find("inn");
+      const at = (x, z, y = 0) => inn.toWorld(x, z, y);
+      const stand = (id, x, z, tx, tz) => {
+        const [p, to] = [at(x, z), at(tx, tz)];
+        return Object.assign(crowd.put(id, p.x, p.z, looksAt(p.x, p.z, to.x, to.z)), { house: "inn" });
+      };
+      const { hour } = place;
+      const music = sound.music;
+      const keeper = who("ferenc");
+      const home = [keeper.pos.x, keeper.pos.z, keeper.rest];
+      crowd.stop();
+      crowd.quiet = true;
+      lookOn(true);
+      yield* dark(1, 0.9);
+      place.hour = 0;
+      place.golden = 1;
+      sound.music = "music-thaw";
+      const smith = stand("korbi", -1.95, 0.75, -3.6, 0.4);
+      const friend = stand("sabri", -1.95, -0.15, -3.6, 0.5);
+      stand("ferenc", -4.75, 0.3, -2, 0.3);
+      const seat = at(-3.3, 1.75);
+      player.place(seat.x, seat.z, inn.turn + Math.PI);
+      cam.show({ from: at(-0.6, 2.35, 1.75), at: at(-3.1, 0.1, 1.15), rate: 0.25 }, true);
+      yield* dark(0, 1.2);
+      yield* say("mem-1", smith);
+      cam.show({ from: at(-3.9, 1.3, 1.6), at: at(-1.9, 0.25, 1.25), rate: 0.3 }, true);
+      yield* say("mem-2", keeper);
+      yield* say("mem-3", friend);
+      yield* say("mem-4", smith);
+      yield* wait(0.5);
+      cam.show({ from: at(-0.5, 1.9, 1.65), at: at(-2.1, 0.2, 1.35), rate: 0.25 }, true);
+      smith.rest = looksAt(smith.pos.x, smith.pos.z, friend.pos.x, friend.pos.z);
+      friend.rest = smith.rest + Math.PI;
+      yield* say("mem-5", smith);
+      yield* say("mem-6", friend);
+      smith.rest = looksAt(smith.pos.x, smith.pos.z, player.pos.x, player.pos.z);
+      yield* say("mem-7", smith);
+      yield* wait(0.6);
+      yield* dark(1, 1.2);
+      // The chairs are empty again
+      smith.gone = friend.gone = true;
+      place.golden = 0;
+      place.hour = hour;
+      sound.music = music;
+      Object.assign(crowd.put("ferenc", ...home), { house: "inn" });
+      cam.show({ from: at(-0.6, 2.35, 1.75), at: at(-3.1, 0.1, 1.15), rate: 0.25 }, true);
+      yield* wait(0.5);
+      yield* dark(0, 0.9);
+      yield* wait(1);
+      yield* say("fer-6", keeper);
+      cam.show(null);
+      lookOn(false);
+      crowd.quiet = false;
     },
 
     *feast() {
@@ -252,7 +318,7 @@ export function createStory(game, leave) {
         jory.lying = 1;
         // Lanterns fall into the thatch
         cam.show({ from: V(3.4, 3.2, 1), at: V(-3.5, 3.2, 14), rate: 1.8 }, true);
-        for (const id of ["halvard", "ferenc", "maja", "berta", "town-1", "town-2", "town-3", "town-4", "town-5"]) flee(id);
+        for (const id of ["halvard", "ferenc", "maja", "berta", "town-1", "town-2", "town-3", "town-4"]) flee(id);
         for (const id of BURN) {
           sound.play("fire-bowl-light", { gap: 0 });
           const house = houses.find(id);
@@ -318,7 +384,7 @@ export function createStory(game, leave) {
         }
         yield;
       }
-      const doors = [["workshop", ["maja", "town-2"]], ["home", ["halvard", "berta"]], ["street-2", ["town-3", "town-5"]]];
+      const doors = [["workshop", ["maja", "town-2"]], ["home", ["halvard", "berta"]], ["street-2", ["town-3", "town-4"]]];
       for (const [i, [id, people]] of doors.entries()) {
         const house = houses.find(id);
         const out = (s, d) => {
@@ -424,7 +490,7 @@ export function createStory(game, leave) {
       }
       place.ember = 0.3;
       sound.music = "music-golem";
-      player.place(CRYSTAL.x + 3, CRYSTAL.z + 2.5, 0.8);
+      player.place(CRYSTAL.x + 3, CRYSTAL.z + 2.5, -2.27); // the crystal before her, not between her and the camera
       cam.show(null);
       cam.place(player);
       lookOn(false);
@@ -481,7 +547,7 @@ export function createStory(game, leave) {
         }
       })());
       yield* wait(1.2);
-      sunna.show(true);
+      sabri.show(true);
       cam.show({ from: V(player.pos.x - 1, 1, player.pos.z + 3), at: V(RIDGE.x, RIDGE.y, RIDGE.z), rate: 1.6 });
       yield* wait(1);
       leader.halt();
@@ -491,7 +557,7 @@ export function createStory(game, leave) {
       yield* say("fox-4");
       yield* knock();
       fx.burst(V(RIDGE.x, RIDGE.y + 0.8, RIDGE.z), 40, 4, ICE);
-      sunna.show(false);
+      sabri.show(false);
       yield* wait(1);
       yield* dark(1, 1.4);
       yield* CHAPTERS.morning();
@@ -522,10 +588,10 @@ export function createStory(game, leave) {
       const words = (...ids) => ids.map((id) => byId[id]).filter(Boolean);
       const old = crowd.put("halvard", -1.2, 25, Math.PI);
       old.lines = words("morn-1", "morn-2", "morn-3", "morn-4", "morn-5", "item-1", "item-3");
-      crowd.put("maja", 6.5, -7, -0.6).lines = words("item-2", "morn-6");
+      crowd.put("maja", 6.5, -7, -0.6).lines = words("item-2", "morn-6", "morn-6b");
       crowd.put("ferenc", -8.4, -1.6, Math.PI / 2).lines = words("morn-7");
       crowd.put("child-1", BASE.x - 0.35, BASE.z + 0.1, -0.7, 0.55).lines = words("morn-8", "morn-9");
-      for (const [id, x, z] of [["town-1", 4.2, 10], ["town-4", -4.6, 13], ["town-5", 2.6, -11]]) crowd.put(id, x, z, 0.5);
+      for (const [id, x, z] of [["town-1", 4.2, 10], ["town-4", -4.6, 13]]) crowd.put(id, x, z, 0.5);
       crowd.quiet = false;
       player.place(0.5, -7.5, 0);
       cam.place(player);
