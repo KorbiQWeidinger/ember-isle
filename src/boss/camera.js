@@ -106,7 +106,7 @@ export function createCamera(camera, place) {
           const slim = camera.aspect < 1; // upright, the picture ends 14 degrees beside its middle
           const off = wrap(behind + (slim && Math.abs(side) < 0.3 ? side * 0.4 : side) - yaw);
           if (apart > 1.6) yaw += off * near(foe.aloft ? 6 : slim ? 4 : Math.abs(off) > 0.6 ? 2.6 : 1.1, dt);
-          pitch += ((foe.aloft ? 0.02 : 0.24 - foe.high * 0.012) - pitch) * near(foe.aloft ? 2 : 0.8, dt); // from below one sees that it flies
+          pitch += ((foe.flying ? 0.02 : 0.24 - foe.high * 0.012) - pitch) * near(foe.flying ? 2 : 0.8, dt); // from below one sees that it flies
         }
       } else if (!input.looking && player.speed > 0.5) {
         yaw += wrap(player.heading + Math.PI - yaw) * near(0.9, dt) * Math.min(1, player.speed / 4);
@@ -131,7 +131,7 @@ export function createCamera(camera, place) {
       }
       // In a fight it climbs up the wall instead of coming so close that it sees neither of the two
       const flat = Math.hypot(seat.x - target.x, seat.z - target.z);
-      const steep = target.y + flat * 0.75 - seat.y; // not so high that only the tops of their heads are left
+      const steep = target.y + flat * (foe?.flying ? 0.3 : 0.75) - seat.y; // not so high that only the tops of their heads are left
       const rise = foe && fight ? Math.max(0, Math.min(steep, target.y + Math.sqrt(Math.max(0, (dist * 0.85) ** 2 - flat * flat)) - seat.y)) : 0;
       climb += (rise - climb) * near(rise > climb ? 5 : 2.5, dt);
       seat.y += climb;
@@ -166,7 +166,7 @@ export function createCamera(camera, place) {
       // An enemy in the air: a wider view, so that he and she both fit
       let more = 0;
       if (foe && fight && foe.flying) {
-        const up = Math.atan2(foe.pos.y + (foe.aloft ? 5 : 4.2) - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
+        const up = Math.atan2(foe.pos.y + 5 - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
         const down = Math.atan2(player.pos.y - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
         // (its clips fly 3 m above the place where it is)
         more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.12 - normal(), 0, 28);
@@ -216,7 +216,7 @@ export function createCamera(camera, place) {
         };
         const tall = Math.atan(up);
         const feet = height(player, 0);
-        const head = height(foe, foe.aloft ? 5.2 : foe.flying ? 4.4 : foe.high);
+        const head = height(foe, foe.flying ? 5.2 : foe.high);
         const nod = Math.min(Math.max(0, head - tall * 0.92), Math.max(0, feet + tall * 0.9)) + Math.min(0, feet + tall * 0.9);
         tip += (nod - tip) * near(9, dt);
         if (Math.abs(tip) > 1e-4) {

@@ -236,7 +236,19 @@ const bowman = (drawn) => `(boss, t) => {
 /** The usual fight with another thing in her hand. */
 const holding = (slot) => `(boss, t) => { boss.belt.take(${slot}); return (${bot})(boss, t); }`;
 
+/** Knows only the sword. strikes: strikes at him in the air as well, and so gets the bow. */
+const swordsman = (strikes) => `(boss, t) => {
+  const f = boss.foes.dragon;
+  if (f.aloft !== window.up) { console.warn(t.toFixed(2), f.aloft ? "up" : "down", f.health.toFixed(1), boss.belt.hand); window.up = f.aloft; }
+  if (boss.belt.hand !== window.had) console.warn(t.toFixed(2), "holds", window.had = boss.belt.hand);
+  if (!f.alive && !window.won && t > 5) { window.won = true; console.warn(t.toFixed(2), "won"); }
+  const move = (${bot})(boss, t);
+  return f.aloft && ${strikes} ? { x: move.x, y: move.y, strike: f.pos.y > 1 && t % 0.8 < 0.018 } : move;
+}`;
+
 module.exports = {
+  swordonly: { query: "at=dragon", seconds: 100, pilot: swordsman(false), shots: every(29.5, 37, 0.5) },
+  findsbow: { query: "at=dragon", seconds: 100, pilot: swordsman(true), shots: [] },
   bow: { query: "at=dragon", seconds: 50, pilot: bowman(true), shots: every(11, 25, 0.7) },
   quickbow: { query: "at=dragon", seconds: 50, pilot: bowman(false), shots: every(11, 25, 1.4) },
   hammer: { seconds: 60, pilot: holding(2), shots: every(5, 20, 1) },
