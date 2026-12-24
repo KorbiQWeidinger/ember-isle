@@ -45,7 +45,6 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   let foot = 0;
   const push = new THREE.Vector3();
   const pace = new THREE.Vector3(); // m/s she steps behind the shield
-  let twist = 0; // how far her legs are turned towards that way
   let rime = 0;
   let heat = 0; // the warmth of a fire bowl, 0 to 1
 
@@ -92,7 +91,10 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       blow.speed *= clamp((Math.hypot(dx, dz) - foe.radius - 0.7) / 1.2, 0.1, 1);
     }
     sound.play(form === "fox" ? "fox-bite" : "sword-swing", { rate: 1 + step * 0.05 });
-    if (Math.random() < 0.55 && form === "hero") sound.play("hero-attack", { volume: 0.8 });
+    if (Math.random() < 0.55 && form === "hero") {
+      sound.play("hero-attack", { volume: 0.8 });
+      hero.mouth?.cry(0.28);
+    }
   }
 
   /** Small crystals grow on what has turned to ice, bigger ones once she is frozen, and a little of it drifts away. */
@@ -195,6 +197,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
         fx.flash(spot, perfect ? FIRE : ICE, perfect ? 18 : 7);
         sound.play(perfect ? "shield-reflect" : "shield-block");
         rumble(perfect ? 0.7 : 0.4, 120);
+        hero.actor.play("blockhit", { fade: 0.05, out: 0.14 });
         safe = 0.25;
         return perfect ? "perfect" : "block";
       }
@@ -211,6 +214,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       fx.flash(middle(), ICE, 5);
       sound.play(form === "fox" ? "fox-hurt" : "hero-hurt");
       sound.play("ice-break", { volume: 0.5 });
+      if (form === "hero") hero.mouth?.cry(0.35);
       rumble(1, heavy ? 320 : 180);
       if (cold >= HITS) {
         frozen = true;
@@ -257,10 +261,11 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
         const to = Math.atan2(sin * input.y + cos * input.x, cos * input.y - sin * input.x);
         const holds = shield >= 0 && foe?.alive;
         if (!holds) heading += wrap(to - heading) * Math.min(1, dt * (airborne ? 5 : 13));
-        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.32 : 1) * (slip > 0 ? 0.5 : 1);
+        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.27 : 1) * (slip > 0 ? 0.5 : 1);
         if (holds) {
           // Behind the shield she faces the enemy and steps where the stick points.
-          spot.set(Math.sin(to), 0, Math.cos(to)).multiplyScalar(want);
+          const across = 1 - 0.3 * Math.abs(Math.sin(wrap(to - heading))); // slower to the side
+          spot.set(Math.sin(to), 0, Math.cos(to)).multiplyScalar(want * across);
           pace.lerp(spot, Math.min(1, dt * 9));
           stepped = true;
           want = 0;
@@ -280,11 +285,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       const up = can && input.shield && form === "hero" && !airborne && !busy;
       if (up && shield < 0) {
         shield = 0;
-        actor.play("block", { hold: true, fade: 0.09 });
         sound.play("shield-up", { volume: 0.6 });
       } else if (!up && shield >= 0) {
         shield = -1;
-        if (actor.move === "block") actor.stop(0.18);
       } else if (up) shield += dt;
 
       // ---- Jumping and changing
@@ -382,28 +385,20 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       }
       chill += (clamp(cold / HITS, 0, 1) - chill) * Math.min(1, dt * 7);
       const shake = heat * 0.004;
-      // Behind the shield she steps sideways with her legs turned, and backwards when that is closer
-      let steps = pace.length();
-      let turned = steps > 0.15 ? wrap(Math.atan2(pace.x, pace.z) - heading) : 0;
-      if (Math.abs(turned) > 1.75) {
-        turned = wrap(turned + Math.PI);
-        steps = -steps;
-      }
-      twist += (turned * 0.8 - twist) * Math.min(1, dt * 10);
+      // Behind the shield she steps where the stick points and keeps facing the enemy
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      Object.assign(hero.actor.stance, { on: shield >= 0, ahead: pace.x * sin + pace.z * cos, aside: pace.x * cos - pace.z * sin });
       for (const name in forms) {
         const { actor, skin } = forms[name];
         actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
         actor.root.scale.setScalar(1 - 0.6 * skin.gone.value);
         actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y, pos.z);
-        const legs = name === "hero" ? twist : 0;
-        forms[name].twist = legs;
-        actor.root.rotation.y = heading + legs;
+        actor.root.rotation.y = heading;
         skin.frost.value = chill < 0.004 ? 0 : chill;
         skin.solid.value = solid < 0.01 ? 0 : solid;
         skin.flash.value *= Math.exp(-dt * 9);
         if (!actor.root.visible) continue;
-        const stepping = Math.abs(steps) > 0.15 ? steps : speed;
-        forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : stepping, blow && name === form ? blow : null);
+        forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : speed, blow && name === form ? blow : null);
       }
       frosty(dt);
       // Frozen: ice closes around her feet

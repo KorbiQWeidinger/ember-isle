@@ -86,9 +86,12 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock
 const SETS = Object.fromEntries(
   Object.entries({
     frozen: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-frozen-${part}.webp`), "characters/fox-frozen.webp"],
-    court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp"],
-    hall: ["characters/rival", "characters/rival-ember.webp", "characters/staff", "temple/dais", "temple/throne", "temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
-    dragon: ["characters/dragon", "characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
+    court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/cliff", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp", "temple/floor-snow.webp", "temple/floor-snow-normal.webp", ..."abcde".split("").map((x) => `temple/drift-${x}`)],
+    rival: ["characters/rival", "characters/staff"],
+    burning: ["characters/rival-ember.webp"],
+    hall: ["temple/dais", "temple/throne", "temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
+    dragon: ["characters/dragon"],
+    fire: ["characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
 );
 async function load(path) {
@@ -110,7 +113,7 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
-  const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "backdrop", "emblem", "emblem-glow"];
+  const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "emblem", "emblem-glow"];
   all = names.length + PIECES.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
   const step = (x) => (done++, progress(), x);
   const sound = createSound(camera, tune.ctx);
@@ -196,6 +199,7 @@ async function start() {
     const dt = standstill > 0 ? real * 0.07 : real;
     standstill -= real;
     story.update(dt, wishes);
+    for (const who of ["hero", "rival"]) cast[who].voice = sound.voiceOf(who);
     const { foe, watching } = story;
     player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, solid: story.solid, free: !watching, onLand });
     for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);

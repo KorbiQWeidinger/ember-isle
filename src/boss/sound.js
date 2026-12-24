@@ -15,6 +15,8 @@ export function createSound(camera, ctx = new AudioContext()) {
   music.connect(tone).connect(master);
   const voices = new GainNode(ctx, { gain: 1.25 });
   voices.connect(master);
+  const ear = new AnalyserNode(ctx, { fftSize: 1024 }); // hears the one who speaks, for the mouths
+  const heard = new Float32Array(1024);
   const effects = new GainNode(ctx, { gain: 0.8 });
   effects.connect(master);
 
@@ -27,6 +29,8 @@ export function createSound(camera, ctx = new AudioContext()) {
   let coming = null; // the piece that was asked for ahead of time
   let round = null; // { gain, next, name, sources }
   let speaking = null;
+  let speaker = null; // "hero", "rival" ...: from the name of the line
+  const voice = { loud: 0, high: 0 };
   const loops = new Map();
 
   const wake = () => ctx.state !== "running" && !document.hidden && ctx.resume().catch(() => {});
@@ -124,9 +128,15 @@ export function createSound(camera, ctx = new AudioContext()) {
       if (!buffer || ctx.state !== "running") return 0;
       const source = (speaking = new AudioBufferSourceNode(ctx, { buffer }));
       source.connect(voices);
+      source.connect(ear);
+      speaker = name.split("-")[1];
       source.onended = () => speaking === source && (speaking = null);
       source.start();
       return buffer.duration;
+    },
+    /** How `who` sounds right now: { loud, high }, or null if they are silent. */
+    voiceOf(who) {
+      return speaking && speaker === who ? voice : null;
     },
     quiet() {
       speaking?.stop();
@@ -162,6 +172,19 @@ export function createSound(camera, ctx = new AudioContext()) {
     },
     update() {
       if (ctx.state !== "running") return;
+      if (speaking) {
+        ear.getFloatTimeDomainData(heard);
+        let sum = 0;
+        let turns = 0;
+        for (let i = 1; i < heard.length; i++) {
+          sum += heard[i] * heard[i];
+          if (heard[i] > 0 !== heard[i - 1] > 0) turns++;
+        }
+        voice.loud = Math.sqrt(sum / heard.length);
+        // How often it crosses zero: about 400 times a second in an "oh", 3,000 and more in an "ee" or "s"
+        const often = (turns * ctx.sampleRate) / heard.length;
+        voice.high += (THREE.MathUtils.smoothstep(often, 600, 3200) - voice.high) * 0.35;
+      }
       if (!hushed) music.gain.setTargetAtTime(speaking ? 0.32 : 0.6, ctx.currentTime, 0.25);
       if (mood !== (round?.name ?? null)) {
         if (mood && !ready(mood)) return;

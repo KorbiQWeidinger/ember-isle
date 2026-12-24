@@ -147,10 +147,10 @@ export function createCamera(camera, place) {
         const up = Math.atan2(foe.pos.y + 4.2 - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
         const down = Math.atan2(player.pos.y - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
         // (its clips fly 3 m above the place where it is)
-        more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.1 - normal(), 0, 24);
+        more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.12 - normal(), 0, 28);
         look = seat.y + Math.tan(clamp((up + down) / 2, -1, 0.6)) * Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
       }
-      wide += (more - wide) * near(3, dt);
+      wide += (more - wide) * near(4.5, dt);
       const fov = normal() + wide * (1 - k);
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov = fov;

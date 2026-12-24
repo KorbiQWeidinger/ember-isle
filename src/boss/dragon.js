@@ -177,7 +177,7 @@ export function createDragon(game, cast, { onDown }) {
   }
 
   const foe = createFoe(game, cast, {
-    radius: 1.35, health: 26, armour: 0.15, high: 2.6, reel: 5, brain,
+    radius: 1.35, health: 22, armour: 0.15, high: 2.6, reel: 5, brain,
     onHurt: (f, through) => through && sound.play("dragon-hurt", { at: f.pos, gap: 1.1 }),
     onDown(f) {
       cast.look = null;

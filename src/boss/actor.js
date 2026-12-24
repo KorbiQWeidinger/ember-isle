@@ -8,8 +8,9 @@ const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
  * model: the object the clips move. paces: { walk, run }, m/s at which the feet of these clips stand still on the ground.
  * quickest: how many times faster than recorded its legs may go at most.
  * upper: clips that only move the upper body, so that the legs go on walking.
+ * guard: { still, walk, side }: names of the clips behind a shield. side goes to the left.
  */
-export function createActor(model, clips, { paces = {}, upper = [], quickest = Infinity } = {}) {
+export function createActor(model, clips, { paces = {}, upper = [], quickest = Infinity, guard = null } = {}) {
   const root = new THREE.Group();
   root.add(model);
   const mixer = new THREE.AnimationMixer(model);
@@ -23,6 +24,10 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
   const length = (name) => actions[name]?.getClip().duration ?? 0;
   const gaits = ["idle", "walk", "run"].filter((name) => actions[name]).map((name) => ({ name, action: actions[name], pace: paces[name] ?? { idle: 0, walk: 1.3, run: 3.6 }[name] }));
   for (const { action } of gaits) action.play();
+  const behind = guard && ["still", "walk", "side"].map((way) => ({ name: guard[way], action: actions[guard[way]], pace: paces[guard[way]] ?? 1 }));
+  for (const { action } of behind ?? []) action.play();
+  let cover = 0; // how far she is behind the shield
+  let tread = 0; // her steps there, 0 to 1
 
   let phase = 0;
   let idle = 0;
@@ -38,6 +43,7 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
 
   const actor = {
     root,
+    stance: { on: false, ahead: 0, aside: 0 }, // behind the shield; m/s forwards and to the left
     model,
     actions,
     has: (name) => name in actions,
@@ -115,6 +121,21 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
           move.action.stop();
           past.splice(i, 1);
         } else give(move, move.w * move.w * (3 - 2 * move.w));
+      }
+      if (behind) {
+        const { on, ahead, aside } = actor.stance;
+        cover = clamp(cover + (on ? dt : -dt) / 0.14, 0, 1);
+        const share = smoothstep(cover, 0, 1) * left;
+        const [still, front, side] = behind;
+        const [a, s] = [Math.abs(ahead), Math.abs(aside)];
+        tread = (tread + dt * (a / (front.pace * length(front.name)) + s / (side.pace * length(side.name)))) % 1;
+        const moving = smoothstep(a + s, 0.05, 0.4);
+        const parts = [1 - moving, (moving * a) / (a + s || 1), (moving * s) / (a + s || 1)];
+        still.action.time = idle % length(still.name);
+        front.action.time = (ahead < 0 ? 1 - tread : tread) * (length(front.name) - 1e-3);
+        side.action.time = (aside < 0 ? 1 - tread : tread) * (length(side.name) - 1e-3);
+        behind.forEach(({ action }, i) => action.setEffectiveWeight(parts[i] * share));
+        left -= share;
       }
       gaits.forEach(({ name, action }, i) => {
         action.time = (name === "idle" ? idle : phase * length(name)) % length(name);

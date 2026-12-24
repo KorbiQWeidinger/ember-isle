@@ -1,7 +1,7 @@
 // The evening at the temple, from the first step to the morning. Written as one routine per chapter: each `yield` waits for the next frame.
 import * as THREE from "three";
 import { FIRE, ICE } from "./effects.js";
-import { HALL } from "./place.js";
+import { GATE, HALL } from "./place.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { smoothstep, clamp } = THREE.MathUtils;
@@ -11,7 +11,7 @@ const KEPT = 0.5; // of an enemy's wounds stay when she has to try again
 const DAIS = { x: 0, y: 0.8, z: -28.2 }; // in front of her throne
 
 /** Which pictures a chapter begins with. */
-export const SCENERY = { golem: ["court"], rival: ["hall", "dragon"], dragon: ["hall", "dragon"] };
+export const SCENERY = { golem: ["court"], rival: ["hall", "rival", "burning", "dragon"], dragon: ["hall", "dragon", "fire"] };
 
 /** game: { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
 export function createStory(game, { golem, rival, dragon }) {
@@ -125,7 +125,7 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(roar * 0.55, () => shake(0.05, golem.pos));
       golem.start();
       while (golem.alive && golem.wounds < 0.35) yield;
-      stock.want(["court", "hall"]);
+      stock.want(["court", "hall", "rival"]);
       while (golem.alive) yield;
       yield* CHAPTERS.gate();
     },
@@ -153,27 +153,40 @@ export function createStory(game, { golem, rival, dragon }) {
       const up = golem.actor.play("rise", { rate: 1.15, fade: 0.2, out: 0.5 }) || 1;
       yield* wait(up, () => golem.turn(1.6));
       const bow = golem.actor.play("thanks", { fade: 0.35, out: 0.5 });
-      yield* wait(0.3);
-      yield* say("line-golem-thanks", Math.max(bow - 0.3, 2));
+      yield* wait(0.5);
+      yield* say("line-golem-thanks", Math.max(bow - 0.5, 2));
       player.cheer();
       yield* say("line-hero-farewell", 2.4);
 
       // He opens the gate for her
-      stock.want(["court", "hall"]);
-      yield* there("hall");
+      stock.want(["court", "hall", "rival"]);
+      yield* there("hall", "rival");
       show({ court: true, hall: true });
       cam.show({ from: V(side * 4.6, 2.2, 10.5), at: V(0, 2.2, 0), rate: 1.3 });
-      yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - 2.1) < 0.35, { most: 9, to: { x: 0, z: 2.1 } });
-      while (golem.turn(2.2, Math.PI) > 0.06) yield;
-      const push = golem.actor.play("push", { fade: 0.3, out: 0.6 });
-      yield* wait(push ? 0.7 : 0.2);
+      const { hit = 1, from: starts = 1.3, to: ends = 4.9, end = 5.2, reach = 1.36, pace = 0.5, ramp = 0.4 } = golem.cast.push ?? {};
+      const stand = GATE.z + 0.15 + reach; // his hands lie on the leaves
+      yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - stand) < 0.2, { most: 9, to: { x: 0, z: stand } });
+      while (golem.turn(2.2, Math.PI) > 0.04) yield;
+      const stood = golem.pos.clone();
+      yield* wait(0.3, (k) => golem.pos.lerpVectors(stood, V(0, 0, stand), k));
+      golem.actor.play("push", { fade: 0.3, out: 0.6 });
+      yield* wait(hit);
       sound.play("golem-push", { at: golem.pos });
+      shake(0.3, golem.pos);
+      yield* wait(starts - hit);
       sound.play("gate-open", { at: V(0, 2, 0), volume: 1.2 });
-      yield* wait(2.6, (k) => {
-        place.swing(smoothstep(k, 0, 1));
-        shake(0.035, { x: 0, z: 0 });
-        if (Math.random() < 0.5) fx.mist(V((Math.random() - 0.5) * 4, 0.1, -0.5), 1, 1.5, 0.6);
+      let pushed = 0; // m he has pushed
+      yield* wait(ends - starts, (k, t) => {
+        pushed += pace * smoothstep(t, 0, ramp) * (1 - smoothstep(t, ends - starts - ramp, ends - starts)) * dt;
+        golem.pos.z = stand - pushed;
+        place.swing(place.opened(pushed));
+        shake(0.03, { x: 0, z: 0 });
+        if (Math.random() < 0.4) fx.mist(V((Math.random() - 0.5) * 4, 0.1, -0.5 - pushed), 1, 1.5, 0.6);
       });
+      // The leaves swing on by themselves
+      const far = place.opened(pushed);
+      yield* wait(1.5, (k) => place.swing(far + (1 - far) * (1 - (1 - k) ** 2)));
+      yield* wait(Math.max(0, golem.actor.length("push") - end - 0.6));
       golem.run(leave(-side));
       place.gate = "open";
       cam.show(null);
@@ -196,7 +209,7 @@ export function createStory(game, { golem, rival, dragon }) {
         cam.place(player);
         show({ court: false, hall: true });
         stock.want(SCENERY.rival);
-        yield* there("hall");
+        yield* there("hall", "rival");
       }
       place.gate = "inside";
       place.dawn = 0;
@@ -293,6 +306,7 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(0.45, (k) => (rival.pos.y = 1.9 + Math.sin(k * 3) * 0.05));
       sound.play("transform-ice");
       rival.actor.root.visible = false;
+      stock.want(SCENERY.dragon);
       yield* wait(0.75, () => shake(0.03, heart));
       dragon.reset({ x: middle.x, y: 1.3, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
       dragon.flying = true;
@@ -356,7 +370,7 @@ export function createStory(game, { golem, rival, dragon }) {
     *thaw() {
       hazards.clear();
       chapter = "end";
-      stock.want(["hall", "dragon", "court"]);
+      stock.want(["hall", "dragon", "fire", "rival", "burning"]);
       dragon.ember = 1;
       sound.music = null;
       sound.play("dragon-fall", { at: dragon.pos });
@@ -370,7 +384,8 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(fall + 0.6, (k) => {
         if (k > 0.55 && k < 0.6) shake(0.25, at);
       });
-      // Fire takes the dragon away, and she is left
+      // Fire takes the dragon away, and the rival is left
+      yield* there("rival", "burning");
       sound.play("ice-melt");
       sound.music = "music-thaw";
       rival.reset({ x: at.x, z: at.z, heading: Math.atan2(side.x, side.z) });
@@ -388,7 +403,7 @@ export function createStory(game, { golem, rival, dragon }) {
       });
       rival.skin.gone.value = 0;
       dragon.actor.root.visible = false;
-      stock.want(["hall", "court"]);
+      stock.want(["hall", "rival", "burning", "court"]);
       foe = rival;
 
       cam.show({ from: at.clone().addScaledVector(side, 2.5).addScaledVector(across, 0.9).setY(1.15), at: at.clone().setY(0.85), rate: 1.2 });

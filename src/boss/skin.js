@@ -194,7 +194,7 @@ export function createSkin(root, { emberMap = null, emberGlow = null, looks = nu
   const meshes = [];
   const box = new THREE.Box3();
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.material.name === "mouth") return; // teeth and tongue keep their own colours
     o.geometry.computeBoundingBox();
     box.union(o.geometry.boundingBox);
     meshes.push(o);

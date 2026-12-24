@@ -9,6 +9,7 @@ export const HALL = { x: 0, z: -18, r: 11.6 };
 const DAIS_FRONT = -25.7; // nobody walks on the dais
 const PASSAGE = { half: 2.1, from: 3.5, to: -7.5 };
 const BOWLS = [45, 135, 225, 315].map((a) => ({ x: HALL.x + 9 * Math.sin((a * Math.PI) / 180), z: HALL.z + 9 * Math.cos((a * Math.PI) / 180) }));
+export const GATE = { z: -0.3, half: 2.5, swing: 1.75 }; // its leaves, m, and how far they turn, rad
 const BOWL_HIGH = 1.0; // m up to the fire
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -75,7 +76,7 @@ function createSnow(model) {
 }
 
 /** Files that only one side of the gate shows. */
-const SIDES = { court: ["statue", "column-broken", "boulder", "stairs", "floor-court"], hall: ["dais", "throne", "fire-bowl"] };
+const SIDES = { court: ["statue", "column-broken", "boulder", "cliff", "stairs", "floor-court", "floor-snow", "drift-a", "drift-b", "drift-c", "drift-d", "drift-e"], hall: ["dais", "throne", "fire-bowl"] };
 
 /** pieces: name -> loaded glTF scene. layout: see the design. textures: name -> THREE.Texture. */
 export function createPlace(renderer, scene, { pieces, layout, textures }) {
@@ -128,10 +129,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   floor(disc(HALL.r + 4.5, HALL.x, HALL.z), "floor-hall", layout.floors?.hall?.tile ?? 6);
   // As far as the gate: in front of it lies the court's stone, because the hall's pictures are not there yet
   floor(new THREE.PlaneGeometry(6, 6.3).rotateX(-Math.PI / 2).translate(0, 0, -3.15), "floor-hall", layout.floors?.hall?.tile ?? 6, 0.004);
-  const snowfield = new THREE.Mesh(disc(120, 0, 0), new THREE.MeshStandardMaterial({ color: 0xa9bdd6, roughness: 1 }));
-  snowfield.position.y = layout.ground ?? -0.06;
-  snowfield.receiveShadow = true;
-  scene.add(snowfield);
+  floor(disc(120, 0, 0), "floor-snow", 14, layout.ground ?? -0.06);
 
   // ---- Pieces
   const solids = []; // { x, z, r }
@@ -250,7 +248,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   // The gate: two leaves that swing into the passage
   const leaves = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
-    hinge.position.set(side * 2.5, 0, layout.gateLeaves?.[0]?.at?.[2] ?? -0.3);
+    hinge.position.set(side * GATE.half, 0, GATE.z);
     hinge.scale.x = -side;
     const leaf = new THREE.Group().add(pieces["gate-leaf"].clone());
     hinge.add(leaf);
@@ -300,10 +298,12 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     show(side, on) {
       for (const object of sides[side]) object.visible = on;
     },
+    /** How far they are open when someone in the middle has pushed them m metres with both hands. */
+    opened: (m) => Math.atan(m / (GATE.half - 0.5)) / GATE.swing,
     /** How far the leaves stand open, 0 to 1. */
     swing(k) {
       gate = k;
-      for (const leaf of leaves) leaf.rotation.y = gate * 1.75;
+      for (const leaf of leaves) leaf.rotation.y = gate * GATE.swing;
     },
     /** 0 dusk and ice, 1 morning. */
     set dawn(k) {
