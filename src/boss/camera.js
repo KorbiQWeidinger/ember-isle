@@ -99,7 +99,7 @@ export function createCamera(camera, place) {
               const along = clamp(((b.x - player.pos.x) * (trial.x - player.pos.x) + (b.z - player.pos.z) * (trial.z - player.pos.z)) / (dist * dist), 0, 1);
               return Math.hypot(player.pos.x + (trial.x - player.pos.x) * along - b.x, player.pos.z + (trial.z - player.pos.z) * along - b.z) < 1.1;
             }) ? 0.7 : 0;
-            return fire + over + (1 - place.clearView(target, trial)) * 2.2 + Math.abs(s) * 0.6 + Math.abs(wrap(a - yaw)) * 0.2;
+            return fire + over + (1 - place.clearView(target, trial, true)) * 2.2 + Math.abs(s) * 0.6 + Math.abs(wrap(a - yaw)) * 0.2;
           };
           const best = (camera.aspect < 1 ? SLIM : SIDES).reduce((a, b) => (cost(b) < cost(a) ? b : a));
           if (cost(best) < cost(side) - 0.2) side = best;
@@ -123,7 +123,7 @@ export function createCamera(camera, place) {
       target.z += (want.z - target.z) * near(9, dt);
       target.y += (want.y - target.y) * near(6, dt);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
-      const clear = place.clearView(target, seat);
+      const clear = place.clearView(target, seat, true);
       short += (clear - short) * near(clear < short ? 18 : 3, dt);
       if (short < 0.999) {
         seat.lerpVectors(target, seat, short);
