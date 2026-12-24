@@ -38,22 +38,44 @@ async function tryAll() {
   player.hit = () => null; // nobody hits her while the fingers are tried
 
   let [x, y] = her();
-  finger("pointerdown", x, y);
-  is("a touch on her opens the ring", ring.open);
-  finger("pointermove", x + 60, y);
-  finger("pointerup", x + 60, y);
+  const struck = () => boss.cast.hero.actor.move?.startsWith("slash");
+  /** A thumb comes down on her and stays there. */
+  const rest = async () => {
+    [x, y] = her();
+    finger("pointerdown", x, y);
+    await new Promise((done) => setTimeout(done, 400));
+    await go(0.02);
+  };
+  await rest();
+  is("with one thing there is nothing to choose", !ring.open);
+  finger("pointerup", x, y);
+  belt.find("bow");
+  await go(0.6);
+  let blows = 0;
+  for (let i = 0; i < 6; i++) {
+    x = Math.max(her()[0], innerWidth / 2 + 1); // the half of the striking thumb
+    y = her()[1];
+    finger("pointerdown", x, y);
+    await go(0.05);
+    finger("pointerup", x, y);
+    await go(0.05);
+    blows += !ring.open && struck();
+    await go(0.7);
+  }
+  is("six quick taps on her are six blows", blows === 6);
+  await rest();
+  is("a thumb that rests on her opens the ring", ring.open && !player.blocking);
+  finger("pointermove", x, y + 60);
+  finger("pointerup", x, y + 60);
   is("what is still frozen cannot be taken", !ring.open && belt.hand === "sword");
   await go(0.6);
   is("the picture goes back to its place", !camera.view?.enabled);
-  belt.find("bow");
-  [x, y] = her();
-  finger("pointerdown", x, y);
+  await rest();
   finger("pointermove", x + 60, y);
   finger("pointerup", x + 60, y);
   is("a slide to the right takes the bow", belt.hand === "bow");
   await go(0.6);
-  [x, y] = her();
-  finger("pointerdown", x, y);
+  await rest();
   finger("pointerup", x, y);
   is("without a slide the ring stays", ring.open);
   await go(0.3);
@@ -67,6 +89,39 @@ async function tryAll() {
   key("Digit2");
   await go(0.05);
   is("key 2 takes the bow", belt.hand === "bow");
+
+  const right = innerWidth * 0.8;
+  finger("pointerdown", right, 90);
+  await new Promise((done) => setTimeout(done, 230));
+  for (let i = 1; i <= 7; i++) finger("pointermove", right - i * 6, 90);
+  await go(0.1);
+  is("with the bow a moving thumb only looks", player.drawn < 0);
+  await new Promise((done) => setTimeout(done, 400));
+  await go(0.4);
+  is("and draws once it rests", player.drawn > 0);
+  const { shoot } = boss.arrows;
+  let shots = 0;
+  boss.arrows.shoot = (...how) => (shots++, shoot(...how));
+  finger("pointerup", right - 42, 90);
+  await go(0.05);
+  is("lifting it shoots", shots === 1);
+  boss.arrows.shoot = shoot;
+  await go(1);
+  belt.find("lantern");
+  belt.take(3);
+  await go(0.1);
+  key("KeyJ");
+  await go(0.05);
+  is("a strike with the lantern is one with the sword", belt.hand === "sword" && struck());
+  await go(1);
+  const { foe } = boss.story;
+  const aloft = foe.aloft;
+  foe.aloft = true;
+  key("KeyJ");
+  await go(0.05);
+  is("a strike at one out of reach takes the bow", belt.hand === "bow");
+  foe.aloft = aloft;
+  await go(1);
 
   const root = boss.cast.hero.actor.root;
   const home = root.parent;
@@ -101,7 +156,7 @@ async function screen(browser, port, name) {
   page.on("console", (m) => m.type() === "error" && console.log("!", name, m.text().slice(0, 600)));
   page.on("pageerror", (e) => (failed++, console.log("ERROR", name, e.stack.slice(0, 900))));
   const open = async (query) => {
-    await page.goto(`http://localhost:${port}/?inspect&${query}`);
+    await page.goto(`http://localhost:${port}/?inspect&found&${query}`);
     await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 200 });
     await page.evaluate(() => document.getElementById("loading")?.remove());
   };
@@ -115,6 +170,8 @@ async function screen(browser, port, name) {
     await page.evaluate(async () => {
       const [x, y] = her();
       finger("pointerdown", x, y);
+      await new Promise((done) => setTimeout(done, 400));
+      await go(0.02);
       finger("pointermove", x, y - 40);
       await go(0.7);
     });

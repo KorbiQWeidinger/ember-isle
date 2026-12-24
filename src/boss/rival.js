@@ -3,10 +3,15 @@ import * as THREE from "three";
 import { ICE } from "./effects.js";
 import { createFoe, pick, rand, wrap } from "./foe.js";
 
+const HEALTH = 14;
+const ENOUGH = 4.5; // of it in one opening, then she gets away
+
 export function createRival(game, cast, { onDown }) {
   const { hazards, fx, sound, shake, player } = game;
   const { moves } = cast;
+  let had = HEALTH;
   let bruises = 0; // blows since she last got away
+  let sore = 0; // what she has taken in this opening
   let tired = 0; // attacks since her last rest
 
   const staffHead = (foe) => cast.staff?.point(1.0, new THREE.Vector3()) ?? foe.point(0.3, 0.4, 1.7);
@@ -126,9 +131,11 @@ export function createRival(game, cast, { onDown }) {
     bruises = 9; // and then away
   }
 
+
   /** Away over the ice, with a trail of mist. */
   function* glide(foe) {
-    bruises = 0;
+    bruises = sore = 0;
+    foe.open = false;
     const away = foe.towards() + Math.PI + rand(-0.7, 0.7);
     sound.play("ice-shard", { at: foe.pos, rate: 0.55 });
     fx.mist(foe.pos, 14, 1.6, 0.5);
@@ -154,24 +161,39 @@ export function createRival(game, cast, { onDown }) {
     yield* foe.go(0, 7, () => Math.abs(wrap(foe.towards() - foe.heading)) < 0.25, { most: 0.6 });
 
     const angry = foe.wounds > 0.5;
+    const { cold } = player;
     if (foe.distance() < 2.8) yield* sweep(foe);
     else if (foe.wounds > 0.2 && Math.random() < 0.35) yield* hail(foe, angry ? 6 : 4);
     else if (Math.random() < 0.55) yield* shards(foe, angry ? 5 : 3);
     else yield* spikes(foe, angry ? 3 : 1);
     tired++;
-    if (tired >= 2) {
+    if (player.cold > cold) {
+      // It has landed: no reason to rest
+      yield* foe.wait(0.25, () => foe.turn(5));
+    } else if (tired >= 2) {
       tired = 0;
       yield* foe.rest(1.9);
     } else yield* foe.wait(0.35, () => foe.turn(4));
   }
 
   const foe = createFoe(game, cast, {
-    radius: 0.45, health: 14, armour: 0.2, high: 1.5, reel: 3, brain, onDown,
+    radius: 0.45, health: HEALTH, armour: 0.2, high: 1.5, reel: 3, brain, onDown,
     onHurt(f, through) {
       if (through) sound.play("rival-hurt", { at: f.pos, gap: 0.6 });
       bruises++;
+      const { health } = f;
+      sore = f.open ? sore + had - health : 0;
+      had = health;
+      // Nobody stands still to be struck again and again
+      if (sore >= ENOUGH) return f.run(glide(f));
       if (bruises >= 4 && !f.open) f.run(glide(f));
     },
   });
+  const { reset } = foe;
+  foe.reset = (at) => {
+    reset(at);
+    had = foe.health;
+    bruises = sore = tired = 0;
+  };
   return foe;
 }

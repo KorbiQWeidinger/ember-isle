@@ -13,9 +13,10 @@ export const GATE = { z: -0.3, half: 2.5, swing: 1.75 }; // its leaves, m, and h
 const BOWL_HIGH = 1.0; // m up to the fire
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-/** What lies above and behind the painted sky: one colour in the evening, a glow in the morning. */
-function createSky(top) {
-  const uniforms = { dawn: { value: 0 }, top: { value: new THREE.Color(top) } };
+/** The sky above the painted mountains: Meshy's evening and, with the same clouds in the same places, its morning. */
+function createSky({ "sky-evening": evening, "sky-morning": morning }) {
+  for (const picture of [evening, morning]) picture.wrapS = picture.wrapT = THREE.MirroredRepeatWrapping;
+  const uniforms = { dawn: { value: 0 }, evening: { value: evening }, morning: { value: morning } };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(140, 32, 20),
     new THREE.ShaderMaterial({
@@ -24,13 +25,12 @@ function createSky(top) {
       depthWrite: false,
       vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: /* glsl */ `
-        varying vec3 vDir; uniform float dawn; uniform vec3 top;
+        varying vec3 vDir; uniform float dawn; uniform sampler2D evening, morning;
         void main() {
+          // The pictures look straight up and reach 65 degrees down to every side
           vec3 d = normalize(vDir);
-          float h = clamp(d.y, 0.0, 1.0);
-          vec3 day = mix(vec3(0.95, 0.50, 0.24), vec3(0.24, 0.33, 0.55), pow(h, 0.5));
-          day += vec3(0.6, 0.25, 0.08) * pow(max(dot(d, normalize(vec3(0.35, 0.18, -1.0))), 0.0), 8.0);
-          gl_FragColor = vec4(mix(top, day, dawn), 1.0);
+          vec2 at = 0.5 + 0.5 * acos(clamp(d.y, -1.0, 1.0)) / 1.1345 * d.xz / max(length(d.xz), 1e-4);
+          gl_FragColor = vec4(mix(texture2D(evening, at).rgb, texture2D(morning, at).rgb, dawn), 1.0);
           #include <colorspace_fragment>
         }`,
     }),
@@ -83,9 +83,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  const { top = "#4d58b0", mist = "#94a1e6" } = layout.backdrop ?? {};
+  const { mist = "#94a1e6" } = layout.backdrop ?? {};
   scene.fog = new THREE.Fog(mist, 45, 190);
-  const sky = createSky(top);
+  const sky = createSky(textures);
   const snow = pieces["frost-puff"] ? createSnow(pieces["frost-puff"]) : null;
   const sides = { court: [], hall: [] };
   const sort = (file, object) => Object.entries(SIDES).forEach(([side, files]) => files.includes(file) && sides[side].push(object));
@@ -135,6 +135,10 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const solids = []; // { x, z, r }
   const stones = []; // materials whose ice thaws at the end
   const thaw = { value: 0 };
+  // The camera may stand outside the hall or behind the gate: what the wall between it and her is made of is then left out
+  const cut = { value: 0 };
+  const cutFar = { value: 0 }; // m in front of the camera, up to there
+  const cutRoom = { value: new THREE.Vector3() }; // x, z of the room's middle, and how far from there its walls begin
   let mountains = null;
   let emblem = null;
   const seen = new Set();
@@ -148,10 +152,23 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       stones.push(material);
       if (material.map) material.map.anisotropy = 8;
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.thaw = thaw;
+        Object.assign(shader.uniforms, { thaw, cut, cutFar, cutRoom });
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float cut, cutFar;\nuniform vec3 cutRoom;\nvarying float gone;")
+          .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
+            // Always the whole piece, never a slice of it
+            vec4 stands = vec4(0.0, 0.0, 0.0, 1.0);
+            #ifdef USE_INSTANCING
+              stands = instanceMatrix * stands;
+            #endif
+            stands = modelMatrix * stands;
+            float away = -(viewMatrix * stands).z;
+            gone = distance(stands.xz, cutRoom.xy) > cutRoom.z ? cut * (1.0 - smoothstep(cutFar - 0.6, cutFar, away)) : 0.0;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform float thaw;\nvec3 pieceLight;")
-          .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+          .replace("#include <common>", "#include <common>\nuniform float thaw;\nvarying float gone;\nvec3 pieceLight;")
+          .replace("#include <map_fragment>", /* glsl */ `
+            if (gone > 0.0 && gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+            #include <map_fragment>
             {
               vec3 c = diffuseColor.rgb;
               float top = max(c.r, max(c.g, c.b));
@@ -271,6 +288,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const shining = [...stones.filter((m) => m.emissiveMap), emblem].filter(Boolean).map((material) => ({ material, power: material === emblem ? 0.3 : 0.95 }));
   const [COLD, WARM] = [new THREE.Color(0.06, 0.62, 0.8), new THREE.Color(1.0, 0.33, 0.05)];
 
+  const spot = new THREE.Vector3();
   let open = false; // may she pass the gate?
   let inside = false; // the gate has shut behind her
   let dawn = 0;
@@ -347,9 +365,11 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       pos.x = best.x;
       pos.z = best.z;
     },
-    /** How much of the way from `from` to `to` a camera can go before it meets a wall, 0 to 1. */
-    clearView(from, to) {
+    /** How much of the way from `from` to `to` is free before a wall, 0 to 1. through: for the camera, which may leave the hall, see cut. */
+    clearView(from, to, through = false) {
       const free = (x, z) => {
+        if (inside && through) return within(HALL, x, z, HALL.r + 5.4); // there the floor ends
+        if (through && !open) return z > COURT.z || within(COURT, x, z, COURT.r + 5);
         for (const s of tall) if (Math.hypot(x - s.x, z - s.z) < s.r) return false;
         if (inside) return within(HALL, x, z, HALL.r + 0.5);
         if (z > 1.2 || !open) return z > 1.2 && (z > COURT.z || within(COURT, x, z, COURT.r + 1.5)); // open air behind her
@@ -371,7 +391,12 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
         snow.material.emissive.lerpColors(FLAKE.shine, FLAKE.glow, dawn);
       }
       thaw.value = dawn;
-      for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(power);
+      const indoors = inside || dawn > 0;
+      const room = indoors ? HALL : COURT;
+      cutRoom.value.set(room.x, room.z, room.r - 1.4);
+      cut.value = indoors || !open ? smoothstep(Math.hypot(camera.position.x - room.x, camera.position.z - room.z), room.r - 1.2, room.r - 0.2) : 0;
+      if (cut.value) cutFar.value = -spot.set(focus.x, focus.y + 0.7, focus.z).applyMatrix4(camera.matrixWorldInverse).z - 0.1;
+      for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(material === emblem ? power * (1 - 0.65 * smoothstep(dawn, 0, 0.3)) : power); // half way the emblem would be white and blind
       mountains?.color.setRGB(1, lerp(1, 0.74, dawn), lerp(1, 0.52, dawn));
       if (mountains) mountains.opacity = lerp(1, 0.75, dawn);
       const hall = 1 - smoothstep(focus.z, -8, 2);

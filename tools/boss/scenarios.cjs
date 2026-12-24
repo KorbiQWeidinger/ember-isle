@@ -174,7 +174,7 @@ const frost = (as) => `(boss, t) => {
 
 /** Counts what she suffers: how often she is hit and frozen, and in how much of the fight she or a flying enemy is outside the picture. */
 const count = `(boss) => {
-  const n = (window.n = { hits: 0, frames: 0, her: 0, air: 0, lost: 0 });
+  const n = (window.n = { hits: 0, frames: 0, her: 0, foe: 0, air: 0, lost: 0 });
   const hit = boss.player.hit;
   boss.player.hit = (what) => { const did = hit(what); if (did === "hit") { n.hits++; if (boss.player.frozen) n.frozen = (n.frozen ?? 0) + 1; } return did; };
   const spot = new boss.THREE.Vector3();
@@ -185,6 +185,7 @@ const count = `(boss) => {
     n.frames++;
     const p = boss.player.pos;
     if (!seen(p.x, p.y + 0.7, p.z)) n.her++;
+    if (!seen(f.pos.x, f.pos.y + (f.flying ? 3.6 : f.high * 0.55), f.pos.z)) n.foe++;
     if (f.flying) { n.air++; if (!seen(f.pos.x, f.pos.y + 3.6, f.pos.z)) n.lost++; }
     if (n.frames % 600 === 0) console.warn("COUNT", t.toFixed(0), boss.story.chapter, JSON.stringify(n));
   };
@@ -204,7 +205,53 @@ const flicker = `(boss, t) => ({ ...(${mash})(boss, t), strike: false, change: M
 const counted = `(boss, t) => { look(t); return (${bot})(boss, t); }`;
 
 /** The golem beaten at once: he thanks her and opens the gate. */
+const hunt = `(boss) => { const f = boss.foes.dragon; f.hunted = () => true; }`;
+const archer = (good) => `(boss, t) => {
+  const f = boss.foes.dragon;
+  if (f.alive && !window.hurt) { window.hurt = true; f.hurt(8, f.pos, true); }
+  if (f.aloft !== window.up) { console.warn(t.toFixed(2), f.aloft ? "up" : "down", f.health.toFixed(1)); window.up = f.aloft; }
+  const lit = f.aloft && f.skin.glow.value > 3;
+  if (lit && !window.lit) { window.flares = (window.flares ?? 0) + 1; if (${good} && window.flares % 2) console.warn(t.toFixed(2), "arrow", f.shot(f.targets()[0]), JSON.stringify(f.targets().map((p) => [p.name, +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)]))); }
+  window.lit = lit;
+  if (f.aloft) { const v = new boss.THREE.Vector3(); const { x, y, z } = f.targets()[1]; v.set(x, y, z).project(boss.camera); window.air = (window.air ?? 0) + 1; if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) window.out = (window.out ?? 0) + 1; }
+  if (!f.aloft && window.air) { console.warn("frames in the air", window.air, "outside the picture", window.out ?? 0); window.air = 0; }
+  return (${bot})(boss, t);
+}`;
+
+/** Fights as usual and takes the bow while the dragon is in the air. drawn: draws it fully each time. */
+const bowman = (drawn) => `(boss, t) => {
+  const f = boss.foes.dragon;
+  if (f.alive && !window.hurt) { window.hurt = true; f.hurt(8, f.pos, true); }
+  if (f.aloft !== window.up) {
+    console.warn(t.toFixed(2), f.aloft ? "up" : "down", f.health.toFixed(1), "arrows", window.shot ?? 0, "through", window.through ?? 0);
+    window.up = f.aloft;
+    boss.belt.take(f.aloft ? 1 : 0);
+  }
+  if (!window.shoot) { window.shoot = f.shot; f.shot = (...a) => { const r = window.shoot(...a); if (f.aloft) { window.shot = (window.shot ?? 0) + 1; if (r) { window.through = (window.through ?? 0) + 1; console.warn(t.toFixed(2), "through", a[0].name, a[1] ? "drawn" : "quick"); } } return r; }; }
+  const move = (${bot})(boss, t);
+  if (!f.aloft) return move;
+  const c = t % 1.5;
+  return { x: move.x, y: move.y, ...(${drawn} ? { shield: c < 1.1, strike: c >= 1 && c < 1.02 } : { strike: t % 0.5 < 0.018 }) };
+}`;
+/** The usual fight with another thing in her hand. */
+const holding = (slot) => `(boss, t) => { boss.belt.take(${slot}); return (${bot})(boss, t); }`;
+
+/** Knows only the sword. strikes: strikes at him in the air as well, and so gets the bow. */
+const swordsman = (strikes) => `(boss, t) => {
+  const f = boss.foes.dragon;
+  if (f.aloft !== window.up) { console.warn(t.toFixed(2), f.aloft ? "up" : "down", f.health.toFixed(1), boss.belt.hand); window.up = f.aloft; }
+  if (boss.belt.hand !== window.had) console.warn(t.toFixed(2), "holds", window.had = boss.belt.hand);
+  if (!f.alive && !window.won && t > 5) { window.won = true; console.warn(t.toFixed(2), "won"); }
+  const move = (${bot})(boss, t);
+  return f.aloft && ${strikes} ? { x: move.x, y: move.y, strike: f.pos.y > 1 && t % 0.8 < 0.018 } : move;
+}`;
+
 module.exports = {
+  swordonly: { query: "at=dragon", seconds: 100, pilot: swordsman(false), shots: every(29.5, 37, 0.5) },
+  findsbow: { query: "at=dragon", seconds: 100, pilot: swordsman(true), shots: [] },
+  bow: { query: "at=dragon", seconds: 50, pilot: bowman(true), shots: every(11, 25, 0.7) },
+  quickbow: { query: "at=dragon", seconds: 50, pilot: bowman(false), shots: every(11, 25, 1.4) },
+  hammer: { seconds: 60, pilot: holding(2), shots: every(5, 20, 1) },
   gate: { query: "at=golem", seconds: 33, pilot: quick, shots: every(11, 32, 1.4) },
   /** The faces from close by, speaking with a made-up voice. */
   talk: { query: "at=rival", seconds: 2.7, pilot: `(boss, t) => {
@@ -218,9 +265,29 @@ module.exports = {
   /** Around the forecourt, away from the gate. */
   plain: { query: "at=golem", seconds: 4.2, pilot: `(boss, t) => { const V = boss.THREE.Vector3; const a = Math.floor(t); boss.cam.show({ from: [new V(0, 2.2, 5), new V(-6, 2, 10), new V(6, 2, 10), new V(0, 6, 9)][a % 4], at: [new V(0, 1, 26), new V(14, 1, 24), new V(-14, 1, 24), new V(0, 0, 30)][a % 4], rate: 60 }, true); return {}; }`, shots: [0.9, 1.9, 2.9, 3.9] },
   // Without a chapter in the address: AS="at=rival" node tools/boss/play.cjs mash ...
+  // The dragon over the hall, with arrows from nowhere: every second flare is hit; soarlong: none is
+  soar: { query: "at=dragon", seconds: 43, setup: hunt, pilot: archer(true), shots: [11.5, 12.2, 12.9, 13.6, 14.3, 15, 15.6, 16.2, 17, 18, 19, 20, 20.4, 20.8, 21.4, 22, 31, 32, 32.6, 33, 33.4, 33.9, 34.3, 34.7, 35.2, 35.7, 36.2, 37, 39, 40.5, 41, 41.5, 42] },
+  soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
+  // A heavy blow every second: the enemy stumbles, but not more often than every 5 s
+  stumble: { seconds: 40, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
+    const f = boss.story.foe; const move = f?.actor.move;
+    if (f?.alive && Math.round(t * 60) % 60 === 0 && f.stagger()) console.warn(t.toFixed(1), "stumbles out of", move);
+    look(t); return (${bot})(boss, t); }` },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
-  counted: { seconds: 60, setup: count, pilot: counted, shots: [], quiet: true },
+  // The dragon falls with her close to a wall: PLACE (0 to 7) is where, all around the hall
+  pillar: { query: "at=dragon", seconds: 15, pilot: `(boss, t) => { const f = boss.foes.dragon; const n = new URLSearchParams(location.search).get("place") ?? 0;
+    if (f.alive && !boss.story.watching) { const a = n * 0.785 + 0.99; boss.player.place(9.5 * Math.sin(a), -18 + 9.5 * Math.cos(a), a + 3.14); f.pos.set(6.1 * Math.sin(a), 0, -18 + 6.1 * Math.cos(a)); if (t > 4) f.hurt(99, f.pos, true); } return {}; }`, shots: [5, 7.5, 10, 12.5] },
+  /** Her back to a wall of the forecourt, the golem in front of her, all the way round. */
+  backs: { query: "at=golem", seconds: 33, setup: count, pilot: `(boss, t) => { const f = boss.foes.golem; const n = Math.floor(t / 4); const a = n * 0.785 + 3.14;
+    if (f.alive && !boss.story.watching) { f.health = 30; boss.player.place(9.3 * Math.sin(a), 13 + 9.3 * Math.cos(a), a + 3.14); f.pos.set(5 * Math.sin(a), 0, 13 + 5 * Math.cos(a)); } return {}; }`, shots: every(7.8, 32, 4) },
+  calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
+    const d = new boss.THREE.Vector3(); boss.camera.getWorldDirection(d); const f = boss.story.foe;
+    if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (d.y < -0.643) window.steep = (window.steep ?? 0) + 1; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
+    window.dir = d;
+    if (Math.abs(t - 59.9) < 0.01) { const s = [...window.vs].sort((a, b) => a - b); console.warn("CALM", s.length, "deg/s median", s[s.length >> 1].toFixed(0), "95%", s[Math.floor(s.length * 0.95)].toFixed(0), "99%", s[Math.floor(s.length * 0.99)].toFixed(0), "most", s.at(-1).toFixed(0), "jerks", window.jerks ?? 0, "looks down more than 40 degrees", Math.round((100 * (window.steep ?? 0)) / s.length) + "%"); }
+    return (${bot})(boss, t); }` },
+  counted: { seconds: 60, setup: count, pilot: counted, shots: every(5, 57, 3.2), quiet: true },
   frost_hero: { query: "at=golem", seconds: 14, pilot: frost("hero"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   frost_fox: { query: "at=golem", seconds: 14, pilot: frost("fox"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   ices: { query: "at=golem", seconds: 8.6, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1 / 60); }", pilot: ices, shots: [0.8, 1.05, 1.2, 1.4, 1.6, 1.9, 3.4, 3.7, 4, 5.4, 5.75, 5.9, 6.1, 6.6, 6.8, 8.4] },
@@ -239,6 +306,16 @@ module.exports = {
   scenes1: { query: "at=golem", seconds: 46, pilot: quick, shots: every(4, 45, 2.4) },
   scenes2: { query: "at=rival", seconds: 50, pilot: quick, shots: [3, 5, 7.2, 9.2, 10.5, 12, 15, 16.5, 17.5, 18.3, 19.5, 21, 23, 27, 33, 40] },
   start: { seconds: 12, shots: [0.1, 1, 2.5, 4.4, 7, 9, 11], pilot: `(boss, t) => t > 5.5 && t < 7.5 ? { x: 0, y: -1 } : {}` },
+  // The whole fight, and how much the graphics card holds (MiB) whenever that changes
+  ending: { query: "at=dragon", seconds: 34, pilot: `(boss, t) => { const mb = Math.round(boss.stock.bytes / 1048576); if (mb > (window.most ?? 0)) console.warn(t.toFixed(1), "MiB", (window.most = mb)); return (${quick})(boss, t); }`, shots: [9.5, 14, 24.5, 33] },
+  memory: { seconds: 260, quiet: true, shots: [], pilot: `(boss, t) => {
+    const mb = Math.round(boss.stock.bytes / 1048576);
+    window.most = Math.max(window.most ?? 0, mb);
+    if (Math.abs(mb - (window.told ?? 0)) > 25) { console.warn(t.toFixed(1), boss.story.chapter, mb, "most", window.most, "waits for", boss.stock.missing); window.told = mb; }
+    const f = boss.story.foe;
+    if (f?.alive && !boss.story.watching && Math.round(t * 60) % 120 === 0) f.hurt(0.8, f.pos, true);
+    return (${bot})(boss, t);
+  }` },
   whole: { seconds: 420, pilot: bot, shots: [] },
   golem: { query: "at=golem", seconds: 60, pilot: bot, shots: [5, 8, 11, 14, 17, 20, 25, 30, 35, 40, 45, 50, 55] },
   rival: { query: "at=rival", seconds: 60, pilot: bot, shots: [2, 4, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50] },

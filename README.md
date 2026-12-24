@@ -3,7 +3,7 @@
 A free browser game. This is a fresh start: the start page is the [final boss fight](docs/final-boss.md), and there is a
 dressing room for the heroine at `/wardrobe/` ([how she is made](tools/heroine/README.md)).
 
-The beginning of the story, the woods and the town, is being built at `/town/` ([docs/town.md](docs/town.md)).
+Play the opening story through the woods and town at `/town/` ([docs/town.md](docs/town.md)).
 
 The first version of the game, with all its models, music, tools and notes, is on the branch
 [`game-v1`](https://github.com/KorbiQWeidinger/ember-isle/tree/game-v1).

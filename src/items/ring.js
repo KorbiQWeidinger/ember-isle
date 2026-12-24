@@ -8,8 +8,8 @@ const WAY = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // up, right, down, left; y upwa
 const SLIDE = 26; // px until a direction counts
 export const SLOW = 0.12; // how fast the world goes on meanwhile
 
-/** Drawn over the world, in units of the picture's smaller side, so that a thumb finds everything on every screen. */
-export function createRing({ belt, models }) {
+/** ready(id): are the pictures of this thing there? Drawn over the world, in units of the picture's smaller side, so that a thumb finds everything on every screen. */
+export function createRing({ belt, models, ready }) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
   const key = new THREE.DirectionalLight(0xfff0dc, 3.2);
@@ -140,6 +140,7 @@ export function createRing({ belt, models }) {
       things.forEach((thing, i) => {
         const on = i === chosen;
         const { frozen } = thing.root.userData;
+        thing.root.visible = frozen || !thing.id || ready(thing.id);
         thing.big = damp(thing.big, on ? 1.3 : 1, 16, dt);
         const [x, y] = WAY[i];
         const far = ((x ? radius() : reach()) / small()) * (0.45 + 0.55 * shown) * (on ? 1.06 : 1);

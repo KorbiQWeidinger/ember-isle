@@ -74,8 +74,8 @@ async function start() {
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
   const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
   all = 5 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
-  const picture = async (url) => {
-    const t = await stock.picture(url);
+  const picture = async (url, set) => {
+    const t = await stock.picture(url, set);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -87,7 +87,7 @@ async function start() {
   const people = {};
   let pole; // Berta's
   const [cast, rival, wolf, ...sheets] = await Promise.all([
-    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path)), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
+    loadCast({ scene, loader, load: (file) => loader.loadAsync(address(`characters/${file}.glb`)), texture: async (path) => Object.assign(await stock.picture(address(path), path.includes("-frozen-") || path.endsWith("fox-frozen.webp") ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always"), { colorSpace: THREE.SRGBColorSpace }), times, ready: step, who: ["hero", "fox"] }),
     glb(address("characters/rival.glb")),
     glb(town("wolf.glb")),
     ...SHEETS.map((name) => glb(town(`${name}.glb`))),
@@ -95,20 +95,23 @@ async function start() {
     ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
     ...CROWD.map(async (name) => {
       const sheet = await glb(town(`${name}.glb`));
+      if (name === "korbi") stock.sort(sheet.scene, "memory");
       Object.assign(people, openPeople(sheet));
       pole ??= sheet.scene.getObjectByName("pole_0");
     }),
     ...Object.entries(PICTURES).map(async ([name, file]) => (textures[name] = await picture(town(file)))),
     picture(address("temple/backdrop.webp")).then((t) => (textures.sky = t)),
-    picture(town("wolf-white.webp")).then((t) => {
+    picture(town("wolf-white.webp"), "wolves").then((t) => {
       t.flipY = false;
       textures.white = t;
     }),
-    picture(address("characters/rival-ember.webp")).then((t) => {
+    picture(address("characters/rival-ember.webp"), "memory").then((t) => {
       t.flipY = false;
       textures.ember = t;
     }),
   ]);
+  stock.sort(rival.scene, "sabri");
+  stock.sort(wolf.scene, "wolves");
   // Sabri as she was before the ice, for the memory
   const red = clone(rival.scene);
   red.traverse((o) => {
@@ -147,7 +150,7 @@ async function start() {
   sabri.visible = false;
   scene.add(sabri);
   const game = {
-    player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, shake, veil, can,
+    player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, shake, veil, can, stock,
     sabri: { show: (on) => (sabri.visible = on) },
     become: false, // she turns into the fox without being asked
   };
@@ -211,10 +214,13 @@ async function start() {
   }
   const draw = () => composer.render();
 
-  const coming = stock.want([], step);
+  // Only the inn memory needs Korbi. Sabri returns after the last fight.
+  const first = params.get("at") ?? "woods";
+  const coming = stock.want(first === "woods" || first === "town" ? ["memory", "sabri"] :
+    first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
   all = done + stock.missing;
   await coming;
-  story.begin(params.get("at") ?? "woods");
+  story.begin(first);
   step1(1 / 60);
   // What comes later is compiled now, so that nothing stutters when it first comes into view
   const hidden = [];

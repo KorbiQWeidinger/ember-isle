@@ -15,6 +15,7 @@ const FORGE = { x: 11.4, z: 1.2 }; // where Kol stands in front of it
 export function createStory(game, leave) {
   const { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can } = game;
   const { houses } = place;
+  const { stock } = game;
   let routine = null;
   let dt = 0;
   let input = {};
@@ -206,6 +207,7 @@ export function createStory(game, leave) {
 
     *feast() {
       chapter = "feast";
+      stock.want(["wolves", "frozen", "fox-ice"]);
       lookOn(true);
       yield* dark(1);
       gather();
@@ -277,6 +279,7 @@ export function createStory(game, leave) {
       yield* say("feast-6", jory);
       beside(say("feast-7"));
       yield* wait(0.5);
+      while (stock.missing) yield;
       yield* CHAPTERS.attack();
     },
 
@@ -526,6 +529,8 @@ export function createStory(game, leave) {
       for (const wolf of wolves.alive) wolf.start();
       while (wolves.alive.length) yield;
 
+      // Nobody can freeze now. Release the frozen skins before Sabri appears.
+      stock.want(["wolves", "fox-ice", "sabri"]);
       // The white wolf does not bite
       yield* wait(1);
       lookOn(true);
@@ -547,6 +552,7 @@ export function createStory(game, leave) {
         }
       })());
       yield* wait(1.2);
+      while (stock.missing) yield;
       sabri.show(true);
       cam.show({ from: V(player.pos.x - 1, 1, player.pos.z + 3), at: V(RIDGE.x, RIDGE.y, RIDGE.z), rate: 1.6 });
       yield* wait(1);
@@ -566,6 +572,7 @@ export function createStory(game, leave) {
     /** Snow on ash. People speak again when she comes close, and now they tell her the truth. */
     *morning() {
       chapter = "morning";
+      stock.want(["fox-ice"]);
       wolves.clear();
       hazards.clear();
       crowd.stop();

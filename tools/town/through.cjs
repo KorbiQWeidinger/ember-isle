@@ -21,7 +21,7 @@ function bot() {
   const legs = [
     ...[[-16, 96], [-8, 86], [3, 79], [10, 70], [13, 61], [8, 51], [1, 43], [0, 34]].map((p) => [p]),
     [[0.8, 28.6], listened("jory")], [[0, 24]], [[1.5, 8]], [[3.4, 3.4], listened("child-1")], [[-3, 4]],
-    [step("inn")], [inside("inn", 1.25, 1.4)], [inside("inn", 1.2, 0.5), listened("ferenc")], [inside("inn", -0.9, 1.3), () => crowd.find("korbi").gone && window.remembered && !story.watching && !crowd.partner],
+    [step("inn")], [inside("inn", 1.25, 1.4)], [inside("inn", 1.2, 0.5), listened("ferenc")], [inside("inn", -2.6, 1.3), () => crowd.find("korbi").gone && window.remembered && !story.watching && !crowd.partner],
     [inside("inn", 1.25, 1.4)], [step("inn")], [[-6, -6]], [[-2.4, -9], listened("berta")],
     ...["workshop", "home"].flatMap((id) => [[step(id)], [[house(id).door.x, house(id).door.z]], [inside(id, 0.2, 0.7), listened({ workshop: "maja", home: "halvard" }[id])], [[house(id).door.x, house(id).door.z]], [step(id)], [[0, -9]]]),
   ];
@@ -40,7 +40,7 @@ function bot() {
     morning: () => (place.gate > 0.9 ? [0, 40] : [0, 24]),
   };
   goals.woods = goals.town;
-  window.play = (seconds) => {
+  window.play = async (seconds) => {
     const log = [];
     for (let i = 0; i < seconds * 30; i++) {
       time += 1 / 30;
@@ -62,11 +62,14 @@ function bot() {
       }
       window.was = player.pos.clone();
       town.step(1 / 30);
+      if (town.stock.missing) await town.stock.working;
+      window.peak = Math.max(window.peak ?? 0, town.stock.bytes);
+      if (window.peak > 1190 * 1048576) throw Error("Stock MiB " + window.peak / 1048576);
       const now = [story.chapter, story.watching ? "scene" : "", player.form, `cold ${player.cold}`, `wolves ${wolves.alive.length}`, `heard ${crowd.heard}`, `leg ${leg}`, place.houses.inside?.id ?? ""].join(" ");
       if (now !== last) log.push(`${time.toFixed(0)} s  ${(last = now)}`);
     }
     town.draw();
-    return { log, chapter: story.chapter, at: player.pos.toArray().map((v) => +v.toFixed(1)), picture: town.renderer.domElement.toDataURL("image/jpeg", 0.85) };
+    return { log, peak: window.peak / 1048576, chapter: story.chapter, at: player.pos.toArray().map((v) => +v.toFixed(1)), picture: town.renderer.domElement.toDataURL("image/jpeg", 0.85) };
   };
 }
 
@@ -74,7 +77,7 @@ function bot() {
   const { createServer } = await import(path.join(root, "node_modules/vite/dist/node/index.js"));
   const server = await createServer({ root, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
   await server.listen();
-  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const browser = await chromium.launch(process.env.TOWN_CHROME ? { channel: "chrome", headless: true, args: ["--mute-audio"] } : { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   let errors = 0;
   page.on("console", (m) => m.type() === "error" && (errors++, console.log("!", m.text().slice(0, 600))));
@@ -89,7 +92,7 @@ function bot() {
   while (!reached && Date.now() - started < 400000) {
     const part = await page.evaluate(() => window.play(12)).catch((e) => (/navigat|destroyed|not a function/i.test(e.message) ? null : Promise.reject(e)));
     if (!part) { reached = true; break; }
-    console.log(part.log.join("\n") || "...", ` she ${part.at}`);
+    console.log(part.log.join("\n") || "...", ` she ${part.at} peak ${part.peak.toFixed(2)} MiB`);
     fs.writeFileSync(path.join(out, `${String(n++).padStart(2, "0")}-${part.chapter}.jpg`), Buffer.from(part.picture.split(",")[1], "base64"));
     reached = !page.url().includes("/town/");
   }

@@ -13,11 +13,18 @@ const SAFE = 0.25; // s of it in which nothing can hurt her
 const BETWEEN = 1.1; // s from one change to the next
 const AIM = 5; // m within which she turns to an enemy by herself
 const PERFECT = 0.25; // s after raising the shield in which it throws things back
+const DRAWN = 0.75; // s until the bow is fully drawn
+const QUICK = 0.26; // s a quick shot takes
+const RELIGHT = 1; // s the lantern has to be held to a bowl that has burnt out
+const NEXT = 0.5; // s until she reaches for the next arrow
 const { clamp, smoothstep } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** hero, fox: { actor, skin, moves, ... } from cast.js. onCold(hits): she has got colder. */
-export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
+/**
+ * hero, fox: { actor, skin, moves, ... } from cast.js. onCold(hits): she has got colder. arrows: from src/items/arrows.js.
+ * view(into): the way the camera looks.
+ */
+export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arrows, view }) {
   const forms = { hero, fox };
   const pos = new THREE.Vector3();
   const spot = new THREE.Vector3();
@@ -36,6 +43,18 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
   let step = 0; // which blow of the row comes next
   let since = 9; // s since the last blow
   let shield = -1; // s it has been up, or -1
+  let hand = "sword"; // what she holds, from src/items/belt.js
+  let power = 1; // how strong it is, 1 to 3
+  let draw = -1; // s the bow has been drawn, or -1
+  let quick = false; // it is let go by itself
+  let reload = 0; // s until the next arrow
+  let after = null; // what she aims at
+  const bowAt = new THREE.Vector3();
+  const lamp = new THREE.Vector3();
+  let lifted = false; // the lantern, high in front of her
+  let kindled = 0; // s she has held it to a bowl
+  const relit = new Set(); // bowls that have burnt a second time
+  const sight = new THREE.Vector3(0, 0, 1); // the way the arrow will fly
   let cold = 0; // hits she has taken
   let chill = 0; // what one sees of them
   let down = 0; // s until she is up again
@@ -77,9 +96,76 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
     sound.play("step-stone", { volume: 0.9, rate: 0.8 });
   }
 
+  /** Where an arrow would go now. */
+  function takeAim(foe) {
+    hero.nock(bowAt);
+    view(sight);
+    if (quick) sight.y = Math.max(sight.y, 0.02);
+    after = arrows.aim(bowAt, sight, foe, quick ? Infinity : foe?.aloft ? 1.2 : 0.6);
+    // Nothing there: the camera looks down on her, the arrow flies a little higher
+    if (after === null) sight.set(sight.x, sight.y + 0.16, sight.z).normalize();
+  }
+  function shoot() {
+    const strong = draw >= DRAWN;
+    arrows.shoot(bowAt, sight, { strength: power, strong, after });
+    const { release } = hero.moves.bow;
+    if (!quick) hero.actor.play("bow-shot", { from: release, fade: 0.04, out: 0.2 });
+    hero.nocked = false;
+    sound.play("sword-swing", { rate: strong ? 1.5 : 1.8, volume: 0.7 });
+    rumble(strong ? 0.45 : 0.25, 70);
+    draw = -1;
+    quick = false;
+    reload = NEXT;
+  }
+  function bow(dt, input, can, foe) {
+    reload -= dt;
+    if (!can || form !== "hero" || airborne || change >= 0) {
+      draw = -1;
+      quick = false;
+      return;
+    }
+    wantsStrike = input.strike ? STRIKE_MEMORY : wantsStrike - dt;
+    if (draw < 0) {
+      if (reload > 0 || !(input.shield || wantsStrike > 0)) return;
+      draw = 0;
+      quick = !input.shield;
+      const { reach, draw: full, release } = hero.moves.bow;
+      if (quick) hero.actor.play("bow-shot", { from: release - QUICK, fade: 0.1, out: 0.2 });
+      else hero.actor.play("bow-shot", { from: reach, to: full, rate: (full - reach) / (DRAWN - 0.1), fade: 0.12, out: 0.1 });
+      wantsStrike = 0;
+      sound.play("shield-up", { volume: 0.35, rate: 1.4 });
+    } else draw += dt;
+    takeAim(foe);
+    heading += wrap(Math.atan2(sight.x, sight.z) - heading) * Math.min(1, dt * 16);
+    if (input.loose || wantsStrike > 0) quick ||= draw < QUICK;
+    if (quick ? draw >= QUICK : input.loose || wantsStrike > 0) {
+      wantsStrike = 0;
+      shoot();
+    } else if (!quick && !input.shield) {
+      draw = -1; // she lets it down again
+      hero.actor.stop(0.2);
+    }
+  }
+  /** Held up, the lantern keeps ice off her feet and lights a bowl that has burnt out, each of them once. */
+  function light(dt, input, can) {
+    lifted = can && input.shield && form === "hero" && !airborne && change < 0;
+    const bowl = lifted && place.bowls.find((b) => b.wants && b.warmth <= 0 && !relit.has(b) && Math.hypot(b.x - pos.x, b.z - pos.z) < 1.9);
+    if (lifted) slip = 0;
+    if (!bowl) return (kindled = 0);
+    kindled += dt;
+    hero.lampAt(lamp);
+    if (Math.random() < dt * 40) fx.particles.emit(0, lamp.x, lamp.y - 0.2, lamp.z, (bowl.x - lamp.x) * 1.4, 0.7, (bowl.z - lamp.z) * 1.4, 0.03, 0.6, FIRE);
+    if (kindled < RELIGHT) return;
+    relit.add(bowl);
+    bowl.warmth = 1;
+    kindled = 0;
+    sound.play("fire-bowl-light", { at: lamp });
+    rumble(0.4, 160);
+  }
+
   function strike(foe) {
     const { moves, actor } = body();
-    const row = moves.blows;
+    const row = form === "hero" && hand === "hammer" ? hero.hammering : moves.blows;
     step = since < 0.55 ? (step + 1) % row.length : 0;
     const move = row[step];
     blow = { ...move, time: 0, landed: false };
@@ -90,7 +176,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       // Closer enemies need a shorter lunge.
       blow.speed *= clamp((Math.hypot(dx, dz) - foe.radius - 0.7) / 1.2, 0.1, 1);
     }
-    sound.play(form === "fox" ? "fox-bite" : "sword-swing", { rate: 1 + step * 0.05 });
+    sound.play(form === "fox" ? "fox-bite" : "sword-swing", { rate: (form === "hero" && hand === "hammer" ? 0.7 : 1) + step * 0.05 });
     if (Math.random() < 0.55 && form === "hero") {
       sound.play("hero-attack", { volume: 0.8 });
       hero.mouth?.cry(0.28);
@@ -139,6 +225,22 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
     get cold() {
       return cold;
     },
+    /** What she holds, and how strong it is. */
+    hold(id, strength) {
+      if (id !== hand) {
+        shield = draw = -1;
+        blow = null;
+        lifted = false;
+      }
+      hand = id;
+      power = strength;
+    },
+    bow: false, // she carries it, so what flies can be reached
+    /** The bow is drawn: 0 to 1, or -1. */
+    get drawn() {
+      return draw < 0 ? -1 : Math.min(1, draw / DRAWN);
+    },
+    sight,
     get blocking() {
       return shield >= 0;
     },
@@ -158,10 +260,11 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
     /** As fresh as in the beginning. */
     reset() {
       cold = down = slip = 0;
+      relit.clear();
       safe = 1;
       frozen = false;
       blow = null;
-      shield = change = -1;
+      shield = change = draw = -1;
       form = "hero";
       for (const { actor, skin } of Object.values(forms)) {
         actor.stop(0);
@@ -175,7 +278,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
     /** For scenes in which she only looks on. */
     calm() {
       blow = null;
-      shield = -1;
+      shield = draw = -1;
       speed = 0;
     },
     cheer: () => form === "hero" && hero.actor.play("cheer"),
@@ -204,7 +307,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       cold = Math.min(HITS, cold + share);
       onCold?.(cold);
       blow = null;
-      shield = -1;
+      shield = draw = -1;
       slip = Math.max(slip, ice);
       const { actor, skin } = body();
       skin.flash.value = 1;
@@ -250,6 +353,10 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       down -= dt;
       if (wasDown && down <= 0.9 && actor.move === "knockdown" && !frozen) actor.play("getup", { rate: actor.length("getup") / 0.95, fade: 0.2 }) || actor.stop(0.3);
       const can = free && down <= 0 && !frozen;
+      const archer = hand === "bow" && form === "hero";
+      if (archer) bow(dt, input, can, foe);
+      if (hand === "lantern") light(dt, input, can);
+      const aiming = draw >= 0;
 
       // ---- Which way
       let want = 0;
@@ -259,9 +366,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       if (can && tilt > 0.12 && !busy) {
         const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
         const to = Math.atan2(sin * input.y + cos * input.x, cos * input.y - sin * input.x);
-        const holds = shield >= 0 && foe?.alive;
+        const holds = aiming || (shield >= 0 && foe?.alive);
         if (!holds) heading += wrap(to - heading) * Math.min(1, dt * (airborne ? 5 : 13));
-        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.27 : 1) * (slip > 0 ? 0.5 : 1);
+        want = moves.run * (tilt > 0.85 ? 1 : tilt * 0.75) * (shield >= 0 ? 0.27 : aiming ? 0.27 : lifted ? 0.5 : 1) * (slip > 0 ? 0.5 : 1);
         if (holds) {
           // Behind the shield she faces the enemy and steps where the stick points.
           const across = 1 - 0.3 * Math.abs(Math.sin(wrap(to - heading))); // slower to the side
@@ -282,7 +389,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       if (frozen) speed = 0;
 
       // ---- The shield
-      const up = can && input.shield && form === "hero" && !airborne && !busy;
+      const up = can && input.shield && hand === "sword" && form === "hero" && !airborne && !busy;
       if (up && shield < 0) {
         shield = 0;
         sound.play("shield-up", { volume: 0.6 });
@@ -317,7 +424,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       }
 
       // ---- Striking
-      wantsStrike = input.strike && can ? STRIKE_MEMORY : wantsStrike - dt;
+      if (!archer) wantsStrike = input.strike && can ? STRIKE_MEMORY : wantsStrike - dt;
       if (blow) {
         if (down > 0 || frozen) blow = null;
         else {
@@ -330,7 +437,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
           if (blow.time >= blow.length) blow = null;
         }
       }
-      if (wantsStrike > 0 && can && change < 0 && shield < 0 && (!blow || blow.time >= blow.next) && (!airborne || form === "fox")) {
+      if (!archer && !(hand === "lantern" && form === "hero") && wantsStrike > 0 && can && change < 0 && shield < 0 && (!blow || blow.time >= blow.next) && (!airborne || form === "fox")) {
         wantsStrike = 0;
         strike(foe);
       }
@@ -387,7 +494,9 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold }) {
       const shake = heat * 0.004;
       // Behind the shield she steps where the stick points and keeps facing the enemy
       const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-      Object.assign(hero.actor.stance, { on: shield >= 0, ahead: pace.x * sin + pace.z * cos, aside: pace.x * cos - pace.z * sin });
+      Object.assign(hero.actor.stance, { on: shield >= 0 ? "shield" : draw >= 0 && !airborne ? "bow" : lifted ? "lantern" : null, ahead: lifted ? speed : pace.x * sin + pace.z * cos, aside: lifted ? 0 : pace.x * cos - pace.z * sin });
+      const drawn = draw < 0 ? 0 : quick ? 1 : smoothstep(draw, 0.2, 0.32);
+      Object.assign(hero, { nocked: draw >= 0, pull: drawn, pitch: draw >= 0 ? Math.asin(clamp(sight.y, -0.5, 0.75)) : null });
       for (const name in forms) {
         const { actor, skin } = forms[name];
         actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));

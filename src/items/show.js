@@ -7,7 +7,7 @@ const size = new THREE.Vector3();
 const middle = new THREE.Vector3();
 
 /** One copy of a model, its middle at the origin, its longest side 1. Shares its shape and pictures with the original. */
-function centred(model) {
+export function centred(model) {
   const copy = model.clone(true);
   copy.position.set(0, 0, 0);
   copy.rotation.set(0, 0, 0);

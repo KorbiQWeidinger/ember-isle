@@ -11,7 +11,7 @@ const KEPT = 0.5; // of an enemy's wounds stay when she has to try again
 const DAIS = { x: 0, y: 0.8, z: -28.2 }; // in front of her throne
 
 /** Which pictures a chapter begins with. */
-export const SCENERY = { golem: ["court"], rival: ["hall", "rival", "burning", "dragon"], dragon: ["hall", "dragon", "fire"] };
+export const SCENERY = { golem: ["fox", "court", "golem"], rival: ["fox", "hall", "throne", "rival", "burning", "dragon"], dragon: ["fox", "hall", "throne", "dragon", "fire"] };
 
 /** game: { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
 export function createStory(game, { golem, rival, dragon }) {
@@ -65,6 +65,7 @@ export function createStory(game, { golem, rival, dragon }) {
     }
     gone = true;
     golem.actor.root.visible = false;
+    if (chapter === "rival" && !foe) stock.want(["fox", "court", "hall", "throne", "rival"]);
   }
   const lookOn = (on) => {
     watching = on;
@@ -90,7 +91,7 @@ export function createStory(game, { golem, rival, dragon }) {
       stock.want(SCENERY.golem);
       outside(again ? KEPT : 0);
       show({ court: true, hall: false });
-      yield* there("court");
+      yield* there("court", "golem");
       player.place(START.x, again ? 15 : START.z, START.turn);
       cam.place(player);
       sound.music = "music-court";
@@ -124,8 +125,6 @@ export function createStory(game, { golem, rival, dragon }) {
       fx.flash(golem.point(0, 1, 2), ICE, 20);
       yield* wait(roar * 0.55, () => shake(0.05, golem.pos));
       golem.start();
-      while (golem.alive && golem.wounds < 0.35) yield;
-      stock.want(["court", "hall", "rival"]);
       while (golem.alive) yield;
       yield* CHAPTERS.gate();
     },
@@ -142,6 +141,7 @@ export function createStory(game, { golem, rival, dragon }) {
       fx.mist(golem.pos, 24, 3.5, 0.6);
       sound.play("golem-free", { at: golem.pos });
       for (const [side, up] of [[-0.8, 2], [0.8, 2], [0, 1.4], [0, 2.4]]) fx.burst(golem.point(side, 0.3, up), 14, 3, ICE);
+      player.thaw(2);
       yield* wait(1);
       lookOn(true);
       const side = player.pos.x > golem.pos.x ? 1 : -1;
@@ -154,15 +154,20 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(up, () => golem.turn(1.6));
       const bow = golem.actor.play("thanks", { fade: 0.35, out: 0.5 });
       yield* wait(0.5);
+      stock.want([...SCENERY.golem, "hall", "throne"]); // not earlier: court and hall together are the most the graphics card has to hold
       yield* say("line-golem-thanks", Math.max(bow - 0.5, 2));
       player.cheer();
       yield* say("line-hero-farewell", 2.4);
 
       // He opens the gate for her
-      stock.want(["court", "hall", "rival"]);
-      yield* there("hall", "rival");
+      yield* there("hall", "throne");
       show({ court: true, hall: true });
-      cam.show({ from: V(side * 4.6, 2.2, 10.5), at: V(0, 2.2, 0), rate: 1.3 });
+      // Over her shoulder: all of her, and him on his way to the gate
+      const her = V(player.pos.x, 0, player.pos.z);
+      const back = her.clone().sub(V(0, 0, GATE.z)).normalize();
+      const beside = player.pos.x > 0 ? -1 : 1; // the way there is more room
+      cam.show({ from: her.clone().addScaledVector(back, 4.8).add(V(back.z * 1.7 * beside, 2.1, -back.x * 1.7 * beside)), at: V(her.x * 0.35, 1.35, her.z * 0.35), rate: 1.3 });
+      player.heading = Math.atan2(-back.x, -back.z);
       const { hit = 1, from: starts = 1.3, to: ends = 4.9, end = 5.2, reach = 1.36, pace = 0.5, ramp = 0.4 } = golem.cast.push ?? {};
       const stand = GATE.z + 0.15 + reach; // his hands lie on the leaves
       yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - stand) < 0.2, { most: 9, to: { x: 0, z: stand } });
@@ -193,7 +198,6 @@ export function createStory(game, { golem, rival, dragon }) {
       lookOn(false);
       chapter = "rival";
       foe = null;
-      player.thaw(2);
       sound.fetch("music-rival");
       while (player.pos.z > HALL.z + HALL.r - 2.6) yield;
       yield* CHAPTERS.rival({});
@@ -209,25 +213,38 @@ export function createStory(game, { golem, rival, dragon }) {
         cam.place(player);
         show({ court: false, hall: true });
         stock.want(SCENERY.rival);
-        yield* there("hall", "rival");
+        yield* there("hall", "throne", "rival");
       }
       place.gate = "inside";
       place.dawn = 0;
       rival.reset(again ? { x: 0, z: HALL.z - 5, keep: KEPT } : { ...DAIS });
       rival.skin.gone.value = 0;
-      rival.actor.root.visible = true;
+      rival.actor.root.visible = stock.has("rival");
       foe = rival;
       sound.play("gate-shut", { at: V(0, 2, -3) });
       yield* wait(0.5, (k) => place.swing(1 - k * k));
       place.swing(0);
       show({ court: false, hall: true });
-      stock.want(SCENERY.rival);
+      stock.want(["fox", "hall", "throne", "rival"]);
       shake(0.7, { x: 0, z: -4 });
       for (const [i, bowl] of place.bowls.entries()) {
         yield* wait(again ? 0.05 : 0.22);
         Object.assign(bowl, { wants: 1, warmth: 1 });
         sound.play("fire-bowl-light", { at: V(bowl.x, 1, bowl.z), gap: 0, volume: i ? 0.6 : 1 });
       }
+      if (!rival.actor.root.visible) {
+        // She ran ahead of the pictures: her rival comes out of the cold
+        yield* there("rival");
+        rival.skin.gone.value = 1;
+        rival.actor.root.visible = true;
+        const cold = rival.pos.clone();
+        fx.mist(cold, 40, 2, 0.8);
+        fx.swirl(cold, 1.2, 0.6, 30, ICE);
+        sound.play("ice-grow", { at: cold });
+        yield* wait(0.5, (k) => (rival.skin.gone.value = 1 - k));
+        rival.skin.gone.value = 0;
+      }
+      stock.want(SCENERY.rival);
 
       if (!again) {
         lookOn(true);
@@ -370,7 +387,7 @@ export function createStory(game, { golem, rival, dragon }) {
     *thaw() {
       hazards.clear();
       chapter = "end";
-      stock.want(["hall", "dragon", "fire", "rival", "burning"]);
+      stock.want([...SCENERY.dragon, "rival", "burning", "morning"]);
       dragon.ember = 1;
       sound.music = null;
       sound.play("dragon-fall", { at: dragon.pos });
@@ -385,7 +402,7 @@ export function createStory(game, { golem, rival, dragon }) {
         if (k > 0.55 && k < 0.6) shake(0.25, at);
       });
       // Fire takes the dragon away, and the rival is left
-      yield* there("rival", "burning");
+      yield* there("rival", "burning", "morning");
       sound.play("ice-melt");
       sound.music = "music-thaw";
       rival.reset({ x: at.x, z: at.z, heading: Math.atan2(side.x, side.z) });
@@ -403,7 +420,9 @@ export function createStory(game, { golem, rival, dragon }) {
       });
       rival.skin.gone.value = 0;
       dragon.actor.root.visible = false;
-      stock.want(["hall", "rival", "burning", "court"]);
+      player.thaw(9);
+      const ending = ["morning", "hall", "rival", "burning", "court", ...(player.form === "fox" ? ["fox"] : [])];
+      stock.want([...ending, "throne"]);
       foe = rival;
 
       cam.show({ from: at.clone().addScaledVector(side, 2.5).addScaledVector(across, 0.9).setY(1.15), at: at.clone().setY(0.85), rate: 1.2 });
@@ -430,7 +449,10 @@ export function createStory(game, { golem, rival, dragon }) {
       cam.show({ from: V(at.x * 0.9 + 0.6, 3, Math.max(at.z - 6.5, HALL.z - 9)), at: V(0, 2.1, 0), rate: 0.6 }, true);
       player.place(at.x - 1.15, at.z + 0.35, player.heading);
       const turn = (who) => (who.heading = Math.atan2(Math.sin(who.heading), Math.cos(who.heading)) * Math.exp(-dt * 1.5)); // both look out to the gate
+      stock.want([...ending, "golem"]); // the throne is behind the camera from here on
+      golem.actor.root.visible = false;
       yield* wait(6, (k) => {
+        golem.actor.root.visible = !gone && stock.has("golem");
         turn(rival);
         turn(player);
         place.dawn = 0.5 + 0.5 * k;

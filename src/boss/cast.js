@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { createActor } from "./actor.js";
 import { FIRE, ICE } from "./effects.js";
-import { createFitted } from "./hold.js";
+import { createFitted, createGrip } from "./hold.js";
 import { createMouth } from "./mouth.js";
 import { createSkin } from "./skin.js";
 import { loadCharacter } from "../wardrobe/character.js";
@@ -40,6 +40,70 @@ function withSink(clips) {
   return rise ? [...clips, backwards(rise, "sink")] : clips;
 }
 
+/** Sideways with a drawn bow, to the left: she stands with her hips turned to the right, so her legs walk backwards. */
+function sidestep(aim, walk, name) {
+  const legs = /(Leg|Foot|ToeBase|Toe_End)\.quaternion$/;
+  const steps = backwards(walk, name).tracks.filter((t) => legs.test(t.name));
+  // As long as the steps; the arms breathe a little faster
+  const rest = aim.tracks.filter((t) => !legs.test(t.name)).map((t) => {
+    const copy = t.clone();
+    copy.times = copy.times.map((s) => (s * walk.duration) / aim.duration);
+    return copy;
+  });
+  return new THREE.AnimationClip(name, walk.duration, [...rest, ...steps]);
+}
+/** Walks with these legs under that upper body. */
+function under(top, legs, name) {
+  const low = /(Hips|Leg|Foot|ToeBase|Toe_End)\./;
+  const high = top.tracks.filter((t) => !low.test(t.name)).map((t) => {
+    const copy = t.clone();
+    copy.times = copy.times.map((s) => (s * legs.duration) / top.duration);
+    return copy;
+  });
+  return new THREE.AnimationClip(name, legs.duration, [...high, ...legs.tracks.filter((t) => low.test(t.name))]);
+}
+
+/** The string is part of Meshy's bow: its points follow the arrow's nock. Returns (pull 0..1, nock: Object3D). */
+function createString(bow, { x, z, top, bottom }) {
+  let mesh = null;
+  bow.traverse((o) => o.isMesh && (mesh = o));
+  mesh.geometry = mesh.geometry.clone();
+  const place = mesh.geometry.attributes.position;
+  const rest = place.array.slice();
+  const points = [];
+  for (let i = 0; i < place.count; i++) if (Math.abs(rest[i * 3] - x) < 0.007 && Math.abs(rest[i * 3 + 2]) < 0.009 && rest[i * 3 + 1] > bottom[1] && rest[i * 3 + 1] < top[1]) points.push(i);
+  const at = new THREE.Vector3();
+  let pulled = false;
+  return (pull, nock) => {
+    if (!pull && !pulled) return;
+    pulled = pull > 0;
+    mesh.worldToLocal(nock.getWorldPosition(at));
+    const high = clamp(at.y, bottom[1] + 0.05, top[1] - 0.05);
+    for (const i of points) {
+      const y = rest[i * 3 + 1];
+      const k = pull * (y > high ? (top[1] - y) / (top[1] - high) : (y - bottom[1]) / (high - bottom[1]));
+      place.setX(i, rest[i * 3] + (at.x - x) * k);
+      place.setZ(i, rest[i * 3 + 2] + (at.z - z) * k);
+    }
+    place.needsUpdate = true;
+  };
+}
+
+/** The lantern hangs upright from her hand and sways when she moves. */
+const [hung, before, now] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
+const level = new THREE.Euler(0, 0, 0, "YXZ");
+function hang(group, heading, swing, dt) {
+  group.getWorldPosition(now);
+  const ahead = dt > 0 ? ((now.x - swing.last.x) * Math.sin(heading) + (now.z - swing.last.z) * Math.cos(heading)) / dt : 0;
+  swing.last.copy(now);
+  const drag = clamp(ahead * 0.09, -0.45, 0.45);
+  swing.speed += ((drag - swing.turn) * 60 - swing.speed * 5) * Math.min(dt, 0.03);
+  swing.turn = clamp(swing.turn + swing.speed * dt, -0.7, 0.7);
+  group.parent.getWorldQuaternion(before).invert();
+  group.quaternion.copy(before.multiply(hung.setFromEuler(level.set(swing.turn, heading, 0, "YXZ"))));
+  group.updateMatrixWorld(true);
+}
+
 /**
  * How a clip becomes an attack: its contact comes `lead` seconds after it starts, whatever the clip's own speed is.
  * from: s into the clip where the attack begins.
@@ -51,8 +115,8 @@ function attack(actor, times, clip, lead, extra = {}) {
   return { clip, hit, rate, ...extra };
 }
 
-/** load(file): promise of a glTF from public/boss/characters. times: clips.json. who: which of them. */
-export async function loadCast({ scene, loader, load, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
+/** Town loads just the heroine and fox. The fight also supplies the belt items. */
+export async function loadCast({ scene, loader, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
@@ -66,8 +130,9 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
   async function heroine() {
     const parts = { body: "body", band: "band", coat: "tunic", trousers: "trousers", boots: "boots" }; // material -> name of its pictures
     const looks = {};
-    const [body, moves, sword, shield] = await Promise.all([
-      loadCharacter(loader, manifest.body), load("heroine-moves"), load("sword"), load("shield"),
+    const [body, moves, more, sword, shield, bow, arrow, quiver, hammer, lantern] = await Promise.all([
+      loadCharacter(loader, manifest.body), load("heroine-moves"), load("heroine-item-moves"), load("sword"), load("shield"),
+      ...["bow", "arrow", "quiver", "hammer", "lantern"].map((name) => items?.[name].then((gltf) => gltf.scene.clone(true))),
       ...Object.entries(parts).map(async ([material, name]) => {
         const [ice, frozen] = await Promise.all([other(`heroine-ice-${name}`), other(`heroine-frozen-${name}`)]);
         if (ice && frozen) looks[material] = { ice, frozen };
@@ -83,14 +148,45 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
     });
     const hips = body.skeleton.bones[0].position.y;
     onTheSpot(named.find((c) => c.name === "jump"), hips);
-    const fresh = moves.animations.filter((c) => !named.some((n) => n.name === c.name));
-    const actor = createActor(body.root, [...named, ...fresh], { paces: { walk: 1, run: 3.53, blockwalk: times.heroine?.blockwalk?.pace, blockside: times.heroine?.blockside?.pace }, guard: { still: "block", walk: "blockwalk", side: "blockside" } });
-    const skin = createSkin(body.root, { glow: 0, bare: ["body"], looks, even: 0.4 });
-    const arms = [sword, shield].map((thing) => createSkin(thing.scene, { glow: 0 }));
+    const fresh = [...moves.animations, ...more.animations].filter((c) => !named.some((n) => n.name === c.name));
     const t = times.heroine;
+    const clips = [...named, ...fresh];
+    const clip = (name) => clips.find((c) => c.name === name);
+    clips.push(sidestep(clip("bow-aim"), clip("walk"), "bow-side"));
+    clips.push(under(clip("lantern-hold"), clip("walk"), "lantern-walk"), under(clip("lantern-hold"), clip("blockside"), "lantern-side"));
+    const pace = (name) => t[name]?.pace;
+    const actor = createActor(body.root, clips, {
+      paces: { walk: 1, run: 3.53, blockwalk: pace("blockwalk"), blockside: pace("blockside"), "bow-forward": pace("bow-forward"), "bow-back": pace("bow-back"), "bow-side": 1, "lantern-side": pace("blockside") },
+      guards: {
+        shield: { still: "block", walk: "blockwalk", side: "blockside" },
+        bow: { still: "bow-aim", walk: "bow-forward", back: "bow-back", side: "bow-side" },
+        lantern: { still: "lantern-hold", walk: "lantern-walk", side: "lantern-side" },
+      },
+      upper: ["bow-shot"],
+    });
+    const skin = createSkin(body.root, { glow: 0, bare: ["body"], looks, even: 0.4 });
+    const arms = [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern].filter(Boolean).map((thing) => createSkin(thing, { glow: 0 }));
     const mouth = createMouth(body.root, t);
-    const holds = [createFitted(body.root, "Right", sword.scene, t.sword, t.grip), createFitted(body.root, "Left", shield.scene, t.shield, t.grip)];
-    for (const thing of [sword.scene, shield.scene]) thing.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+    const fit = (side, thing, how, grip) => createFitted(body.root, side, thing, how, grip);
+    const { items: at } = t;
+    const sets = {
+      sword: [fit("Right", sword.scene, t.sword, t.grip), fit("Left", shield.scene, t.shield, t.grip)],
+    };
+    if (items) Object.assign(sets, {
+      bow: [fit("Left", bow, at.bow, at.bow.grip), fit("Right", arrow, at.arrow, at.bow.grip), fit("Back", quiver, at.quiver)],
+      hammer: [fit("Right", hammer, at.hammer, at.hammer.grip)],
+      lantern: [fit("Left", lantern, at.lantern, at.lantern.grip)],
+    });
+    const second = items && createGrip(body.root, "Left", at.hammer.grip); // the other hand on the shaft
+    const string = items && createString(bow, at.bow.string);
+    const nock = sets.bow?.[1];
+    let hand = "sword";
+    let lean = 0; // rad she bends back or forward to aim
+    const back = ["Spine", "Spine1", "Spine2"].map((name) => ({ bone: body.root.getObjectByName(`mixamorig${name}`), clean: new THREE.Quaternion() }));
+    let bent = false;
+    const [q, parentQ, axis] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
+    let swing = { turn: 0, speed: 0, last: new THREE.Vector3() }; // of the lantern
+    for (const thing of [sword.scene, shield.scene, bow, arrow, quiver, hammer, lantern]) thing?.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
 
     const edge = { base: new THREE.Vector3(), tip: new THREE.Vector3(), on: false, color: FIRE }; // of the weapon, for fx.trail()
     const blows = ["slash1", "slash2", "slash3"].map((clip, i) => {
@@ -102,26 +198,71 @@ export async function loadCast({ scene, loader, load, texture, times, ready, who
       const end = to ?? Math.min(actor.length(clip), hit + 0.5);
       return { clip, from: start, to: end, rate, hit: lands, next: lands + [0.13, 0.13, 0.3][i], length: lands + 0.34, damage: [1, 1, 2][i], speed: [4.2, 4, 5.4][i], reach: 1.35 };
     });
+    // Slow, without a shield and weaker in an opening, but it goes through ice: breaks says how much more gets through armour. The last
+    // blow of the row staggers him (foe.stagger, if he has it)
+    const hammering = [["hammer-swing", 0.36, 1.5], ["hammer-chop", 0.42, 2.5], ["hammer-spin", 0.5, 2.5]].map(([clip, lead, damage], i) => {
+      const { hit } = t[clip];
+      const rate = 1.2;
+      const from = Math.max(0, hit - lead * rate);
+      const lands = (hit - from) / rate;
+      return { clip, from, to: actor.length(clip), rate, hit: lands, next: lands + [0.3, 0.42, 0.45][i], length: lands + 0.5, damage, breaks: 1.6, staggers: i === 2, speed: [2.6, 3, 2.4][i], reach: [1.5, 1.6, 1.7][i] };
+    });
     const air = { from: 0.45, to: 0.82 };
     return {
       actor, skin, body, edge, mouth,
       armed: true, // false: she has no sword and no shield yet
       voice: null, // how she sounds while she speaks
-      moves: { run: 4.5, blows, air },
+      moves: { run: 4.5, blows, air, bow: t["bow-shot"] },
+      hammering,
+      /** What she holds: sword, bow, hammer or lantern. here: its pictures are there. */
+      hold(id, here = true) {
+        if (id !== hand) for (const hold of sets[hand]) hold.release();
+        hand = id;
+        for (const [name, set] of Object.entries(sets)) for (const { group } of set) group.visible = name === id && here;
+      },
+      nocked: false, // an arrow lies on the string
+      pull: 0, // 0 to 1, how far the string follows it
+      pitch: null, // rad she aims upwards, or null
+      /** Where the arrow lies, into a vector. */
+      nock: (into) => nock.group.getWorldPosition(into),
+      lampAt: (into) => sets.lantern[0].group.getWorldPosition(into),
       update(dt, speed, blow) {
+        const holds = sets[hand];
         for (const hold of holds) hold.release();
+        second?.release();
         mouth?.before();
+        if (bent) for (const { bone, clean } of back) bone.quaternion.copy(clean);
         actor.update(dt, speed);
+        lean += ((this.pitch ?? 0) - lean) * Math.min(1, dt * (this.pitch === null ? 7 : 14));
+        bent = Math.abs(lean) > 0.004;
+        if (bent) {
+          actor.root.updateWorldMatrix(true, true);
+          const turn = actor.root.rotation.y;
+          axis.set(-Math.cos(turn), 0, Math.sin(turn)); // to her right
+          for (const { bone, clean } of back) {
+            clean.copy(bone.quaternion);
+            bone.parent.getWorldQuaternion(parentQ).invert();
+            bone.quaternion.premultiply(q.setFromAxisAngle(axis.clone().applyQuaternion(parentQ), lean / back.length));
+            bone.updateMatrixWorld(true);
+          }
+        }
         mouth?.after(dt, skin.solid.value > 0.1 ? null : this.voice);
         actor.root.updateWorldMatrix(true, true);
-        for (const hold of holds) hold.group.visible = this.armed;
+        if (!items) for (const hold of holds) hold.group.visible = this.armed;
         if (this.armed) for (const hold of holds) hold.close();
+        if (hand === "hammer" && actor.move?.startsWith("hammer") && actor.time > 0.15) second.close();
+        if (hand === "bow") {
+          nock.group.visible = this.nocked && sets.bow[0].group.visible;
+          string(this.pull, nock.group);
+        }
+        if (hand === "lantern") hang(sets.lantern[0].group, actor.root.rotation.y, swing, dt);
         for (const one of arms) {
           one.frost.value = skin.frost.value;
           one.solid.value = skin.solid.value;
         }
-        holds[0].point(0.16, edge.base);
-        holds[0].point(0.62, edge.tip);
+        const [from, to] = hand === "hammer" ? [0.35, 0.6] : [0.16, 0.62];
+        holds[0].point(from, edge.base);
+        holds[0].point(to, edge.tip);
         edge.on = Boolean(blow && blow.time > blow.hit - 0.14 && blow.time < blow.hit + 0.12);
       },
     };

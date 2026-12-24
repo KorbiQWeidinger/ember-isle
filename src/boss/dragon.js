@@ -7,12 +7,20 @@ import { HALL } from "./place.js";
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
 const HIGHER = 1.2; // m on top of the 3 m that its clips fly by themselves
+const SOAR = { r: 7.6, y: 2, speed: 7, arrows: 3 }; // its rounds over the hall; y like HIGHER
 
 export function createDragon(game, cast, { onDown }) {
   const { hazards, fx, sound, shake, player, rumble } = game;
   const { moves } = cast;
   let ground = 0; // attacks since it last flew
+  let flights = 0; // over the hall, out of the sword's reach
+  let shots = 0; // arrows that counted in this flight
+  let surprised = false; // by a strong arrow outside the flare, works once in a flight
+  let tried = false; // she has drawn her bow in this flight
+  let flare = 0; // 0 to 1: its crystals light up, now an arrow goes through
+  let jolt = false; // an arrow has just hit it in the air
   const mouth = new THREE.Vector3();
+  const joint = new THREE.Vector3();
 
   function* claw(foe) {
     const { hit, rate, clip } = moves.claw;
@@ -99,13 +107,18 @@ export function createDragon(game, cast, { onDown }) {
   }
 
   /** Up, after her shadow, and down on her. */
-  function* dive(foe) {
+  function* dive(foe, already = false) {
     ground = 0;
-    foe.flying = true;
-    const up = foe.actor.play("takeoff", { rate: 1.3, hold: true }) || 0.9;
-    sound.play("dragon-wing", { at: foe.pos });
-    fx.mist(foe.pos, 24, 5, 0.9);
-    yield* foe.wait(Math.min(up, 1.2), (k) => (foe.pos.y = HIGHER * k * k));
+    if (already) {
+      const top = foe.pos.y;
+      yield* foe.wait(0.6, (k) => (foe.pos.y = lerp(top, HIGHER, smoothstep(k, 0, 1))));
+    } else {
+      foe.flying = true;
+      const up = foe.actor.play("takeoff", { rate: 1.3, hold: true }) || 0.9;
+      sound.play("dragon-wing", { at: foe.pos });
+      fx.mist(foe.pos, 24, 5, 0.9);
+      yield* foe.wait(Math.min(up, 1.2), (k) => (foe.pos.y = HIGHER * k * k));
+    }
     foe.actor.play("hover", { loop: true, fade: 0.3 });
     const zone = fx.zones.open({ x: foe.pos.x, z: foe.pos.z, reach: 7.4 });
     let flap = 0;
@@ -135,7 +148,137 @@ export function createDragon(game, cast, { onDown }) {
     sound.play("dragon-land", { at: foe.pos });
     rumble(0.8, 300);
     hazards.wave(zone, { speed: 9, crush: 1.8, spikes: 34, power: 1.3 });
-    yield* foe.rest(2.9);
+    yield* foe.rest(already ? 4.2 : 2.9); // from its rounds: she has waited long enough
+  }
+
+  function air(clip, how) {
+    // Started afresh a clip would blend in from the ground
+    if (foe.actor.move !== clip) foe.actor.play(clip, how);
+  }
+
+  /** Flies on around the hall. at: the angle where it is on its round, seen from the middle. Returns the new angle. */
+  function* round(foe, at, way, seconds) {
+    air("fly", { loop: true, fade: 0.35 });
+    let flap = 0;
+    for (let t = 0; t < seconds && !jolt; t += foe.dt) {
+      const pace = smoothstep(t, 0, 0.7) * (1 - 0.6 * smoothstep(t, seconds - 0.5, seconds));
+      at += (way * SOAR.speed * pace * foe.dt) / SOAR.r;
+      const near = 1 - Math.exp(-2.6 * foe.dt);
+      foe.pos.x += (HALL.x + Math.sin(at) * SOAR.r - foe.pos.x) * near;
+      foe.pos.z += (HALL.z + Math.cos(at) * SOAR.r - foe.pos.z) * near;
+      foe.pos.y += (SOAR.y + Math.sin(t * 2.2) * 0.35 - foe.pos.y) * near;
+      foe.turn(3.2, at + (way * Math.PI) / 2);
+      if ((flap += foe.dt) > 0.7) {
+        flap = 0;
+        sound.play("dragon-wing", { at: foe.pos });
+      }
+      yield;
+    }
+    return at;
+  }
+
+  /** An arrow has gone through: it jerks back and sinks a little. */
+  function* flinch(foe) {
+    air("airhit", { fade: 0.06, hold: true });
+    const y = foe.pos.y;
+    yield* foe.wait(0.65, (k) => (foe.pos.y = y - Math.sin(k * Math.PI) * 0.7));
+    jolt = false;
+  }
+
+  /** Stops in the air, its crystals flare, then ice runs over the floor towards her. An arrow while they flare stops it. */
+  function* strafe(foe) {
+    air("hover", { loop: true, fade: 0.3 });
+    const zone = fx.zones.open({ shape: "line", x: foe.pos.x, z: foe.pos.z, reach: 15, wide: 1.1 });
+    sound.play("dragon-inhale", { at: foe.pos });
+    try {
+      for (let t = 0; t < 1.7 && !jolt; t += foe.dt) {
+        const k = t / 1.7;
+        flare = smoothstep(k, 0.08, 0.4);
+        if (k < 0.8) foe.turn(3);
+        const from = foe.point(0, 1.5);
+        zone.move(from.x, from.z, foe.heading);
+        zone.warn(k);
+        cast.look = { yaw: 0, pitch: 0.35 * k };
+        yield;
+      }
+      if (jolt) {
+        zone.end();
+        return;
+      }
+      flare = 0;
+      sound.play("dragon-breath", { at: foe.pos });
+      const { heading } = foe;
+      const time = 0.4; // that the breath takes to reach the floor
+      let runs = false;
+      yield* foe.wait(1.15 + time, (k, t) => {
+        if (!runs && t >= time) {
+          runs = true;
+          hazards.row(zone, 13);
+        }
+        const far = 13 * t; // where it will be on the floor when it gets there
+        if (far > zone.reach) return;
+        const from = cast.mouth(mouth);
+        const [dx, dz] = [zone.x + Math.sin(heading) * far - from.x, zone.z + Math.cos(heading) * far - from.z];
+        for (let i = 0; i < 6; i++) {
+          const kind = i < 2 ? 2 : 0;
+          fx.particles.emit(kind, from.x, from.y, from.z, (dx + rand(-0.6, 0.6)) / time, -from.y / time, (dz + rand(-0.6, 0.6)) / time, kind ? rand(0.25, 0.5) : rand(0.04, 0.12), time, ICE, { drag: 0 });
+        }
+      });
+    } finally {
+      flare = 0;
+      cast.look = null;
+    }
+  }
+
+  /** Out of the sword's reach, around the hall. Three arrows bring it down; it comes down on her by itself, soon if she does not even draw. */
+  function* soar(foe) {
+    ground = 0;
+    shots = 0;
+    jolt = surprised = tried = false;
+    flights++;
+    foe.actor.play("roar", { rate: 1.2, to: 1.3, out: 0.3 });
+    sound.play("dragon-roar", { at: foe.pos });
+    yield* foe.wait(1, () => shake(0.04, foe.pos));
+    foe.flying = foe.aloft = true;
+    const up = foe.actor.play("takeoff", { rate: 1.2, hold: true }) || 0.9;
+    sound.play("dragon-wing", { at: foe.pos });
+    fx.mist(foe.pos, 30, 6, 1);
+    yield* foe.wait(Math.min(up, 1.3), (k) => (foe.pos.y = SOAR.y * k * k));
+    let at = Math.atan2(foe.pos.x - HALL.x, foe.pos.z - HALL.z);
+    const way = Math.sin(foe.heading - at) >= 0 ? 1 : -1; // the way it is already facing
+    for (let i = 0; i < (tried ? 5 : 1) && shots < SOAR.arrows; i++) {
+      at = yield* round(foe, at, way, rand(1.8, 2.9));
+      if (!jolt) yield* strafe(foe);
+      if (jolt) yield* flinch(foe);
+    }
+    if (shots >= SOAR.arrows) yield* crash(foe);
+    else {
+      foe.aloft = false;
+      yield* dive(foe, true);
+    }
+  }
+
+  /** Falls out of the air and lies there: the longest opening of the fight. */
+  function* crash(foe) {
+    const hit = 1.2; // s until the floor, in the clip
+    foe.actor.play("crash", { fade: 0.1, hold: true });
+    sound.play("dragon-hurt", { at: foe.pos });
+    const top = foe.pos.y;
+    const from = { x: foe.pos.x, z: foe.pos.z };
+    yield* foe.wait(hit, (k) => {
+      foe.pos.y = top * (1 - k * k);
+      // Away from the walls and the fire bowls
+      foe.pos.x = lerp(from.x, HALL.x + (from.x - HALL.x) * 0.45, k);
+      foe.pos.z = lerp(from.z, HALL.z + (from.z - HALL.z) * 0.45, k);
+    });
+    foe.pos.y = 0;
+    foe.flying = foe.aloft = false;
+    sound.play("dragon-land", { at: foe.pos, volume: 1.3 });
+    rumble(1, 400);
+    shake(1, foe.pos);
+    fx.mist(foe.pos, 50, 7, 1);
+    yield* foe.rest(5.2);
+    yield* foe.wait(foe.actor.play("recover", { rate: 0.85, fade: 0.25, out: 0.4 }) - 0.3);
   }
 
   /** The roof comes down. */
@@ -156,6 +299,10 @@ export function createDragon(game, cast, { onDown }) {
 
   function* brain(foe) {
     const far = foe.distance();
+    if (foe.hunted() && foe.wounds > [0.3, 0.65][flights]) {
+      yield* soar(foe);
+      return;
+    }
     if (ground >= 3) {
       if (foe.wounds > 0.45 && Math.random() < 0.6) yield* storm(foe);
       yield* dive(foe);
@@ -181,24 +328,53 @@ export function createDragon(game, cast, { onDown }) {
     onHurt: (f, through) => through && sound.play("dragon-hurt", { at: f.pos, gap: 1.1 }),
     onDown(f) {
       cast.look = null;
-      f.flying = false;
+      f.flying = f.aloft = false;
+      flare = 0;
       f.pos.y = 0;
       onDown(f);
     },
   });
   // A long body: three rounds in a row, none while it is in the air.
   foe.solid = () => (foe.flying || !foe.actor.root.visible ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
+  // For the bow
+  foe.aloft = false; // out of the sword's reach
+  foe.hunted = () => Boolean(player.bow); // it only flies its rounds if she can shoot
+  const parts = [["head", "head", 0.75], ["chest", "spine2", 1.1], ["wingL", "wingL2", 0.9], ["wingR", "wingR2", 0.9]].map(([name, joint, r]) => ({ name, r, joint: foe.actor.root.getObjectByName(joint), x: 0, y: 0, z: 0 }));
+  /** Spheres in the world that an arrow can hit. */
+  foe.targets = () => {
+    if (!foe.alive || !foe.actor.root.visible) return [];
+    for (const part of parts) {
+      const { x, y, z } = part.joint.getWorldPosition(joint);
+      Object.assign(part, { x, y, z });
+    }
+    return parts;
+  };
+  /** An arrow has hit one of them. strong: from a fully drawn bow. Returns true if it went through. */
+  foe.shot = (target, strong = false) => {
+    if (!foe.alive) return false;
+    if (!foe.aloft) return foe.hurt(strong ? 1 : 0.5, target);
+    const flares = flare > 0.35;
+    const through = shots < SOAR.arrows && !jolt && (flares || (strong && !surprised && !target.name.startsWith("wing")));
+    // In the air it never dies: the last blow is hers, with the sword
+    if (!through || foe.health > 1.1) foe.hurt(through ? 1 : 0.2, target, through);
+    if (!through) return false;
+    if (!flares) surprised = true;
+    jolt = true;
+    shots++;
+    return true;
+  };
   const { update, reset } = foe;
   foe.reset = (at) => {
-    ground = 0;
-    foe.flying = false;
+    ground = flights = shots = flare = 0;
+    jolt = surprised = foe.flying = foe.aloft = false;
     cast.look = null;
     reset(at);
   };
   let phase = 0;
   foe.update = (dt) => {
     update(dt);
-    const want = foe.open ? 0.1 : 0.9;
+    if (foe.aloft && player.drawn >= 0) tried = true;
+    const want = foe.open ? 0.1 : 0.9 + flare * 3.2;
     foe.skin.glow.value += (want - foe.skin.glow.value) * Math.min(1, dt * 5);
     if (foe.speed > 0.8 && foe.pos.y < 0.1) {
       phase += (foe.speed * dt) / 1.5;
