@@ -1,6 +1,6 @@
 // Pictures of the opening without a graphics card.
 // usage: node tools/town/look.cjs <folder> <views.json | '[{"name":"gate","at":[0,40],"turn":180}]'> [width height] [chapter]
-// A view: at, turn: where she stands. from, to: camera instead of the game's own. seconds: to let pass first. run: code with `town`.
+// A view: at, turn: where she stands. from, to: camera instead of the game's own. seconds: to let pass first. run: code with `town`. page: with what lies over the canvas.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -47,7 +47,8 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
       const { calls, triangles } = town.renderer.info.render;
       return { note, calls, triangles, at: player.pos.toArray().map((v) => +v.toFixed(1)), inside: place.houses.inside?.id, picture: town.renderer.domElement.toDataURL("image/jpeg", 0.9) };
     }, view);
-    fs.writeFileSync(path.join(out, `${view.name}.jpg`), Buffer.from(report.picture.split(",")[1], "base64"));
+    if (view.page) await page.screenshot({ path: path.join(out, `${view.name}.jpg`), type: "jpeg", quality: 90 });
+    else fs.writeFileSync(path.join(out, `${view.name}.jpg`), Buffer.from(report.picture.split(",")[1], "base64"));
     console.log(view.name, "calls", report.calls, "triangles", report.triangles, "she", report.at.join(), report.inside ?? "", report.note ?? "");
   }
   await browser.close();

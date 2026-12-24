@@ -1,6 +1,7 @@
 // The camera behind her. In a house it looks in from the front, over the walls that are taken away for it.
 // While people talk it comes a little closer and takes them both into the picture.
 import * as THREE from "three";
+import { BEHIND } from "../boss/camera.js";
 
 const { clamp, lerp } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -28,7 +29,7 @@ export function createCamera(camera, place) {
     place(player, turn = player.heading + Math.PI) {
       yaw = turn;
       pitch = place.houses.inside ? 0.62 : 0.2;
-      dist = place.houses.inside ? 6.4 : 4.2;
+      dist = place.houses.inside ? 6.4 : BEHIND.hero;
       target.set(player.pos.x, 0.95, player.pos.z);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       short = place.houses.inside ? 1 : place.clearView(target, seat);
@@ -55,7 +56,7 @@ export function createCamera(camera, place) {
       const house = place.houses.inside;
       yaw -= input.turn;
       pitch = clamp(pitch + input.tilt, -0.05, 1.05);
-      let far = player.form === "fox" ? 3.9 : 4.2;
+      let far = BEHIND[player.form];
       let high = player.form === "fox" ? 0.75 : 1;
       const mid = [player.pos.x, player.pos.z];
       if (house) {
@@ -72,16 +73,16 @@ export function createCamera(camera, place) {
         yaw += (Math.abs(sides[0]) < Math.abs(sides[1]) ? sides[0] : sides[1]) * near(1.6, dt);
         pitch += (0.12 - pitch) * near(1.2, dt);
       } else if (!input.looking && player.speed > 0.5) {
-        yaw += wrap(player.heading + Math.PI - yaw) * near(0.9, dt) * Math.min(1, player.speed / 4);
-        pitch += (0.2 - pitch) * near(0.6, dt);
+        yaw += wrap(player.heading + Math.PI - yaw) * near(BEHIND.turn, dt) * Math.min(1, player.speed / 4);
+        pitch += (0.2 - pitch) * near(BEHIND.tilt, dt);
       }
       if (partner) {
         mid[0] = lerp(mid[0], partner.pos.x, 0.42);
         mid[1] = lerp(mid[1], partner.pos.z, 0.42);
         high += 0.12;
       }
-      if (camera.aspect < 1) far *= 1.2;
-      dist += (far - dist) * near(2.4, dt);
+      if (camera.aspect < 1) far *= BEHIND.slim;
+      dist += (far - dist) * near(BEHIND.reach, dt);
       target.x += (mid[0] - target.x) * near(partner ? 3 : 9, dt);
       target.z += (mid[1] - target.z) * near(partner ? 3 : 9, dt);
       target.y += (player.pos.y * 0.55 + high - target.y) * near(6, dt);

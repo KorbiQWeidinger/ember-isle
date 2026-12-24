@@ -10,4 +10,3 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; col
 /* An ember that fills with light from below while the game loads */
 
 #trouble { z-index: 11; position: fixed; inset: auto 0 18%; text-align: center; font-size: 18px; }
-

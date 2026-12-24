@@ -5,6 +5,9 @@ const { clamp, lerp } = THREE.MathUtils;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const near = (rate, dt) => 1 - Math.exp(-rate * dt);
 
+/** How it follows her when nobody fights, the same in the whole game. */
+export const BEHIND = { hero: 4.1, fox: 3.9, slim: 1.15, turn: 0.9, tilt: 0.5, reach: 2 };
+
 export function createCamera(camera, place) {
   const target = new THREE.Vector3(0, 0.9, 20);
   const seat = new THREE.Vector3();
@@ -70,7 +73,7 @@ export function createCamera(camera, place) {
       time += dt;
       yaw -= input.turn;
       pitch = clamp(pitch + input.tilt, -0.05, 0.95);
-      let far = player.form === "fox" ? 3.9 : 4.1;
+      let far = BEHIND[player.form];
       let mix = 0;
       let high = player.form === "fox" ? 0.75 : 1.0;
       if (foe && fight) {
@@ -109,11 +112,11 @@ export function createCamera(camera, place) {
           pitch += ((foe.flying ? 0.02 : 0.24 - foe.high * 0.012) - pitch) * near(foe.flying ? 2 : 0.8, dt); // from below one sees that it flies
         }
       } else if (!input.looking && player.speed > 0.5) {
-        yaw += wrap(player.heading + Math.PI - yaw) * near(0.9, dt) * Math.min(1, player.speed / 4);
-        pitch += (0.2 - pitch) * near(0.5, dt);
+        yaw += wrap(player.heading + Math.PI - yaw) * near(BEHIND.turn, dt) * Math.min(1, player.speed / 4);
+        pitch += (0.2 - pitch) * near(BEHIND.tilt, dt);
       }
-      if (camera.aspect < 1) far *= 1.15;
-      dist += (far - dist) * near(2, dt);
+      if (camera.aspect < 1) far *= BEHIND.slim;
+      dist += (far - dist) * near(BEHIND.reach, dt);
       want.set(player.pos.x, player.pos.y * 0.55 + high, player.pos.z);
       if (foe && fight) {
         want.x += (foe.pos.x - want.x) * mix;

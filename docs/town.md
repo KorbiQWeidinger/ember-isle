@@ -32,6 +32,10 @@ Lines without ElevenLabs recordings keep their scene timing and remain silent.
 3. People: Meshy's skeleton (`rigging create` with the mixamo template), then `people.py <sheet>` carries movements over from characters that have them (`plain.mjs` unpacks those for Blender). The wolf: `wolf.py`.
 4. `gltf-transform meshopt --level medium` into `public/town/`, and an entry in `assets/town.json`. Look at the result: `pieces.cjs`, `moves.cjs`.
 
+## Walking and menu
+
+The same as in the final fight, one version of each: `src/boss/player.js`, `BEHIND` in `src/boss/camera.js`, `src/menu/` (`page.js` puts the markup into both pages). In the town she starts with four lumps of ice in the menu; the sword thaws when Kol gives it to her. While the menu is open the houses' pictures leave the graphics card (`stock.rest("town")`).
+
 ## Trying it out
 
 `node tools/town/look.cjs <folder> <views>` takes pictures without a graphics card; see the top of the file.

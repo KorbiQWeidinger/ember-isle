@@ -55,6 +55,10 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
     get move() {
       return shot?.name ?? null;
     },
+    /** It stays in the last pose of a move until something ends it. */
+    get held() {
+      return Boolean(shot?.hold);
+    },
     /** s into the move, in the clip's own time. */
     get time() {
       return shot?.time ?? 0;
