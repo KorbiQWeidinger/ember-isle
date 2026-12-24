@@ -3,7 +3,7 @@
 //   the cross takes one of her four things.
 // Keyboard: WASD, mouse looks, Space jumps, left button or J strikes, right button or Shift shield, F changes form, 1 to 4 take a thing, Esc opens the menu.
 // Touch: left half runs. Right half: drag looks, tap strikes, flick up jumps (again in the air: change form), hold is the shield.
-// Touching the heroine herself opens the ring of her four things (src/items/ring.js).
+// A thumb that rests on the heroine herself opens the ring of her four things (src/items/ring.js); a tap on her strikes like any other.
 import { createGamepad } from "../gamepad.js";
 
 const RADIUS = 52; // px from where the thumb landed to full speed
@@ -12,8 +12,10 @@ const FLICK = 22; // px upwards
 const STEEP = 0.55; // of the way sideways it has to go up as well: about 60 degrees from upright still count
 const DECIDE = 190; // ms in which a movement can still turn out to be a flick
 const HOLD = 260; // ms until a resting thumb raises the shield
+const REST = 350; // ms until one that rests on her opens the ring
+const CALM = 12; // px it may wander meanwhile
 
-/** ring: from src/items/ring.js. her(): where she is on the screen, { x, y, r } in px, or null while nothing can be chosen. */
+/** ring: from src/items/ring.js. her(): where she is on the screen, { x, y, r } in px, or null while there is nothing to choose. */
 export function createInput(el, { ring, her }) {
   const gamepad = createGamepad({ cross: false });
   const keys = new Set();
@@ -21,6 +23,7 @@ export function createInput(el, { ring, her }) {
   let stick = null;
   let look = null; // the right thumb
   let choosing = null; // the thumb that chooses a thing
+  let resting = null; // a thumb that landed on her: { id, x0, y0, t0 }, until it moves or is lifted
   let nudged = false; // the stick has already moved the choice in the menu
   let turn = 0;
   let tilt = 0;
@@ -45,10 +48,7 @@ export function createInput(el, { ring, her }) {
       return ring.touch(e.clientX, e.clientY);
     }
     const body = her();
-    if (body && Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.r) {
-      choosing = e.pointerId;
-      return ring.begin(body, e.clientX, e.clientY);
-    }
+    if (body && !resting && Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.r) resting = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp };
     if (e.clientX < innerWidth / 2 && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
     else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, mode: "open" };
   });
@@ -60,6 +60,7 @@ export function createInput(el, { ring, her }) {
       looked = 0;
       return;
     }
+    if (e.pointerId === resting?.id && Math.hypot(e.clientX - resting.x0, e.clientY - resting.y0) > CALM) resting = null;
     if (e.pointerId === choosing) ring.move(e.clientX, e.clientY);
     else if (e.pointerId === stick?.id) {
       let dx = e.clientX - stick.x0;
@@ -99,6 +100,7 @@ export function createInput(el, { ring, her }) {
       if (e.button === 2 || e.type !== "pointerup") mouseShield = false;
       return;
     }
+    if (e.pointerId === resting?.id) resting = null;
     if (e.pointerId === choosing) {
       choosing = null;
       if (e.type === "pointerup") ring.release();
@@ -114,6 +116,19 @@ export function createInput(el, { ring, her }) {
     }
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(type, end);
+
+  /** A thumb has rested on her long enough: it chooses now, and does nothing else any more. */
+  function rest() {
+    if (!resting || performance.now() - resting.t0 < REST) return;
+    const { id, x0, y0 } = resting;
+    resting = null;
+    const body = her();
+    if (!body || ring.open) return;
+    if (stick?.id === id) stick = null;
+    if (look?.id === id) look = null;
+    choosing = id;
+    ring.begin(body, x0, y0);
+  }
 
   const KEYS = { Space: "jump", KeyJ: "strike", KeyF: "change", KeyY: "change", Escape: "pause", KeyP: "pause", Enter: "accept", Digit1: "up", Digit2: "right", Digit3: "down", Digit4: "left", KeyQ: "last", KeyE: "next", KeyR: "move" };
   const WAYS = ["up", "right", "down", "left"];
@@ -139,6 +154,7 @@ export function createInput(el, { ring, her }) {
     rumble: gamepad.rumble,
     /** x and y: where to, y towards the camera. turn and tilt: of the camera, in radians. looking: the player steers the camera. */
     read(dt) {
+      rest();
       const pad = gamepad.read(dt);
       if (pad.used) device = "pad";
       let x = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
@@ -148,7 +164,7 @@ export function createInput(el, { ring, her }) {
         y *= Math.SQRT1_2;
       }
       if (!x && !y) ({ x, y } = stick ?? pad);
-      if (look?.mode === "open" && look.moved <= STILL && performance.now() - look.t0 > HOLD) look.mode = "shield";
+      if (look?.mode === "open" && look.moved <= STILL && performance.now() - look.t0 > HOLD && look.id !== resting?.id) look.mode = "shield";
       looked += dt;
       const has = (name, ...buttons) => pressed.has(name) || buttons.some((b) => pad.pressed.has(b));
       // One push of the stick is one step in the menu

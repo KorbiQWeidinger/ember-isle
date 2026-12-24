@@ -32,13 +32,14 @@ export function createStock(renderer) {
   let near = new Set(); // sets that should be there
   const kept = new Set(); // sets that stay from now on
   let hurry = true; // nobody is playing yet
+  const borrowed = new Set(); // sets that are kept only for the moment, while the world stands still
   let working = null;
 
   function keep(texture, blob, set = "always") {
     all.set(texture, { blob, set, here: false });
     return texture;
   }
-  const wanted = ({ set }) => set === "always" || kept.has(set) || near.has(set);
+  const wanted = ({ set }) => set === "always" || kept.has(set) || borrowed.has(set) || near.has(set);
 
   async function bring(texture, one) {
     const image = await unpack(one.blob, texture.flipY);
@@ -65,16 +66,23 @@ export function createStock(renderer) {
         next[1].here = true; // the fight goes on without it
       });
       step?.();
-      if (!hurry) await new Promise((done) => setTimeout(done, PAUSE));
+      if (!hurry && !borrowed.size) await new Promise((done) => setTimeout(done, PAUSE));
     }
   }
 
-  /** Off the graphics card. */
-  function away(texture, one) {
-    texture.dispose();
-    texture.source.data = null;
-    texture.version = 0;
-    one.here = false;
+  /** Takes what nobody wants any more off the graphics card. */
+  function clear() {
+    for (const [texture, one] of all) {
+      if (!one.here || wanted(one)) continue;
+      texture.dispose();
+      texture.source.data = null;
+      texture.version = 0;
+      one.here = false;
+    }
+  }
+  function bringAll(step) {
+    working = Promise.resolve(working).then(() => work(step));
+    return working;
   }
 
   return {
@@ -109,20 +117,28 @@ export function createStock(renderer) {
     /** These sets are needed now or soon, all others go. step: called after each picture. Returns a promise of all being there. */
     want(sets, step) {
       near = new Set(sets);
-      for (const [texture, one] of all) if (one.here && !wanted(one)) away(texture, one);
-      working = Promise.resolve(working).then(() => work(step));
-      return working;
+      clear();
+      return bringAll(step);
     },
     /** This set is needed too, and stays. */
     keep(set) {
       if (kept.has(set)) return;
       kept.add(set);
-      working = Promise.resolve(working).then(() => work());
+      bringAll();
+    },
+    /** This set is needed until it is given back. */
+    borrow(set) {
+      borrowed.add(set);
+      bringAll();
+    },
+    giveBack(set) {
+      borrowed.delete(set);
+      clear();
     },
     /** It need not stay any longer. */
     drop(set) {
       if (!kept.delete(set)) return;
-      for (const [texture, one] of all) if (one.here && !wanted(one)) away(texture, one);
+      clear();
     },
     /** Is all of this there? */
     has: (...sets) => [...all.values()].every((one) => one.here || !sets.includes(one.set)),
