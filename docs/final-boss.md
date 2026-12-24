@@ -7,7 +7,8 @@ The start page. Dusk before an ice temple: a stone golem guards the gate, and be
 3. **Dragon.** Breath, tail, wave and dive. Beaten, the dragon burns away, and morning comes into the hall.
 
 Dodge, then strike: enemies take full damage only while they catch their breath. Every hit the heroine takes turns her
-more to ice; at six she freezes and the chapter starts again. A burning bowl in the hall thaws her once. There are no bars
+more to ice; at six she freezes and the chapter starts again, but the
+enemy keeps half of his wounds. The shield, raised just before a shard lands, throws it back. A burning bowl in the hall thaws her once. There are no bars
 and no text: colour, sound and light tell everything.
 
 | | Controller | Keyboard and mouse |
@@ -22,7 +23,8 @@ and no text: colour, sound and light tell everything.
 
 `src/boss/story.js` leads through the chapters; enemies (`golem.js`, `rival.js`, `dragon.js` on `foe.js`) and story are
 generators in which each `yield` waits for the next frame. `place.js` builds the temple from
-`public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` colours them orange or ice.
+`public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` changes their own colours to orange or ice. Flames, ice and snow, also of the two
+transformations, are 3D models drawn by `pieces.js`; nothing is laid over the characters.
 
 `/?at=golem`, `/?at=rival` and `/?at=dragon` start at a chapter.
 

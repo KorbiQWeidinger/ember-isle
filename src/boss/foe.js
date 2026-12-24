@@ -39,10 +39,11 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
     },
     solid: () => (actor.root.visible ? [{ x: pos.x, z: pos.z, r: radius * 0.75 }] : []),
 
-    reset({ x, z, heading = 0, y = 0 }) {
+    /** keep: the share of his wounds that stays, when she tries again. */
+    reset({ x, z, heading = 0, y = 0, keep = 0 }) {
       pos.set(x, y, z);
       Object.assign(foe, { heading, speed: 0, open: false, ember: null, alive: false });
-      left = health;
+      left = health - (health - Math.max(left, 0)) * keep;
       shown = taken = 0;
       routine = null;
       actor.stop(0);

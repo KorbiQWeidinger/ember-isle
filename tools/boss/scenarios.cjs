@@ -18,10 +18,14 @@ const bot = `(boss, t) => {
     return near > 1.1 ? go(f.pos.x, f.pos.z) : { strike: every(0.1) };
   }
   if (window.careless) return { ...go(f.pos.x, f.pos.z), strike: every(0.4) };
-  // Keep away and jump over what comes
-  const want = 6.4 + f.high;
+  // Keep away and jump over what comes, at the moment it lands
+  const want = f === foes.golem ? 4.6 : 6.4 + f.high;
   const away = Math.atan2(dx, dz) + 0.5;
-  const jump = /slam|tail|dive/.test(f.actor.move ?? "") && !player.airborne && every(0.5);
+  const name = Object.keys(foes).find((n) => foes[n] === f);
+  const move = boss.cast[name].moves[f.actor.move];
+  if (window.seen !== f.actor.move) { window.seen = f.actor.move; window.from = t; }
+  const due = move?.hit ? t - window.from > move.hit / move.rate - 0.1 : true;
+  const jump = /slam|tail|dive/.test(f.actor.move ?? "") && due && !player.airborne && every(0.5);
   return { ...go(f.pos.x + Math.sin(away) * want, f.pos.z + Math.cos(away) * want), jump };
 }`;
 
@@ -64,7 +68,39 @@ const fox = `(boss, t) => {
   return { jump: once("a", 0.5) || once("b", 0.8) };
 }`;
 
+/** Tells of everything that hits her, in the console. */
+const tell = `(boss) => {
+  const hit = boss.player.hit;
+  boss.player.hit = (what) => {
+    const did = hit(what);
+    const move = boss.story.foe?.actor.move;
+    if (did) console.warn("HIT", did, move, "height", boss.player.pos.y.toFixed(2));
+    return did;
+  };
+}`;
+
+/** Stays beside the dragon and jumps over his tail (needs a clip called tail). */
+const overTail = `(boss, t) => {
+  const { player, story, cam } = boss;
+  const f = story.foe;
+  if (!f || story.watching) return {};
+  if (f.actor.move !== "tail") {
+    window.since = undefined;
+    const dx = f.pos.x - player.pos.x, dz = f.pos.z - player.pos.z;
+    const a = Math.atan2(dx, dz) - cam.yaw;
+    return Math.hypot(dx, dz) > 3.6 ? { x: Math.sin(a), y: Math.cos(a) } : {};
+  }
+  if (window.since === undefined) { window.since = t; window.jumped = false; console.warn("TAIL at", t.toFixed(2)); }
+  if (!window.jumped && t - window.since > boss.cast.dragon.moves.tail.hit / boss.cast.dragon.moves.tail.rate - 0.1) { window.jumped = true; return { jump: true }; }
+  return {};
+}`;
+
+/** Lifts the shield again and again towards the rival, so that some shards are caught at the right moment. */
+const mirror = `(boss, t) => ({ shield: t % 0.5 < 0.3 })`;
+
 module.exports = {
+  tail: { query: "at=dragon", seconds: 60, setup: tell, pilot: overTail, shots: [] },
+  mirror: { query: "at=rival", seconds: 40, setup: tell, pilot: mirror, shots: [] },
   fox: { query: "at=golem", seconds: 2.4, setup: "(boss) => boss.player.place(0, 15, 0.5)", pilot: fox, shots: [0.7, 0.86, 0.93, 1.05, 1.2, 1.35] },
   dragonform: { query: "at=rival", seconds: 12, pilot: quick, shots: [7.1, 8.4, 9.1, 9.55, 10.5, 11.3] },
   moves: { query: "at=golem", seconds: 7.5, setup: "(boss) => { boss.story.begin('golem', true); boss.step(1/60); boss.player.place(0, 15, 0.1); }", pilot: moves, shots: [0.3, 0.6, 0.7, 0.8, 0.95, 1.05, 1.2, 1.35, 1.5, 1.8, 2.7, 3.2, 5.15, 5.4, 6, 6.6] },

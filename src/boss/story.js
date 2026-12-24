@@ -7,6 +7,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { smoothstep, clamp } = THREE.MathUtils;
 const START = { x: 0, z: 21, turn: Math.PI };
 const GUARD = { x: 0, z: 5.5, heading: 0 };
+const KEPT = 0.5; // of an enemy's wounds stay when she has to try again
 const DAIS = { x: 0, y: 0.8, z: -28.2 }; // in front of her throne
 
 /** game: { player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
@@ -43,12 +44,12 @@ export function createStory(game, { golem, rival, dragon }) {
     if (on) player.calm();
   };
 
-  function outside() {
+  function outside(keep = 0) {
     place.gate = "shut";
     place.swing(0);
     place.fires = false;
     place.dawn = 0;
-    golem.reset(GUARD);
+    golem.reset({ ...GUARD, keep });
     golem.dark = true;
     golem.ember = 0;
     golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
@@ -67,7 +68,7 @@ export function createStory(game, { golem, rival, dragon }) {
 
   const CHAPTERS = {
     *golem({ again = false }) {
-      outside();
+      outside(again ? KEPT : 0);
       player.place(START.x, again ? 15 : START.z, START.turn);
       cam.place(player);
       sound.music = "music-court";
@@ -159,7 +160,7 @@ export function createStory(game, { golem, rival, dragon }) {
       }
       place.gate = "inside";
       place.dawn = 0;
-      rival.reset(again ? { x: 0, z: HALL.z - 5 } : { ...DAIS });
+      rival.reset(again ? { x: 0, z: HALL.z - 5, keep: KEPT } : { ...DAIS });
       rival.skin.gone.value = 0;
       rival.actor.root.visible = true;
       foe = rival;
@@ -286,7 +287,7 @@ export function createStory(game, { golem, rival, dragon }) {
         rival.actor.root.visible = false;
         player.place(0, HALL.z + 9, Math.PI);
         cam.place(player);
-        dragon.reset({ x: 0, z: HALL.z - 3 });
+        dragon.reset({ x: 0, z: HALL.z - 3, keep: KEPT });
         foe = dragon;
         sound.music = "music-dragon";
         lookOn(true);

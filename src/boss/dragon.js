@@ -45,9 +45,9 @@ export function createDragon(game, cast, { onDown }) {
     sound.play("dragon-tail", { at: foe.pos });
     fx.mist(foe.pos, 20, 5, 0.6);
     let done = false;
-    yield* foe.wait(0.42, (k) => {
+    yield* foe.wait(0.34, (k) => {
       if (spins) foe.heading = from + k * Math.PI * 2;
-      if (!done && Math.hypot(player.pos.x - foe.pos.x, player.pos.z - foe.pos.z) < 5.2 && player.pos.y < 0.45) done = Boolean(player.hit({ from: foe.pos, heavy: true, block: false }));
+      if (!done && Math.hypot(player.pos.x - foe.pos.x, player.pos.z - foe.pos.z) < 5.2 && player.pos.y < 0.25) done = Boolean(player.hit({ from: foe.pos, heavy: true, block: false }));
     });
     if (spins) foe.heading = from;
   }
