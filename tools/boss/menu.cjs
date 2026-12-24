@@ -38,22 +38,44 @@ async function tryAll() {
   player.hit = () => null; // nobody hits her while the fingers are tried
 
   let [x, y] = her();
-  finger("pointerdown", x, y);
-  is("a touch on her opens the ring", ring.open);
-  finger("pointermove", x + 60, y);
-  finger("pointerup", x + 60, y);
+  const struck = () => boss.cast.hero.actor.move?.startsWith("slash");
+  /** A thumb comes down on her and stays there. */
+  const rest = async () => {
+    [x, y] = her();
+    finger("pointerdown", x, y);
+    await new Promise((done) => setTimeout(done, 400));
+    await go(0.02);
+  };
+  await rest();
+  is("with one thing there is nothing to choose", !ring.open);
+  finger("pointerup", x, y);
+  belt.find("bow");
+  await go(0.6);
+  let blows = 0;
+  for (let i = 0; i < 6; i++) {
+    x = Math.max(her()[0], innerWidth / 2 + 1); // the half of the striking thumb
+    y = her()[1];
+    finger("pointerdown", x, y);
+    await go(0.05);
+    finger("pointerup", x, y);
+    await go(0.05);
+    blows += !ring.open && struck();
+    await go(0.7);
+  }
+  is("six quick taps on her are six blows", blows === 6);
+  await rest();
+  is("a thumb that rests on her opens the ring", ring.open && !player.blocking);
+  finger("pointermove", x, y + 60);
+  finger("pointerup", x, y + 60);
   is("what is still frozen cannot be taken", !ring.open && belt.hand === "sword");
   await go(0.6);
   is("the picture goes back to its place", !camera.view?.enabled);
-  belt.find("bow");
-  [x, y] = her();
-  finger("pointerdown", x, y);
+  await rest();
   finger("pointermove", x + 60, y);
   finger("pointerup", x + 60, y);
   is("a slide to the right takes the bow", belt.hand === "bow");
   await go(0.6);
-  [x, y] = her();
-  finger("pointerdown", x, y);
+  await rest();
   finger("pointerup", x, y);
   is("without a slide the ring stays", ring.open);
   await go(0.3);
@@ -115,6 +137,8 @@ async function screen(browser, port, name) {
     await page.evaluate(async () => {
       const [x, y] = her();
       finger("pointerdown", x, y);
+      await new Promise((done) => setTimeout(done, 400));
+      await go(0.02);
       finger("pointermove", x, y - 40);
       await go(0.7);
     });

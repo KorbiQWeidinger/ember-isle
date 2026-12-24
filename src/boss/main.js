@@ -175,7 +175,7 @@ async function start() {
   const ring = createRing({ belt, models });
   over.scene = ring.scene;
   over.camera = ring.camera;
-  const input = createInput(renderer.domElement, { ring, her: whereSheIs });
+  const input = createInput(renderer.domElement, { ring, her: () => (belt.slots.filter((id) => id && belt.strength(id)).length > 1 ? whereSheIs() : null) });
   const cam = createCamera(camera, place);
   const { rumble } = input;
   const player = createPlayer({ ...cast, place, fx, sound, rumble, onCold: (cold) => cold >= 2 && stock.keep("frozen") });

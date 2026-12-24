@@ -20,8 +20,8 @@ and no text: colour, sound and light tell everything.
 | Take one of her four things | the cross | 1, 2, 3, 4 |
 | Menu | Menu | Esc |
 
-On a touch screen the left thumb runs; the right one looks, taps to strike, flicks up to jump and holds for the shield. A touch on the
-heroine herself slows time and lets her four things float around her: slide towards one and let go. A dim ember in the corner opens the menu.
+On a touch screen the left thumb runs; the right one looks, taps to strike, flicks up to jump and holds for the shield. A thumb that
+rests on the heroine herself for 0.35 s, once she has more than one thing, slows time and lets her four things float around her: slide towards one and let go. A dim ember in the corner opens the menu.
 
 ## Items and menu
 
