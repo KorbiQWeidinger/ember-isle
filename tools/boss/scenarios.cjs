@@ -237,6 +237,12 @@ module.exports = {
   soarlong: { query: "at=dragon", seconds: 60, setup: hunt, pilot: archer(false), shots: every(4, 56, 4) },
   mash: { seconds: 100, setup: count, pilot: mash, shots: [], quiet: true },
   flicker: { seconds: 30, setup: count, pilot: flicker, shots: [], quiet: true },
+  calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
+    const d = new boss.THREE.Vector3(); boss.camera.getWorldDirection(d); const f = boss.story.foe;
+    if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
+    window.dir = d;
+    if (Math.abs(t - 59.9) < 0.01) { const s = [...window.vs].sort((a, b) => a - b); console.warn("CALM", s.length, "deg/s median", s[s.length >> 1].toFixed(0), "95%", s[Math.floor(s.length * 0.95)].toFixed(0), "99%", s[Math.floor(s.length * 0.99)].toFixed(0), "most", s.at(-1).toFixed(0), "jerks", window.jerks ?? 0); }
+    return (${bot})(boss, t); }` },
   counted: { seconds: 60, setup: count, pilot: counted, shots: [], quiet: true },
   frost_hero: { query: "at=golem", seconds: 14, pilot: frost("hero"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
   frost_fox: { query: "at=golem", seconds: 14, pilot: frost("fox"), shots: [1, 2.9, 4.8, 6.7, 8.6, 10.5, 11.2, 11.9] },
