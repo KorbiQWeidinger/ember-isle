@@ -364,11 +364,12 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       pos.x = best.x;
       pos.z = best.z;
     },
-    /** How much of the way from `from` to `to` a camera can go before it meets a wall, 0 to 1. */
-    clearView(from, to) {
+    /** How much of the way from `from` to `to` is free before a wall, 0 to 1. through: for the camera, which may leave the hall, see cut. */
+    clearView(from, to, through = false) {
       const free = (x, z) => {
-        if (inside) return within(HALL, x, z, HALL.r + 5.4); // through the walls, see cut; there the floor ends
+        if (inside && through) return within(HALL, x, z, HALL.r + 5.4); // there the floor ends
         for (const s of tall) if (Math.hypot(x - s.x, z - s.z) < s.r) return false;
+        if (inside) return within(HALL, x, z, HALL.r + 0.5);
         if (z > 1.2 || !open) return z > 1.2 && (z > COURT.z || within(COURT, x, z, COURT.r + 1.5)); // open air behind her
         return within(HALL, x, z, HALL.r + 0.5) || (Math.abs(x) < PASSAGE.half + 0.1 && z > PASSAGE.to);
       };
