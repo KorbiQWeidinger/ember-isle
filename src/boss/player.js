@@ -101,7 +101,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     hero.nock(bowAt);
     view(sight);
     if (quick) sight.y = Math.max(sight.y, 0.02);
-    after = arrows.aim(bowAt, sight, foe, quick ? Math.PI : foe?.aloft ? 1 : 0.6);
+    after = arrows.aim(bowAt, sight, foe, quick ? Infinity : foe?.aloft ? 1.2 : 0.6);
     // Nothing there: the camera looks down on her, the arrow flies a little higher
     if (after === null) sight.set(sight.x, sight.y + 0.16, sight.z).normalize();
   }

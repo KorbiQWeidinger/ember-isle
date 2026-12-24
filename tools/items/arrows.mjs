@@ -68,7 +68,10 @@ for (const fps of [20, 60, 120]) {
   arrows.shoot(from, before);
   fly(arrows, foe, 60, 2);
   is("and misses", foe.shots.length === 0);
-  is("a quick shot turns to him from anywhere", arrows.aim(from, dir, foe, Math.PI) !== null);
+  is("a quick shot turns to him from anywhere", arrows.aim(from, dir, foe, Infinity) !== null);
+  const now = foe.targets()[1];
+  const steep = V(now.x, -30, now.z).normalize();
+  is("a camera that looks down steeply does not spoil her aim", arrows.aim(from, steep, foe, 1.2) !== null && steep.y > 0);
 }
 {
   const { arrows } = world({ bowls: [{ x: 0, z: 3, fire: 1 }] });

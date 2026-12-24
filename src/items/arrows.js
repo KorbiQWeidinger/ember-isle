@@ -117,7 +117,7 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
     },
     /**
      * Turns her aim a little towards what she most likely means. from: the bow. dir: length 1, becomes the way to shoot.
-     * keen: rad within which a target draws it; Math.PI for a quick shot without aiming. Returns the target's key for shoot(), or null.
+     * keen: rad to the left and right within which a target draws it; Infinity for a quick shot without aiming. Returns the target's key for shoot(), or null.
      */
     aim(from, dir, foe, keen = KEEN) {
       let best = null;
@@ -125,7 +125,9 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
       targetsOf(foe).forEach((t, i) => {
         if (t.name?.startsWith("wing")) return; // they beat too fast, and an arrow does little there
         want.set(t.x - from.x, middleOf(t) - from.y, t.z - from.z);
-        const off = want.angleTo(dir);
+        // The camera looks down on her from behind, more or less steeply: only its left and right say whom she means
+        const turn = Math.atan2(want.x, want.z) - Math.atan2(dir.x, dir.z);
+        const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) + 0.05 * want.angleTo(dir);
         if (off < least) [best, least] = [{ t, key: t.name ?? i }, off];
       });
       if (!best) return null;
