@@ -135,6 +135,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const solids = []; // { x, z, r }
   const stones = []; // materials whose ice thaws at the end
   const thaw = { value: 0 };
+  // The camera may stand outside the hall: what the wall between it and her is made of is then left out
+  const cut = { value: 0 };
+  const cutFar = { value: 0 }; // m in front of the camera, up to there
   let mountains = null;
   let emblem = null;
   const seen = new Set();
@@ -148,10 +151,23 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       stones.push(material);
       if (material.map) material.map.anisotropy = 8;
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.thaw = thaw;
+        Object.assign(shader.uniforms, { thaw, cut, cutFar });
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float cut, cutFar;\nvarying float gone;")
+          .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
+            // Always the whole piece, never a slice of it
+            vec4 stands = vec4(0.0, 0.0, 0.0, 1.0);
+            #ifdef USE_INSTANCING
+              stands = instanceMatrix * stands;
+            #endif
+            stands = modelMatrix * stands;
+            float away = -(viewMatrix * stands).z;
+            gone = distance(stands.xz, vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)})) > 10.2 ? cut * (1.0 - smoothstep(cutFar - 0.6, cutFar, away)) : 0.0;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform float thaw;\nvec3 pieceLight;")
-          .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+          .replace("#include <common>", "#include <common>\nuniform float thaw;\nvarying float gone;\nvec3 pieceLight;")
+          .replace("#include <map_fragment>", /* glsl */ `
+            if (gone > 0.0 && gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+            #include <map_fragment>
             {
               vec3 c = diffuseColor.rgb;
               float top = max(c.r, max(c.g, c.b));
@@ -271,6 +287,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const shining = [...stones.filter((m) => m.emissiveMap), emblem].filter(Boolean).map((material) => ({ material, power: material === emblem ? 0.3 : 0.95 }));
   const [COLD, WARM] = [new THREE.Color(0.06, 0.62, 0.8), new THREE.Color(1.0, 0.33, 0.05)];
 
+  const spot = new THREE.Vector3();
   let open = false; // may she pass the gate?
   let inside = false; // the gate has shut behind her
   let dawn = 0;
@@ -350,8 +367,8 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
     /** How much of the way from `from` to `to` a camera can go before it meets a wall, 0 to 1. */
     clearView(from, to) {
       const free = (x, z) => {
+        if (inside) return within(HALL, x, z, HALL.r + 5.4); // through the walls, see cut; there the floor ends
         for (const s of tall) if (Math.hypot(x - s.x, z - s.z) < s.r) return false;
-        if (inside) return within(HALL, x, z, HALL.r + 0.5);
         if (z > 1.2 || !open) return z > 1.2 && (z > COURT.z || within(COURT, x, z, COURT.r + 1.5)); // open air behind her
         return within(HALL, x, z, HALL.r + 0.5) || (Math.abs(x) < PASSAGE.half + 0.1 && z > PASSAGE.to);
       };
@@ -371,6 +388,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
         snow.material.emissive.lerpColors(FLAKE.shine, FLAKE.glow, dawn);
       }
       thaw.value = dawn;
+      const away = Math.hypot(camera.position.x - HALL.x, camera.position.z - HALL.z);
+      cut.value = inside || dawn > 0 ? smoothstep(away, 10.4, 11.4) : 0;
+      if (cut.value) cutFar.value = -spot.set(focus.x, focus.y + 0.7, focus.z).applyMatrix4(camera.matrixWorldInverse).z - 0.1;
       for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(material === emblem ? power * (1 - 0.65 * smoothstep(dawn, 0, 0.3)) : power); // half way the emblem would be white and blind
       mountains?.color.setRGB(1, lerp(1, 0.74, dawn), lerp(1, 0.52, dawn));
       if (mountains) mountains.opacity = lerp(1, 0.75, dawn);

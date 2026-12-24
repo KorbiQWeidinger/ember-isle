@@ -131,7 +131,8 @@ export function createCamera(camera, place) {
       }
       // In a fight it climbs up the wall instead of coming so close that it sees neither of the two
       const flat = Math.hypot(seat.x - target.x, seat.z - target.z);
-      const rise = foe && fight ? Math.max(0, target.y + Math.sqrt(Math.max(0, (dist * 0.85) ** 2 - flat * flat)) - seat.y) : 0;
+      const steep = target.y + flat * 0.75 - seat.y; // not so high that only the tops of their heads are left
+      const rise = foe && fight ? Math.max(0, Math.min(steep, target.y + Math.sqrt(Math.max(0, (dist * 0.85) ** 2 - flat * flat)) - seat.y)) : 0;
       climb += (rise - climb) * near(rise > climb ? 5 : 2.5, dt);
       seat.y += climb;
       // Over a fire, not through it
