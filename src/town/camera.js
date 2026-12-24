@@ -17,10 +17,21 @@ export function createCamera(camera, place) {
   let pitch = 0.2;
   let dist = 4.4;
   let short = 1;
+  let raised = 0; // m, where the ground rises behind her
   let scene = null;
   let lead = 0;
   let trauma = 0;
   let time = 0;
+
+  /** How much higher it has to be to look down over the ground behind her, which may be a flight of stairs. */
+  function rise() {
+    let most = 0;
+    if (!place.houses.inside) for (const k of [0.35, 0.6, 0.8, 1]) {
+      const ground = place.top(lerp(target.x, seat.x, k), lerp(target.z, seat.z, k));
+      if (ground < target.y + 3) most = Math.max(most, (ground + 0.85 - lerp(target.y, seat.y, k)) / k); // a cliff is a wall, not a slope
+    }
+    return Math.min(most, 3.2);
+  }
 
   return {
     get yaw() {
@@ -32,6 +43,8 @@ export function createCamera(camera, place) {
       dist = place.houses.inside ? 6.4 : BEHIND.hero;
       target.set(player.pos.x, player.ground + 0.95, player.pos.z);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+      raised = rise();
+      seat.y += raised;
       short = place.houses.inside ? 1 : place.clearView(target, seat);
       scene = null;
       lead = 0;
@@ -62,7 +75,7 @@ export function createCamera(camera, place) {
       if (house) {
         far = 6.4;
         // Looks in over the front; a little to both sides is allowed
-        const off = wrap(house.turn - yaw);
+        const off = wrap(-yaw);
         yaw += (input.looking ? off - clamp(off, -0.6, 0.6) : off) * near(3.5, dt);
         pitch += (0.62 - pitch) * near(input.looking ? 0.3 : 3, dt);
       } else if (partner && !input.looking) {
@@ -87,6 +100,8 @@ export function createCamera(camera, place) {
       target.z += (mid[1] - target.z) * near(partner ? 3 : 9, dt);
       target.y += (player.ground + player.pos.y * 0.55 + high - target.y) * near(6, dt);
       seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+      raised += (rise() - raised) * near(5, dt);
+      seat.y += raised;
       const clear = house ? 1 : place.clearView(target, seat);
       short += (clear - short) * near(clear < short ? 18 : 3, dt);
       if (short < 0.999) {

@@ -82,7 +82,7 @@ async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
   const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
-  const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
+  const SHEETS = ["house-1", "house-2", "plants", "woods", "indoors", "outdoors", "gorge-inn", "gorge-hall", "gorge-mill", "gorge-rocks", "gorge-bridge", "gorge-floor", "gorge-things"];
   all = 7 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
   const picture = async (url, set) => {
     const t = await stock.picture(url, set);
@@ -190,7 +190,6 @@ async function start() {
   let held = null; // { yaw, x, y }: the stick still means what it meant before the door, until it is let go
   function pass(dt) {
     const { houses } = place;
-    if (houses.shut && !houses.inside) houses.keepOut(player.pos);
     if (!passage && !story.watching && !houses.shut) {
       const door = houses.crossing(player.pos, player.heading);
       if (door && player.speed > 0.4) {
@@ -205,10 +204,10 @@ async function start() {
       const { house, to } = passage;
       houses.enter(to);
       const at = to ? house.hall : house.out;
-      player.place(at.x, at.z, house.turn + (to ? Math.PI : 0));
+      player.place(at.x, at.z, to ? Math.PI : house.turn);
       houses.arrive(player.pos);
       held = { yaw: cam.yaw, x: 0, y: 0 };
-      cam.place(player, to ? house.turn : undefined);
+      cam.place(player, to ? 0 : undefined);
     }
     const dark = passage.there ? 1 - (passage.time - DOOR * 1.4) / DOOR : passage.time / DOOR;
     if (passage.there && dark <= 0) passage = null;
@@ -293,7 +292,7 @@ async function start() {
     if (sabri.visible) sabriMoves.update(dt);
     fx.update(dt);
     cam.update(real, { player, input: wishes, partner: crowd.partner });
-    place.update(dt, camera, player.pos, crowd.people, fx.pieces);
+    place.update(dt, camera, player.pos, fx.pieces);
     fx.pieces.flush(dt);
     const veiled = Math.max(veil.dark, door);
     if (veiled !== veil.shown) $("veil").style.opacity = veil.shown = veiled;

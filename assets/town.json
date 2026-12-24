@@ -29,13 +29,6 @@
       ]
     },
     {
-      "picture": "project files, opening/town/sheets/ground.png",
-      "meshy": "task 01a2a733-ccba-759c-abca-0910f0647d6b",
-      "files": [
-        "public/town/ground.glb"
-      ]
-    },
-    {
       "picture": "project files, opening/town/sheets/plants.png",
       "meshy": "task 01a2a733-cddd-7127-baf9-9f2adde42ea3",
       "files": [
@@ -114,7 +107,7 @@
       "shape": "PlaneGeometry",
       "count": 1,
       "as": "carrier",
-      "why": "flat ground under Meshy's meadow and earth pictures"
+      "why": "ground under Meshy's meadow and earth pictures; it follows the heights of levels.js, and Meshy's cliffs, turf and cobbles lie on it where one walks"
     },
     {
       "file": "src/town/ground.js",

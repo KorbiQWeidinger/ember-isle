@@ -1,6 +1,8 @@
 // Trees, stones and tufts of grass. Every kind is one model in up to three levels of detail, chosen by distance.
 import * as THREE from "three";
-import { CLEARING, PATH, TOWN } from "./plan.js";
+import { onStairs } from "./gorge.js";
+import { topAt, offGround, offStream } from "./levels.js";
+import { GATE, RIDGE } from "./plan.js";
 
 const NEAR = 12; // m with every leaf
 const FAR = 42;
@@ -13,25 +15,7 @@ function random(seed) {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
-const { hypot, abs, max, min, PI } = Math;
-
-/** m to the edge of the way through the woods; below 0 is on it. */
-export function offPath(x, z) {
-  let best = hypot(x - CLEARING.x, z - CLEARING.z) - CLEARING.r;
-  for (let i = 1; i < PATH.length; i++) {
-    const [ax, az, ar] = PATH[i - 1];
-    const [bx, bz, br] = PATH[i];
-    const k = min(1, max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
-    best = min(best, hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k) - (ar + (br - ar) * k));
-  }
-  return best;
-}
-/** m to the town wall; below 0 is in the town. */
-export function offTown(x, z) {
-  const qx = abs(x - TOWN.x) - TOWN.halfX + TOWN.round;
-  const qz = abs(z - TOWN.z) - TOWN.halfZ + TOWN.round;
-  return hypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0) - TOWN.round;
-}
+const { hypot, abs, min, PI } = Math;
 
 /** Every plant and stone: { kind, x, z, turn, size, r }, r being the radius nobody walks through. */
 export function planWoods() {
@@ -39,25 +23,26 @@ export function planWoods() {
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   const items = [];
   const put = (kind, x, z, size, r) => items.push({ kind, x, z, size, r, turn: rnd() * PI * 2 });
-  // Trees: thick beside the way, thinner further out, none in front of the town
-  for (let tries = 0, n = 0; n < 420 && tries < 30000; tries++) {
-    const [x, z] = [(rnd() - 0.5) * 150, -58 + rnd() * 185];
-    const path = offPath(x, z);
-    const town = offTown(x, z);
-    if (path < 1.2 || town < 4) continue;
-    if (z < 50 && abs(x) < 9 + (z - 30) * 0.4 && z > 28) continue; // the view of the gate
-    if (rnd() > (path < 10 ? 1 : path < 26 ? 0.4 : 0.16) + (town < 14 ? 0.2 : 0)) continue;
-    const golden = rnd() < 0.5 + (z - 30) * 0.004;
+  // Trees on the slopes on both sides, thick near the houses, thinner towards the mountains
+  for (let tries = 0, n = 0; n < 300 && tries < 30000; tries++) {
+    const [x, z] = [(rnd() - 0.5) * 150, -62 + rnd() * 150];
+    const off = offGround(x, z);
+    const water = offStream(x, z);
+    if (off < 2.6 || water < 5) continue;
+    if (z > 20 && abs(x - GATE.x) < 5.5 + (z - 20) * 0.12) continue; // the view along the road
+    if (z < -28 && abs(x - RIDGE.x) < 9) continue; // and of the ridge
+    if (rnd() > (off < 16 ? 0.9 : off < 34 ? 0.45 : 0.2)) continue;
+    const golden = rnd() < 0.4 + z * 0.006;
     const space = golden ? 3.8 : 2.7;
     if (items.some((p) => hypot(p.x - x, p.z - z) < space)) continue;
     put(golden ? "tree" : "conifer", x, z, golden ? 0.8 + rnd() * 0.45 : 0.75 + rnd() * 0.65, 0.6);
     n++;
   }
-  for (let tries = 0, n = 0; n < 90 && tries < 4000; tries++) {
-    const [x, z] = [-32 + rnd() * 62, 36 + rnd() * 74];
-    const path = offPath(x, z);
-    if (path < -0.4 || path > 3 || items.some((p) => hypot(p.x - x, p.z - z) < 1.7)) continue;
-    const kind = pick(["rock", "bush", "rock", "log", "bush"]);
+  for (let tries = 0, n = 0; n < 80 && tries < 4000; tries++) {
+    const [x, z] = [(rnd() - 0.5) * 60, -30 + rnd() * 74];
+    const off = offGround(x, z);
+    if (off < 0.9 || off > 7 || offStream(x, z) < 3.4 || items.some((p) => hypot(p.x - x, p.z - z) < 1.7)) continue;
+    const kind = pick(["rock", "bush", "bush", "log", "bush"]);
     put(kind, x, z, 0.6 + rnd() * 0.6, kind === "log" ? 1 : 0.7);
     n++;
   }
@@ -71,11 +56,10 @@ function plants(ground, trees, houses) {
   const put = (kind, x, z, size) => items.push({ kind, x, z, turn: rnd() * PI * 2, size, r: 0 });
   const patch = (x, z) => Math.sin(x * 0.31 + Math.sin(z * 0.23) * 1.7) + Math.sin(z * 0.37 + x * 0.11) * 0.9; // -2 to 2
   for (let i = 0; i < 40000 && items.length < 5200; i++) {
-    const [x, z] = [-36 + rnd() * 72, -28 + rnd() * 138];
-    const inTown = offTown(x, z) < -0.5;
-    if (!inTown && (offPath(x, z) > 9 || offTown(x, z) < 0.6)) continue;
+    const [x, z] = [-30 + rnd() * 60, -32 + rnd() * 78];
+    if (offGround(x, z) > 9 || offStream(x, z) < 2.8) continue;
     const bare = ground.bare(x, z);
-    if (bare > 0.42 || houses.at(x, z, 0.25)) continue;
+    if (bare > 0.42 || onStairs(x, z) || houses.covers(x, z, 0.25)) continue;
     const thick = patch(x, z);
     if (rnd() > 0.55 + thick * 0.22) continue;
     const kind = rnd();
@@ -86,11 +70,11 @@ function plants(ground, trees, houses) {
     else if (kind < 0.965) put("fern", x, z, 0.8 + rnd() * 0.7);
     else put("leaves", x, z, 0.7 + rnd() * 0.7);
   }
-  // Under the golden trees, and blown over the square
-  for (const tree of trees) if (tree.kind === "tree" && offPath(tree.x, tree.z) < 8) for (let i = 0; i < 4; i++) put("leaves", tree.x + (rnd() - 0.5) * 5, tree.z + (rnd() - 0.5) * 5, 0.8 + rnd() * 0.8);
+  // Under the golden trees, and blown over the ledges
+  for (const tree of trees) if (tree.kind === "tree" && offGround(tree.x, tree.z) < 8) for (let i = 0; i < 4; i++) put("leaves", tree.x + (rnd() - 0.5) * 5, tree.z + (rnd() - 0.5) * 5, 0.8 + rnd() * 0.8);
   for (let i = 0; i < 46; i++) {
-    const [x, z] = [(rnd() - 0.5) * 24, -13 + rnd() * 40];
-    if (!houses.at(x, z, 0.3)) put("leaves", x, z, 0.5 + rnd() * 0.4);
+    const [x, z] = [(rnd() - 0.5) * 40, -24 + rnd() * 44];
+    if (offGround(x, z) < -0.3 && !houses.covers(x, z, 0.3)) put("leaves", x, z, 0.5 + rnd() * 0.4);
   }
   return items;
 }
@@ -139,7 +123,7 @@ export function createWoods(scene, kit, ground, houses) {
     };
     const meshes = levels.map((level) => make(level));
     const spots = list.map((item) => {
-      const at = new THREE.Matrix4().compose(new THREE.Vector3(item.x, item.r > 0.6 ? -0.12 : -0.04, item.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), item.turn), new THREE.Vector3().setScalar(item.size));
+      const at = new THREE.Matrix4().compose(new THREE.Vector3(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), item.turn), new THREE.Vector3().setScalar(item.size));
       const shades = tints[item.kind];
       return { item, at, tint: shades && new THREE.Color(shades[Math.floor(item.turn * 97) % shades.length]) };
     });

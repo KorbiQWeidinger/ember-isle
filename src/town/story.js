@@ -8,13 +8,17 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 const HOOK = HOOKS.find((h) => h.empty);
 const ENOUGH = 5; // conversations until the feast can begin
-const BURN = ["street-1", "street-4", "back-1", "back-2"]; // houses that burn in the attack
-const FORGE = { x: 11.4, z: 1.2 }; // where Kol stands in front of it
+const BURN = ["mill", "workshop"]; // houses that burn in the attack
+const FORGE = { x: 9.9, z: -5.6 }; // where Kol stands in front of it
 
 /** game: { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can }. leave(): on to the final fight. */
 export function createStory(game, leave) {
   const { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can } = game;
   const { houses } = place;
+  /** A place for the camera: y from the ground there. */
+  const W = (x, y, z) => V(x, y + place.floor(x, z), z);
+  /** The same before a house: m to its side and ahead of its front, y from its foot. */
+  const before = (house, side, ahead, y = 0) => house.front(side, house.half[1] + ahead).setY(house.y + y);
   const { stock } = game;
   let routine = null;
   let dt = 0;
@@ -73,11 +77,12 @@ export function createStory(game, leave) {
     cam.show(null);
     lookOn(false);
   }
+  const flat = ({ x, z }) => [x, z];
   const looksAt = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 
   const HOME = place.last.userData.home; // where the last lantern belongs
   function hangLast() {
-    place.last.position.set(HOME.x, HOME.y, HOME.z);
+    place.last.position.copy(W(HOME.x, HOME.y, HOME.z));
     place.last.rotation.y = HOME.turn;
     place.last.scale.setScalar(1);
   }
@@ -86,10 +91,10 @@ export function createStory(game, leave) {
   function gather() {
     crowd.stop();
     crowd.quiet = true;
-    const ring = [["halvard", -3.6, -7.6], ["maja", 3.6, -8.4], ["kol", 6.4, -6.6], ["ferenc", -6.2, -5.4], ["town-1", 5.6, -3.8], ["town-2", 7.6, -4.4], ["town-3", -7.6, -3.2], ["town-4", -5.4, -9.4]];
+    const ring = [["halvard", -1.7, -5.3], ["maja", 3.5, -4.9], ["kol", 4.8, -2.1], ["ferenc", -3.5, -4.3], ["town-1", 5.5, 0.2], ["town-2", 3.4, -0.4], ["town-3", -2.6, -2.7], ["town-4", -4.6, -2.4]];
     for (const [id, x, z] of ring) crowd.put(id, x, z, looksAt(x, z, HOOK.x, HOOK.z));
-    crowd.put("berta", HOOK.x - 1.4, HOOK.z + 1.5, 0.4);
-    crowd.put("jory", 0.9, 26.6, Math.PI);
+    crowd.put("berta", HOOK.x - 1.2, HOOK.z + 0.9, 0.7);
+    crowd.put("jory", GATE.x + 0.9, GATE.z - 3.2, Math.PI);
   }
   /** The first time she comes out of the door: the town lies before her. */
   function* stepOut() {
@@ -121,7 +126,7 @@ export function createStory(game, leave) {
     place.last.userData.cold(true);
     lampsOut();
     for (const p of crowd.people) p.gone = true;
-    Object.assign(crowd.put("jory", 0.9, 25, 0), { lying: 1 });
+    Object.assign(crowd.put("jory", GATE.x + 0.9, GATE.z - 4.6, 0), { lying: 1 });
     crowd.put("kol", FORGE.x, FORGE.z, -1.9);
     for (const id of BURN) place.burn(id, 1);
     burnt();
@@ -135,10 +140,10 @@ export function createStory(game, leave) {
       const [bed, floor] = [at(BED.x, BED.z, BED.high), at(BED.x, 0.7)];
       crowd.quiet = true;
       lookOn(true);
-      player.place(bed.x, bed.z, home.turn);
+      player.place(bed.x, bed.z, 0);
       player.rest = bed.clone();
       player.pose("knockdown", { from: 1.05, hold: true, fade: 0 });
-      cam.place(player, home.turn);
+      cam.place(player, 0);
       cam.show({ from: at(0.5, 1.5, 1.9), at: at(-1.9, -1.2, 0.6), rate: 0.4 }, true);
       if (voice.hasOpening) {
         veil.dark = 1;
@@ -179,7 +184,9 @@ export function createStory(game, leave) {
       keeper.lines = keeper.lines.slice(0, soup); // he says it when she has come back from her memory
       let remembered = false;
       crowd.greets = true;
-      while (crowd.heard < ENOUGH || crowd.partner || far(HOOK.x, HOOK.z) > 9 || houses.inside) {
+      let patience = 90; // s until it goes on without her having been at the inn
+      while (crowd.heard < ENOUGH || crowd.partner || far(HOOK.x, HOOK.z) > 4.5 || houses.inside || !(remembered || patience < 0)) {
+        if (crowd.heard >= ENOUGH) patience -= dt;
         if (!remembered && keeper.next >= keeper.lines.length && !crowd.partner && far(table.x, table.z) < 2.6) {
           remembered = true;
           yield* CHAPTERS.memory();
@@ -214,7 +221,7 @@ export function createStory(game, leave) {
       const friend = stand("sabri", -1.95, -0.15, -3.6, 0.5);
       stand("ferenc", -4.75, 0.3, -2, 0.3);
       const seat = at(-3.3, 1.75);
-      player.place(seat.x, seat.z, inn.turn + Math.PI);
+      player.place(seat.x, seat.z, Math.PI);
       cam.show({ from: at(-0.6, 2.35, 1.75), at: at(-3.1, 0.1, 1.15), rate: 0.25 }, true);
       yield* dark(0, 1.2);
       yield* say("mem-1", smith);
@@ -257,12 +264,12 @@ export function createStory(game, leave) {
       gather();
       place.hour = 1;
       place.gate = 0;
-      player.place(HOOK.x + 0.7, HOOK.z + 4.4, Math.PI);
+      player.place(HOOK.x + 1.9, HOOK.z + 2.7, looksAt(HOOK.x + 1.9, HOOK.z + 2.7, HOOK.x, HOOK.z));
       cam.place(player);
       yield* wait(0.4);
       yield* dark(0);
       const berta = who("berta");
-      cam.show({ from: V(HOOK.x + 4.4, 1.9, HOOK.z + 5.8), at: V(HOOK.x - 0.4, 1.1, HOOK.z + 2.4), rate: 1.4 });
+      cam.show({ from: W(HOOK.x + 4, 1.9, HOOK.z + 3.9), at: W(HOOK.x, 1.1, HOOK.z + 1.2), rate: 1.4 });
       yield* say("feast-1", berta);
       place.last.visible = true;
       place.last.userData.cold(false);
@@ -270,7 +277,7 @@ export function createStory(game, leave) {
       let carried = true;
       beside((function* () {
         while (carried) {
-          place.last.position.set(player.pos.x + Math.sin(player.heading) * 0.34, player.pos.y + 1.05, player.pos.z + Math.cos(player.heading) * 0.34);
+          place.last.position.set(player.pos.x + Math.sin(player.heading) * 0.34, player.ground + player.pos.y + 1.05, player.pos.z + Math.cos(player.heading) * 0.34);
           yield;
         }
       })());
@@ -285,11 +292,11 @@ export function createStory(game, leave) {
       yield;
       const from = place.last.position.clone();
       yield* wait(1, (k) => {
-        place.last.position.lerpVectors(from, V(HOME.x, HOME.y, HOME.z), smoothstep(k, 0, 1));
+        place.last.position.lerpVectors(from, W(HOME.x, HOME.y, HOME.z), smoothstep(k, 0, 1));
         place.last.scale.setScalar(lerp(0.42, 1, k));
       });
       hangLast();
-      cam.show({ from: V(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: V(HOOK.x, 1.9, HOOK.z), rate: 1.3 });
+      cam.show({ from: W(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: W(HOOK.x, 1.9, HOOK.z), rate: 1.3 });
       yield* say("feast-2");
       yield* wait(1);
       place.last.userData.cold(true);
@@ -298,28 +305,28 @@ export function createStory(game, leave) {
       yield* wait(0.6);
       // The other lanterns go out, one after the other, down to the gate
       const order = place.lamps.map((lamp, i) => ({ i, d: Math.hypot(lamp.x - HOOK.x, lamp.z - HOOK.z) })).sort((a, b) => a.d - b.d);
-      cam.show({ from: V(-0.6, 4.2, HOOK.z - 1), at: V(0, 1.4, 22), rate: 1.2 });
+      cam.show({ from: W(1.4, 4.4, -3.4), at: W(GATE.x, 1, 15), rate: 1.2 });
       for (const { i } of order) {
         place.light(i, false);
         sound.play("fire-bowl-out", { at: place.lamps[i], volume: 0.7, gap: 0 });
         yield* wait(0.3);
       }
       const kol = who("kol");
-      cam.show({ from: V(kol.pos.x - 2.4, 1.6, kol.pos.z + 1.6), at: V(kol.pos.x, 1.5, kol.pos.z), rate: 2 }, true);
+      cam.show({ from: W(kol.pos.x - 2.4, 1.6, kol.pos.z + 1.6), at: W(kol.pos.x, 1.5, kol.pos.z), rate: 2 }, true);
       yield* say("feast-3", kol);
       yield* wait(0.8);
       yield* knock();
       yield* wait(0.7);
       const old = who("halvard");
-      cam.show({ from: V(old.pos.x + 2.2, 1.6, old.pos.z + 1.8), at: V(old.pos.x, 1.5, old.pos.z), rate: 1 }, true);
+      cam.show({ from: W(old.pos.x + 2.2, 1.6, old.pos.z + 1.8), at: W(old.pos.x, 1.5, old.pos.z), rate: 1 }, true);
       yield* say("feast-4", old);
       const her = player.pos;
-      cam.show({ from: V(her.x + 1.3, 1.2, her.z + 1.9), at: V(her.x, 1.1, her.z), rate: 0.8 }, true);
-      player.heading = 0;
+      cam.show({ from: W(her.x - 0.2, 1.2, her.z + 2.3), at: W(her.x, 1.1, her.z), rate: 0.8 }, true);
+      player.heading = looksAt(her.x, her.z, GATE.x, GATE.z);
       yield* say("feast-5");
       const jory = who("jory");
-      cam.show({ from: V(-1.6, 1.7, 22), at: V(0.4, 1.4, 29), rate: 0.6 }, true);
-      crowd.send(jory, 0.4, 27.9, 2);
+      cam.show({ from: W(GATE.x - 1.6, 1.7, GATE.z - 8), at: W(GATE.x + 0.4, 1.4, GATE.z - 1), rate: 0.6 }, true);
+      crowd.send(jory, GATE.x + 0.4, GATE.z - 1.9, 2);
       yield* say("feast-6", jory);
       beside(say("feast-7"));
       yield* wait(0.5);
@@ -337,15 +344,15 @@ export function createStory(game, leave) {
         for (const id of ["maja", "ferenc", "town-1", "town-2", "halvard"]) who(id).gone = true;
       } else {
         for (const p of crowd.people) if (p.id !== "jory" && p.id !== "kol" && p.pos.y > 0.2) p.gone = true; // the children are inside
-        sound.play("gate-open", { at: V(0, 2, 28), volume: 1.1 });
+        sound.play("gate-open", { at: V(GATE.x, 2, GATE.z), volume: 1.1 });
         const open = place.gate;
-        const eyes = wolves.come([[-0.9, 46], [0.8, 45], [0.1, 49], [1.6, 50]]);
+        const eyes = wolves.come([[-0.9, 16], [0.8, 15], [0.1, 19], [1.4, 20]].map(([x, z]) => [GATE.x + x, GATE.z + z]));
         for (const wolf of eyes) wolf.run((function* () { for (;;) yield; })());
         yield* wait(1.6, (k) => (place.gate = lerp(open, 1, smoothstep(k, 0, 1))));
-        cam.show({ from: V(-1.1, 1.9, 23.5), at: V(0.3, 1, 44), rate: 1.4 });
+        cam.show({ from: W(GATE.x - 1.1, 1.9, GATE.z - 6.5), at: W(GATE.x + 0.3, 1, GATE.z + 14), rate: 1.4 });
         yield* wait(1.4);
         for (const wolf of eyes) {
-          const [x, z] = [wolf.pos.x * 1.5, 16];
+          const [x, z] = [GATE.x + (wolf.pos.x - GATE.x) * 1.5, GATE.z - 8];
           wolf.run((function* () {
             for (let t = 0; t < 4 && wolf.pos.z > z; t += dt) {
               wolf.turn(6, Math.atan2(x - wolf.pos.x, z - wolf.pos.z));
@@ -364,25 +371,25 @@ export function createStory(game, leave) {
         });
         jory.lying = 1;
         // Lanterns fall into the thatch
-        cam.show({ from: V(3.4, 3.2, 1), at: V(-3.5, 3.2, 14), rate: 1.8 }, true);
         for (const id of ["halvard", "ferenc", "maja", "berta", "town-1", "town-2", "town-3", "town-4"]) flee(id);
         for (const id of BURN) {
           sound.play("fire-bowl-light", { gap: 0 });
           const house = houses.find(id);
+          cam.show({ from: before(house, 3, 7.5, 3), at: before(house, 0, -2, 4), rate: 1.8 }, true);
           beside(wait(4, (k) => (place.burn(id, k), houses.char(house, k))));
-          yield* wait(0.5);
+          yield* wait(1.6);
         }
         crowd.put("kol", FORGE.x, FORGE.z, -1.9);
-        cam.show({ from: V(6.6, 1.9, 4.6), at: V(FORGE.x, 1.3, FORGE.z), rate: 1.8 });
+        cam.show({ from: W(5.6, 2.4, -0.4), at: W(FORGE.x, 1.3, FORGE.z), rate: 1.8 });
         yield* wait(2.2);
         wolves.clear();
-        wolves.come([[-3, 17], [3, 18]]);
+        wolves.come([[-7, 12.5], [-4.2, 13]]);
       }
       sound.music = "music-golem";
       if (again) {
-        player.place(0, -5, 0.8);
+        player.place(2.4, -3.6, 1.6);
         cam.place(player);
-        wolves.come([[-3, 17], [3, 18]]);
+        wolves.come([[-7, 12.5], [-4.2, 13]]);
         yield* dark(0);
       }
       cam.show(null);
@@ -396,7 +403,8 @@ export function createStory(game, leave) {
       kol.rest = looksAt(kol.pos.x, kol.pos.z, player.pos.x, player.pos.z);
       player.heading = kol.rest + Math.PI;
       const mid = player.pos.clone().lerp(kol.pos, 0.5);
-      cam.show({ from: V(mid.x - 1.2, 1.7, mid.z + 3.2), at: V(mid.x, 1.15, mid.z), rate: 2 });
+      const FLOOR = place.floor(kol.pos.x, kol.pos.z);
+      cam.show({ from: V(mid.x + 1.2, FLOOR + 1.7, mid.z + 3), at: V(mid.x, FLOOR + 1.15, mid.z), rate: 2 });
       yield* say("att-1", kol);
       can.sword = true;
       fx.flash(V(player.pos.x, 1, player.pos.z), FIRE, 10);
@@ -414,24 +422,24 @@ export function createStory(game, leave) {
       can.sword = true;
       if (again) {
         setUpAttack();
-        player.place(FORGE.x - 2, FORGE.z, -Math.PI / 2);
+        player.place(FORGE.x - 1, FORGE.z - 0.6, -0.9);
         cam.place(player);
         sound.music = "music-golem";
         yield* dark(0);
         lookOn(false);
       }
       wolves.clear();
-      wolves.come([[4, 6], [3.5, -3]]);
-      const before = wolves.thawed;
+      wolves.come([[4.6, 1.4], [3.4, -3.2]]);
+      const count = wolves.thawed;
       let told = false;
       while (wolves.alive.length) {
-        if (!told && wolves.thawed > before) {
+        if (!told && wolves.thawed > count) {
           told = true;
           beside(say("att-4"));
         }
         yield;
       }
-      const doors = [["workshop", ["maja", "town-2"]], ["home", ["halvard", "berta"]], ["street-2", ["town-3", "town-4"]]];
+      const doors = [["home", ["halvard", "berta"]], ["workshop", ["maja", "town-2"]], ["cottage", ["town-3", "town-4"]]];
       for (const [i, [id, people]] of doors.entries()) {
         const house = houses.find(id);
         const out = (s, d) => {
@@ -448,7 +456,7 @@ export function createStory(game, leave) {
             yield;
           }
         })());
-        yield* glance(V(lerp(house.step.x, 0, 0.45), 2.6, lerp(house.step.z, 0, 0.45)), house.door.clone().setY(1), 2);
+        yield* glance(before(house, 2.5, 6.5, 2.6), before(house, 0, 0, 1), 2);
         while (wolves.alive.length) yield;
         for (const [k, person] of people.entries()) {
           const p = crowd.put(person, house.door.x + k * 0.6, house.door.z, house.turn);
@@ -465,7 +473,7 @@ export function createStory(game, leave) {
             const street = place.lamps.map((lamp, n) => ({ ...lamp, n })).filter((l) => l.z > 8).sort((a, b) => a.z - b.z);
             for (const lamp of street) {
               berta.goal = null;
-              crowd.send(berta, lamp.x * 0.75, lamp.z, 2.2);
+              crowd.send(berta, lerp(lamp.x, GATE.x, 0.3), lerp(lamp.z, 14, 0.2), 2.6);
               while (berta.goal) yield;
               place.light(lamp.n, true);
               sound.play("fire-bowl-light", { at: lamp, volume: 0.5 });
@@ -477,14 +485,14 @@ export function createStory(game, leave) {
 
       // To the inn
       const inn = houses.find("inn");
-      const keeper = crowd.put("ferenc", inn.step.x - 0.4, inn.step.z + 1, inn.turn);
-      const maja = crowd.put("maja", inn.step.x - 0.3, inn.step.z - 1.1, inn.turn);
-      yield* glance(V(inn.step.x + 5, 2, inn.step.z + 2.5), V(inn.step.x - 0.4, 1.3, inn.step.z), 1.6);
+      const keeper = crowd.put("ferenc", ...flat(before(inn, -0.9, 1.1)), inn.turn);
+      const maja = crowd.put("maja", ...flat(before(inn, 2.1, 1)), inn.turn);
+      yield* glance(before(inn, 3.4, 5.6, 2), before(inn, 0.6, 0.6, 1.3), 1.6);
       while (speech.length) yield; // Let Halvard and Berta finish even if the last pack fell quickly.
       yield* say("att-6", keeper);
       while (far(inn.step.x, inn.step.z) > 3.2) yield;
       lookOn(true);
-      cam.show({ from: V(maja.pos.x + 2.6, 1.5, maja.pos.z - 1.4), at: V(maja.pos.x, 1.2, maja.pos.z), rate: 2 });
+      cam.show({ from: before(inn, 3.7, 3.2, 1.5), at: W(maja.pos.x, 1.2, maja.pos.z), rate: 2 });
       yield* say("att-8", maja);
       yield* say("att-9");
       yield* say("att-10", maja);
@@ -493,16 +501,16 @@ export function createStory(game, leave) {
 
     /** Kol and the white wolf. */
     *kol() {
-      const kol = crowd.put("kol", FORGE.x - 1.5, FORGE.z, -Math.PI / 2);
+      const kol = crowd.put("kol", FORGE.x, FORGE.z, looksAt(FORGE.x, FORGE.z, 6, -2.4));
       const { leader } = wolves;
-      leader.reset({ x: 3, z: 1.6, heading: Math.PI / 2 });
+      leader.reset({ x: 4.6, z: -1.5, heading: looksAt(4.6, -1.5, FORGE.x, FORGE.z) }); // it comes up the stairs
       leader.run((function* () { for (;;) yield; })());
-      cam.show({ from: V(8.4, 1.5, 6), at: V(7, 1.2, 1.2), rate: 1.2 }, true);
+      cam.show({ from: W(11.3, 1.9, -3.4), at: W(7.8, 1, -4), rate: 1.2 }, true);
       yield* say("att-11", kol);
       yield* wait(1.4, () => (leader.speed = 1.6));
       leader.speed = 0;
       yield* say("att-12", kol);
-      const [other] = wolves.come([[9.5, 9.5]]);
+      const [other] = wolves.come([[10.2, -11.4]]);
       other.run((function* () {
         while (Math.hypot(other.pos.x - kol.pos.x, other.pos.z - kol.pos.z) > 0.9) {
           other.turn(9, looksAt(other.pos.x, other.pos.z, kol.pos.x, kol.pos.z));
@@ -521,7 +529,7 @@ export function createStory(game, leave) {
       other.actor.root.visible = false;
       leader.actor.root.visible = false;
       player.place(kol.pos.x - 0.9, kol.pos.z + 0.5, 1.9);
-      cam.show({ from: V(kol.pos.x - 2.2, 1.4, kol.pos.z + 2.6), at: V(kol.pos.x, 0.5, kol.pos.z), rate: 0.6 }, true);
+      cam.show({ from: W(kol.pos.x + 1.4, 1.4, kol.pos.z + 2.6), at: W(kol.pos.x, 0.5, kol.pos.z), rate: 0.6 }, true);
       sound.music = "music-court";
       yield* say("att-13");
       yield* wait(1.4);
@@ -534,7 +542,7 @@ export function createStory(game, leave) {
       can.sword = true;
       if (again) {
         setUpAttack();
-        Object.assign(crowd.put("kol", FORGE.x - 1.5, FORGE.z, -Math.PI / 2), { lying: 1 });
+        Object.assign(crowd.put("kol", FORGE.x, FORGE.z, -1.2), { lying: 1 });
         yield* dark(0);
       }
       place.ember = 0.3;
@@ -544,21 +552,21 @@ export function createStory(game, leave) {
       cam.place(player);
       lookOn(false);
       wolves.clear();
-      wolves.come([[8, 8], [-8, 8], [-9, -5], [9, -6], [0, 12], [2, -13]]);
+      wolves.come([[5.6, 2.6], [-5.2, 3.2], [-6, -1.4], [4.8, -4], [0.6, 6], [-1.6, -6]]);
       // Whoever fights well holds out longer, but there are too many
       for (let t = 0; t < 26 && player.cold < 5; t += dt) {
-        if (wolves.alive.length < 5) wolves.come([[(Math.random() - 0.5) * 18, 13]]);
+        if (wolves.alive.length < 5) wolves.come([[-5.6, 6.4]]);
         yield;
       }
       lookOn(true);
       for (const wolf of wolves.alive) wolf.hold();
       player.place(CRYSTAL.x + 0.7, CRYSTAL.z + 1.15, Math.PI + 0.55);
-      cam.show({ from: V(CRYSTAL.x + 3.4, 1.3, CRYSTAL.z + 3), at: V(CRYSTAL.x + 0.3, 1.2, CRYSTAL.z + 0.6), rate: 1.4 }, true);
+      cam.show({ from: W(CRYSTAL.x + 3.4, 1.3, CRYSTAL.z + 3), at: W(CRYSTAL.x + 0.3, 1.2, CRYSTAL.z + 0.6), rate: 1.4 }, true);
       yield* say("fox-1");
       const start = place.crystal.position.clone();
       yield* wait(1.3, (k) => {
         place.ember = 0.3 + k;
-        place.crystal.position.lerpVectors(start, V(player.pos.x, 0.9, player.pos.z), k * k);
+        place.crystal.position.lerpVectors(start, W(player.pos.x, 0.9, player.pos.z), k * k);
         fx.swirl(player.pos, 1.4, 0.8, 2, FIRE);
       });
       place.crystal.visible = false;
@@ -580,19 +588,20 @@ export function createStory(game, leave) {
       // The white wolf does not bite
       yield* wait(1);
       lookOn(true);
-      const maja = crowd.put("maja", -9.5, -1, Math.PI / 2);
+      const maja = crowd.put("maja", -6.1, -1.3, Math.PI / 2);
       const { leader } = wolves;
-      leader.reset({ x: -4.5, z: -0.6, heading: -Math.PI / 2 });
+      leader.reset({ x: -1.4, z: -2.6, heading: looksAt(-1.4, -2.6, -6.1, -1.3) });
       leader.run((function* () { for (;;) yield; })());
       sound.music = "music-court";
-      cam.show({ from: V(-7.6, 1.3, 3.4), at: V(-7.4, 0.9, -0.8), rate: 1 }, true);
+      cam.show({ from: W(-4.2, 1.3, 2.6), at: W(-4.4, 0.9, -1.6), rate: 1 }, true);
       yield* wait(1.3, () => (leader.speed = 2));
       leader.speed = 0;
       yield* say("fox-2", maja);
       yield* wait(1);
       leader.run((function* () {
         for (;;) {
-          leader.turn(5, looksAt(leader.pos.x, leader.pos.z, RIDGE.x, RIDGE.z));
+          const up = place.next(leader.pos, { x: -6.5, z: -12.6 });
+          leader.turn(5, looksAt(leader.pos.x, leader.pos.z, up.x, up.z));
           leader.speed += (7 - leader.speed) * Math.min(1, dt * 3);
           yield;
         }
@@ -600,7 +609,7 @@ export function createStory(game, leave) {
       yield* wait(1.2);
       while (stock.missing) yield;
       sabri.show(true);
-      cam.show({ from: V(player.pos.x - 1, 1, player.pos.z + 3), at: V(RIDGE.x, RIDGE.y, RIDGE.z), rate: 1.6 });
+      cam.show({ from: W(player.pos.x - 1, 1, player.pos.z + 3), at: V(RIDGE.x, RIDGE.y, RIDGE.z), rate: 1.6 });
       yield* wait(1);
       leader.halt();
       leader.actor.root.visible = false;
@@ -608,7 +617,7 @@ export function createStory(game, leave) {
       cam.show({ from: V(RIDGE.x - 2.4, RIDGE.y + 0.9, RIDGE.z + 4.6), at: V(RIDGE.x, RIDGE.y + 1, RIDGE.z), rate: 0.5 }, true);
       yield* say("fox-4");
       yield* knock();
-      fx.burst(V(RIDGE.x, RIDGE.y + 0.8, RIDGE.z), 40, 4, ICE);
+      fx.burst(V(RIDGE.x, RIDGE.y + 0.8 - place.floor(RIDGE.x, RIDGE.z), RIDGE.z), 40, 4, ICE);
       sabri.show(false);
       yield* wait(1);
       yield* dark(1, 1.4);
@@ -634,20 +643,20 @@ export function createStory(game, leave) {
       place.last.visible = false;
       lampsOut();
       // Three lanterns for the dead
-      const near = place.lamps.map((l, i) => ({ i, d: Math.hypot(l.x, l.z + 2) })).sort((a, b) => a.d - b.d);
+      const near = place.lamps.map((l, i) => ({ i, d: Math.hypot(l.x - CRYSTAL.x, l.z - CRYSTAL.z) })).sort((a, b) => a.d - b.d);
       for (const { i } of near.slice(0, 3)) place.light(i, true);
       for (const id of BURN) place.burn(id, 0);
       burnt();
       for (const p of crowd.people) Object.assign(p, { gone: true, lines: [], next: 0 });
       const words = (...ids) => ids.map((id) => byId[id]).filter(Boolean);
-      const old = crowd.put("halvard", -1.2, 25, Math.PI);
+      const old = crowd.put("halvard", GATE.x - 1.2, GATE.z - 3.6, Math.PI);
       old.lines = words("morn-1", "morn-2", "morn-3", "morn-4", "morn-5", "item-1", "item-3");
-      crowd.put("maja", 6.5, -7, -0.6).lines = words("item-2", "morn-6", "morn-6b");
-      crowd.put("ferenc", -8.4, -1.6, Math.PI / 2).lines = words("morn-7");
+      crowd.put("maja", 4.4, -3.6, -1.2).lines = words("item-2", "morn-6", "morn-6b");
+      crowd.put("ferenc", ...flat(before(houses.find("inn"), -0.9, 1.6)), houses.find("inn").turn).lines = words("morn-7");
       crowd.put("child-1", BASE.x - 0.35, BASE.z + 0.1, -0.7, 0.55).lines = words("morn-8", "morn-9");
-      for (const [id, x, z, line] of [["town-1", 4.2, 10, "safe-1"], ["town-4", -4.6, 13, "safe-2"]]) crowd.put(id, x, z, 0.5).lines = words(line);
+      for (const [id, x, z, line] of [["town-1", 3.2, 4.4, "safe-1"], ["town-4", -8.6, 10.6, "safe-2"]]) crowd.put(id, x, z, 0.5).lines = words(line);
       crowd.quiet = false;
-      player.place(0.5, -7.5, 0);
+      player.place(-2.8, -3.8, -0.5);
       cam.place(player);
       lookOn(false);
       yield* dark(0, 1.6);
@@ -655,7 +664,7 @@ export function createStory(game, leave) {
       crowd.quiet = true;
       yield* say("morn-10", old);
       yield* say("morn-11");
-      sound.play("gate-open", { at: V(0, 2, 28), volume: 0.8 });
+      sound.play("gate-open", { at: V(GATE.x, 2, GATE.z), volume: 0.8 });
       yield* wait(1.6, (k) => (place.gate = k));
       place.gate = 1;
       crowd.quiet = false;

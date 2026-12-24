@@ -4,12 +4,12 @@
 /** Level ground: a round (r) or a rounded box (half, round, turn in degrees). */
 export const LEDGES = [
   { id: "road", x: -5, z: 31, half: [2.6, 13], round: 1.5, y: 0 },
-  { id: "yard", x: -9.5, z: 14.6, half: [7.5, 6], round: 3, y: 0 },
+  { id: "yard", x: -10.2, z: 14.6, half: [8.2, 6], round: 3, y: 0 },
   { id: "square", x: 0, z: 0, r: 7, y: 2.4 },
-  { id: "inn", x: -14.5, z: -4, half: [5.5, 5], round: 2, y: 3.6 },
+  { id: "inn", x: -15.3, z: -4, half: [6.3, 5], round: 2, y: 3.6 },
   { id: "lamps", x: -6.5, z: -13.5, half: [5, 3.8], round: 2, y: 4.2 },
   { id: "forge", x: 12, z: -7, half: [4.8, 4.2], round: 1.5, y: 3.3 },
-  { id: "hall", x: 13.5, z: -20.5, half: [7.5, 5.5], round: 2, y: 6.6 },
+  { id: "hall", x: 13.5, z: -21, half: [7.5, 6], round: 2, y: 6.6 },
   { id: "mill", x: 14, z: 6.5, half: [5.6, 4.4], round: 1.5, y: 1.2 },
 ];
 /** From the lower end to the upper one, and how wide. */
@@ -18,14 +18,14 @@ export const STAIRS = [
   { from: [-6.4, -1.4], to: [-9.6, -2.2], wide: 2.4 },
   { from: [-2.8, -6], to: [-4.2, -10.2], wide: 2.2 },
   { from: [6.4, -2.6], to: [8, -4.2], wide: 2.4 },
-  { from: [12.4, -10.6], to: [13.2, -15.6], wide: 2.6 },
+  { from: [10.2, -10.6], to: [11.2, -15.6], wide: 2.6 },
   { from: [8.5, 4.2], to: [6, 3.4], wide: 2.4 },
 ];
 
 const { hypot, max, min, sin, cos, sqrt, PI } = Math;
 
 /** How far outside a ledge a place is, less than 0 on it. */
-function offLedge({ x: mx, z: mz, r, half, round = 0, turn = 0 }, x, z) {
+export function offLedge({ x: mx, z: mz, r, half, round = 0, turn = 0 }, x, z) {
   const [dx, dz] = [x - mx, z - mz];
   if (r) return hypot(dx, dz) - r;
   const a = (turn * PI) / 180;
@@ -58,19 +58,124 @@ function ledgeAt(x, z) {
 }
 for (const ramp of RAMPS) [ramp.low, ramp.high] = [ramp.from, ramp.to].map(([x, z]) => ledgeAt(x, z).y);
 
-/** How high the ground is. Beside the ledges it is the nearest one's height. */
+/** Rooms lie far away from the town, on level ground of their own. */
+export const ROOMS = 300; // x from which they do
+/** How high the ground is where one walks. Beside the ledges it is the nearest one's height. */
 export function floorAt(x, z) {
-  for (const ramp of RAMPS) {
-    const [along, aside] = onRamp(ramp, x, z);
-    if (along < 0 || along > ramp.long || Math.abs(aside) > ramp.wide / 2 + 0.3) continue;
-    return ramp.low + ((ramp.high - ramp.low) * along) / ramp.long;
-  }
+  if (x > ROOMS) return 0;
+  const ramp = rampAt(x, z);
+  if (ramp) return ramp.low + (ramp.high - ramp.low) * min(1, max(0, onRamp(ramp, x, z)[0] / ramp.long));
   return ledgeAt(x, z).y;
 }
+function rampAt(x, z) {
+  return RAMPS.find((ramp) => {
+    const [along, aside] = onRamp(ramp, x, z);
+    return along >= 0 && along <= ramp.long && Math.abs(aside) <= ramp.wide / 2 + 0.3;
+  });
+}
 /** How far beyond the edge of all ground a place is, less than 0 where one can walk. */
-export function offGround(x, z) {
+export function offGround(x, z, except = null) {
   let least = Infinity;
-  for (const ledge of LEDGES) least = min(least, offLedge(ledge, x, z));
+  for (const ledge of LEDGES) if (ledge !== except) least = min(least, offLedge(ledge, x, z));
   for (const ramp of RAMPS) least = min(least, offRamp(ramp, x, z));
   return least;
 }
+
+// ---- What nobody walks on: the stream and the slopes on both sides of it
+export const STREAM = [[4, -37], [2.6, -14], [0.6, 0], [2.4, 9], [6.5, 15.5], [16, 20], [32, 27], [60, 33]];
+export const WATER = -1.7; // m, its surface
+export function offStream(x, z) {
+  let least = Infinity;
+  for (let i = 1; i < STREAM.length; i++) {
+    const [[ax, az], [bx, bz]] = [STREAM[i - 1], STREAM[i]];
+    const k = min(1, max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+    least = min(least, hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k));
+  }
+  return least;
+}
+const soft = (v, from, to) => {
+  const k = min(1, max(0, (v - from) / (to - from)));
+  return k * k * (3 - 2 * k);
+};
+/** The slopes: up from the stream, steeper towards the mountains, low where the road comes in. */
+function slope(x, z) {
+  const away = max(0, offStream(x, z) - 2.6);
+  const rough = sin(x * 0.37 + sin(z * 0.29) * 1.6) * 0.35 + sin(z * 0.53 + x * 0.17) * 0.25;
+  const steep = 0.42 - 0.3 * soft(z, 12, 27);
+  return -2.7 + min(away * steep, 9 + away * 0.12) + soft(-z, 6, 24) * soft(away, 2, 12) * 3 + soft(-z, 36, 60) * 7 + rough * min(1, away);
+}
+/** What plants and stones stand on: the ledges to their edge, the slopes beyond. */
+export const topAt = (x, z) => (offGround(x, z) < 0.15 ? floorAt(x, z) : landAt(x, z));
+/** The ground as one sees it, stream and slopes included. Under stairs and under the square it lies lower than what stands on it. */
+export function landAt(x, z) {
+  const bed = offStream(x, z);
+  if (bed < 2.4) return -2.7;
+  const off = offGround(x, z);
+  if (off > -0.6 && !rampAt(x, z)) return slope(x, z); // under the rim of the cliffs, so that they stand before it
+  const ramp = rampAt(x, z);
+  return ramp ? floorAt(x, z) - 0.5 : ledgeAt(x, z).y - 0.02;
+}
+/** Points along the edge of a ledge, every `every` metres: { x, z, turn: outwards, y, drop: m down to what lies beyond, less than 0 where it rises }. */
+export function edgesOf(ledge, every) {
+  const out = [];
+  const point = (a) => {
+    let d = 0;
+    for (let i = 0; i < 40; i++) d -= offLedge(ledge, ledge.x + sin(a) * d, ledge.z + cos(a) * d) * 0.8;
+    return [ledge.x + sin(a) * d, ledge.z + cos(a) * d];
+  };
+  let last = point(0);
+  let left = 0;
+  const steps = 720;
+  for (let i = 1; i <= steps; i++) {
+    const at = point((i / steps) * 2 * PI);
+    left += hypot(at[0] - last[0], at[1] - last[1]);
+    if (left >= every) {
+      left = 0;
+      const e = 0.05;
+      const [x, z] = at;
+      const turn = Math.atan2(offLedge(ledge, x + e, z) - offLedge(ledge, x - e, z), offLedge(ledge, x, z + e) - offLedge(ledge, x, z - e));
+      if (offGround(x, z, ledge) > 0.4) out.push({ x, z, turn, y: ledge.y, drop: ledge.y - landAt(x + sin(turn) * 1.8, z + cos(turn) * 1.8) });
+    }
+    last = at;
+  }
+  return out;
+}
+
+// ---- The way from one ledge to another
+const LINKS = RAMPS.map((ramp) => ({ ramp, ends: [ramp.from, ramp.to], ledges: [ledgeAt(...ramp.from), ledgeAt(...ramp.to)] }));
+LINKS.push({ ends: [[-5, 19.4], [-5, 21.4]], ledges: [LEDGES[1], LEDGES[0]] }); // through the gate
+const steps = new Map(); // goal ledge -> Map(ledge -> how many stairs are between them)
+for (const goal of LEDGES) {
+  const far = new Map([[goal, 0]]);
+  for (let again = true; again; ) {
+    again = false;
+    for (const { ledges: [a, b] } of LINKS) for (const [one, other] of [[a, b], [b, a]]) {
+      if (far.has(one) && !(far.get(other) <= far.get(one) + 1)) again = Boolean(far.set(other, far.get(one) + 1));
+    }
+  }
+  steps.set(goal, far);
+}
+/** Where to walk now to get from one place to the other: a point at a flight of stairs, or the goal itself. */
+export function nextTo(from, to) {
+  if (from.x > ROOMS || to.x > ROOMS) return to;
+  const goal = ledgeAt(to.x, to.z);
+  const far = steps.get(goal);
+  const ramp = rampAt(from.x, from.z);
+  const link = ramp && LINKS.find((l) => l.ramp === ramp);
+  if (link) {
+    if (rampAt(to.x, to.z) === ramp) return to;
+    const [x, z] = link.ends[far.get(link.ledges[0]) < far.get(link.ledges[1]) ? 0 : 1];
+    const [mx, mz] = link.ends[far.get(link.ledges[0]) < far.get(link.ledges[1]) ? 1 : 0];
+    return { x: x + (x - mx) * 0.3, z: z + (z - mz) * 0.3 };
+  }
+  const here = ledgeAt(from.x, from.z);
+  if (here === goal) return to;
+  for (const { ends, ledges } of LINKS) for (const i of [0, 1]) {
+    if (ledges[i] !== here || far.get(ledges[1 - i]) !== far.get(here) - 1) continue;
+    const [[x, z], [tx, tz]] = [ends[i], ends[1 - i]];
+    return hypot(from.x - x, from.z - z) < 0.7 ? { x: tx, z: tz } : { x, z };
+  }
+  return to;
+}
+/** Can one walk from one to the other without stairs? */
+export const sameGround = (a, b) => ledgeAt(a.x, a.z) === ledgeAt(b.x, b.z);

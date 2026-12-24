@@ -3,18 +3,20 @@
 Start at `/` (also reachable from `/town/`). The story, its scenes and its 116 lines are Korbi's to approve; names are working names.
 Rules: no text and no controls on the screen, nobody chooses an answer. People speak when she comes close, she answers by herself, and she may walk away at any time.
 
-## The place (`src/town/plan.js`)
+## The place (`src/town/plan.js`, `levels.js`, `gorge.js`)
 
-She wakes up at home, north-east of the square with the ember crystal (0, -2). The main street leads from there south to the one gate (0, 30) and the woods. Around it: inn (west), forge (east), workshop (north-west), her home (north-east). The mountains stand behind the square. All walkable ground is flat at y = 0.
+A hamlet of six houses in a small gorge, on ledges at different heights. In the middle the round square with the ember crystal (0, -0.6), under which the stream runs. From it stairs go to the inn (west), the lantern maker's tower (north), the forge (north-east) and on to the elder's hall, the highest house, where she wakes up; to the mill (east); and down to the yard with the turf cottage and the one gate (-5, 20.6).
+`levels.js` holds the ledges, the stairs and the stream, and what follows from them: how high the ground is (`floorAt`), where it ends (`offGround`), the slopes (`landAt`), the way over the stairs (`nextTo`; people and wolves use it as `place.next`). `gorge.js` puts Meshy's cliffs, stairs, fences, cobbles, turf and water where these say. `plan.js` says who and what stands where.
+After changing any of them: `node tools/town/levels.mjs`. It checks that every ledge and door can be reached and that nothing hangs over an edge, and prints a map.
 
-## Houses are put together from one kit (`src/town/kit.js`)
+## Houses (`src/town/kit.js`)
 
-A house is a line of letters: `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every body is two pieces deep. Pieces: `wall`, `wall-window`, `wall-door`, `wall-open`, `door` (hinge at x = 0), `roof` (one slope, from the ridge down), `gable`, `chimney`, `floor`. Origin: middle of the foot, outside to +z. The pieces come from Meshy's sheets (`public/town/*.glb`), each with lighter versions for further away.
-Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). From outside a house is always whole. In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room.
+From outside each house is one model of Meshy's (`HOUSES`). Behind its door lies a room, far away (x > 300, level ground), put together from one kit (`ROOMS`): `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every room is two pieces deep. In the story `house.toWorld` is a place in the room, `house.front` one before the house.
+Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room.
 
 ## What happens (`src/town/story.js`)
 
-One routine per chapter: `wake` (three knocks out of an old evening, her bed, Halvard, the first step out of the door), `town` (free, until she has listened to five people), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
+One routine per chapter: `wake` (three knocks out of an old evening, her bed, Halvard, the first step out of the door), `town` (free, until she has listened to five people and remembered at the inn, or a while without the inn), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
 `/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
 The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at most two jump at the same time, and a beaten one thaws and runs away. The first six never leave her a way out in `ember`: there she is meant to nearly freeze before the crystal helps her.
 
@@ -39,7 +41,7 @@ The same as in the final fight, one version of each: `src/boss/player.js`, `BEHI
 ## Heights
 
 Everything is reckoned on flat ground: positions, blows and jumps count y from the ground (y = 0). Only drawing adds the height, `place.floor(x, z)`: the bodies in `player.js`, `foe.js` and `people.js`, the camera, and `fx.pieces` (`fixed: true` for what is already a point in the world). So the final fight, which is flat, is the same code.
-`src/town/levels.js` holds the ledges and stairs of the coming gorge, not used by the game yet; `node tools/town/levels.mjs` checks that everything can be reached and prints a map.
+The camera rises where the ground rises behind her (`rise` in `camera.js`), so that it does not end up in a flight of stairs.
 
 ## Trying it out
 

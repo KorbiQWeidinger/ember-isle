@@ -5,9 +5,11 @@ import { createActor } from "../boss/actor.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { createFoe, rand } from "../boss/foe.js";
 import { createSkin } from "../boss/skin.js";
+import { GATE } from "./plan.js";
 
 const JUMPERS = 2; // at the same time
 const PACK = 6;
+const WOODS = { x: GATE.x, z: 43 }; // where they run to
 
 /** gltf: with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
 export function createWolves(game, scene, gltf, white) {
@@ -31,11 +33,13 @@ export function createWolves(game, scene, gltf, white) {
     const cast = { actor, skin, moves: {}, update: (dt, speed) => actor.update(dt, speed) };
     const side = Math.random() < 0.5 ? -1 : 1;
 
+    const level = () => Math.abs(place.floor(foe.pos.x, foe.pos.z) - place.floor(player.pos.x, player.pos.z)) < 0.9; // it does not jump up a cliff
     function* brain(foe) {
       foe.open = true; // every blow counts
       foe.jumps = false;
       // Closer, then around her
-      yield* foe.go(5.6, 5, () => foe.distance() < 4.2, { most: 4 });
+      yield* foe.go(5.6, 5, () => foe.distance() < 4.2 && level(), { most: 5 });
+      if (!level()) return;
       const wait = rand(0.5, 1.8);
       for (let t = 0; t < wait || jumping() >= JUMPERS; t += foe.dt) {
         const to = foe.towards();
@@ -76,8 +80,7 @@ export function createWolves(game, scene, gltf, white) {
       foe.speed = 0;
       yield* foe.wait(1.1);
       for (let t = 0; t < 9; t += foe.dt) {
-        const inTown = foe.pos.z < 27;
-        const to = inTown ? { x: Math.abs(foe.pos.z) < 24 ? 0 : foe.pos.x * 0.6, z: Math.min(foe.pos.z + 8, 32) } : { x: foe.pos.x * 1.5, z: foe.pos.z + 9 };
+        const to = place.next(foe.pos, WOODS);
         foe.turn(5, Math.atan2(to.x - foe.pos.x, to.z - foe.pos.z));
         foe.speed += (6.5 - foe.speed) * Math.min(1, foe.dt * 3);
         place.keepInside(foe.pos, 0.3);

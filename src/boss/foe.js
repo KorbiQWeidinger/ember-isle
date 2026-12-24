@@ -79,7 +79,11 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
 
     // ---- For the routines
     distance: () => Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z),
-    towards: () => Math.atan2(player.pos.x - pos.x, player.pos.z - pos.z),
+    /** Towards her, by way of the stairs where there are any. */
+    towards() {
+      const way = place.next?.(pos, player.pos) ?? player.pos;
+      return Math.atan2(way.x - pos.x, way.z - pos.z);
+    },
     /** How far he would have to turn to face her. */
     off: () => wrap(foe.towards() - foe.heading),
     turn(rate, to = foe.towards()) {
