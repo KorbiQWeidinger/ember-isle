@@ -18,7 +18,8 @@ import { createPlace } from "./place.js";
 import { createPlayer } from "./player.js";
 import { createRival } from "./rival.js";
 import { createSound } from "./sound.js";
-import { createStory } from "./story.js";
+import { createStock } from "./stock.js";
+import { SCENERY, createStory } from "./story.js";
 import "./boss.css";
 import { address } from "./address.js";
 
@@ -50,7 +51,11 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.86);
 composer.addPass(bloom);
-composer.addPass(new OutputPass());
+const output = new OutputPass();
+output.needsSwap = false; // so the scene is always drawn into the second buffer, and only that one needs smooth edges and depth
+composer.addPass(output);
+composer.renderTarget1.samples = 0;
+composer.renderTarget1.depthBuffer = false;
 
 // Fewer pixels when the machine cannot keep up
 let ratio = Math.min(devicePixelRatio, 2);
@@ -69,17 +74,38 @@ resize();
 // ---- Loading: an ember that fills with light
 let done = 0;
 let all = 1;
-const progress = () => $("ember").style.setProperty("--lit", Math.min(1, done / all).toFixed(3));
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = (path) => loader.loadAsync(address(`${path}.glb`));
-const texture = (path) => new THREE.TextureLoader().loadAsync(address(path));
+const progress = () => $("loading").style.setProperty("--fire", `${(100 * Math.min(1, done / all)).toFixed(1)}%`);
+const stock = createStock(renderer);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock.plugin);
+/** What only one part of the game needs, by file. */
+const SETS = Object.fromEntries(
+  Object.entries({
+    court: ["characters/golem", "temple/statue", "temple/column-broken", "temple/boulder", "temple/stairs", "temple/floor-court.webp", "temple/floor-court-normal.webp"],
+    hall: ["characters/rival", "characters/rival-ember.webp", "characters/staff", "temple/dais", "temple/throne", "temple/fire-bowl"],
+    dragon: ["characters/dragon"],
+  }).flatMap(([set, files]) => files.map((file) => [file, set])),
+);
+async function load(path) {
+  const gltf = await loader.loadAsync(address(`${path}.glb`));
+  if (SETS[path]) stock.sort(gltf.scene, SETS[path]);
+  return gltf;
+}
+const texture = (path) => stock.picture(address(path), SETS[path]);
 const json = (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`))));
+
+// A phone may take the graphics card away, and the pictures are not kept unpacked: start over, but not again and again
+renderer.domElement.addEventListener("webglcontextlost", () => {
+  const last = Number(sessionStorage.getItem("lost"));
+  sessionStorage.setItem("lost", Date.now());
+  if (Date.now() - last > 60000) location.reload();
+  else $("trouble").hidden = false;
+});
 
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "backdrop", "emblem", "emblem-glow"];
-  all = names.length + PIECES.length + pictures.length + 5;
+  all = names.length + PIECES.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
   const step = (x) => (done++, progress(), x);
   const sound = createSound(camera);
   const pieces = {};
@@ -121,7 +147,7 @@ async function start() {
     dark: 1,
     shown: -1,
   };
-  const game = { player, cam, place, fx, sound, hazards, shake, rumble, veil };
+  const game = { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil };
   const foes = { golem: createGolem(game, cast.golem, {}), rival: createRival(game, cast.rival, {}), dragon: createDragon(game, cast.dragon, { onDown() {} }) };
   const story = createStory(game, foes);
   let standstill = 0; // s of near standstill at the moment of a hit
@@ -184,8 +210,12 @@ async function start() {
     composer.render();
   }
 
-  // Everything goes to the graphics card now, so that nothing stutters when it first comes into view.
-  story.begin(params.get("at") ?? "golem", params.has("at"));
+  // Everything near goes to the graphics card now, so that nothing stutters when it first comes into view.
+  const first = params.get("at") ?? "golem";
+  const coming = stock.want(SCENERY[first], step);
+  all = done + stock.missing;
+  await coming;
+  story.begin(first, params.has("at"));
   const hidden = [];
   scene.traverse((o) => !o.visible && hidden.push(o));
   for (const o of hidden) o.visible = true;
@@ -196,10 +226,12 @@ async function start() {
   for (const o of hidden) o.visible = false;
   for (const one of Object.values(foes)) one.actor.root.visible = one === story.foe;
 
-  $("ember").classList.add("lit");
+  $("loading").classList.add("done");
+  setTimeout(() => $("loading").remove(), params.has("inspect") ? 0 : 2300);
+  if (!params.has("inspect")) stock.calm();
   if (params.has("inspect")) {
     // For tools/boss/: the clock is turned by hand.
-    window.boss = { THREE, scene, camera, renderer, composer, player, story, foes, cam, place, fx, hazards, cast, sound, input, veil, step: step1, draw };
+    window.boss = { stock, THREE, scene, camera, renderer, composer, player, story, foes, cam, place, fx, hazards, cast, sound, input, veil, step: step1, draw };
     return;
   }
   const clock = new THREE.Clock();

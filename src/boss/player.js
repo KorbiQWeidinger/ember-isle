@@ -57,7 +57,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble }) {
     const { actor } = body();
     actor.play(form === "fox" ? "leap" : "jump", { hold: true, from: body().moves.air?.from ?? 0, to: body().moves.air?.to ?? actor.length(form === "fox" ? "leap" : "jump"), fade: 0.05 });
     fx.flash(middle(), FIRE, 7);
-    fx.changes.blaze(pos, { high: 2.15, wide: 0.74, seconds: CHANGE + 0.2 });
+    fx.changes.whirl(pos, { high: 1.15, wide: 0.55, seconds: CHANGE + 0.15 });
     sound.play(form === "fox" ? "transform-fire" : "transform-back");
     if (form === "fox" && Math.random() < 0.5) sound.play("fox-yip");
     rumble(0.5, 180);

@@ -5,6 +5,7 @@
 // gone  0..1  hidden inside flames or ice while it changes form (read by the game, not by the shader)
 // flash       the moment of a hit: its own colours light up
 import * as THREE from "three";
+import { whenSeen } from "./stock.js";
 
 export const NOISE = /* glsl */ `
 float bHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -91,22 +92,24 @@ function noise(x, y, z) {
 }
 const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 
-/** 17 steps through turned()'s order: which share of the area that can turn lies before each of them. */
-function shares(meshes, { restFrom, restSize }, { frozen, whole, all, bare, tail }) {
-  const PIXELS = 512;
+const PIXELS = 512;
+/**
+ * Fills order, 17 steps through turned()'s patches: which share of the area that can turn lies before each of them.
+ * Every mesh adds its part as soon as its picture is there.
+ */
+function share(meshes, { order, restFrom, restSize }, { frozen, whole, all, bare, tail }) {
   const bins = new Float64Array(16);
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (const { geometry, material } of meshes) {
-    const { position, uv } = geometry.attributes;
-    const picture = material.map?.image;
-    if (!picture || !uv || bare.includes(material.name)) continue;
+  function add({ geometry }, picture) {
     const canvas = Object.assign(document.createElement("canvas"), { width: PIXELS, height: PIXELS });
     const pen = canvas.getContext("2d", { willReadFrequently: true });
     pen.drawImage(picture, 0, 0, PIXELS, PIXELS);
     const { data } = pen.getImageData(0, 0, PIXELS, PIXELS);
+    canvas.width = canvas.height = 0; // some browsers keep its memory for long otherwise
     const { index } = geometry;
+    const { position, uv } = geometry.attributes;
     const count = index ? index.count : position.count;
     const corner = (i) => (index ? index.getX(i) : i);
+    const [a, b, c, mid] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 0; i < count; i += 3) {
       const [p, q, r] = [corner(i), corner(i + 1), corner(i + 2)];
       const u = fract((uv.getX(p) + uv.getX(q) + uv.getX(r)) / 3);
@@ -117,7 +120,7 @@ function shares(meshes, { restFrom, restSize }, { frozen, whole, all, bare, tail
       a.fromBufferAttribute(position, p);
       b.fromBufferAttribute(position, q);
       c.fromBufferAttribute(position, r);
-      const mid = a.clone().add(b).add(c).divideScalar(3).sub(restFrom.value).divideScalar(restSize.value);
+      mid.copy(a).add(b).add(c).divideScalar(3).sub(restFrom.value).divideScalar(restSize.value);
       let part = 1;
       if (!whole && frozen) {
         const cool = (blue - red) / top;
@@ -131,11 +134,13 @@ function shares(meshes, { restFrom, restSize }, { frozen, whole, all, bare, tail
       const place = THREE.MathUtils.clamp(mid.y * 0.65 + noise(mid.x * 6, mid.y * 6, mid.z * 6) * 0.35, 0, 0.9999);
       bins[Math.floor(place * 16)] += area * part;
     }
+    const sum = bins.reduce((x, y) => x + y, 0);
+    if (sum) for (let i = 0; i < 16; i++) order.value[i + 1] = order.value[i] + bins[i] / sum;
   }
-  const sum = bins.reduce((x, y) => x + y, 0);
-  const steps = new Float32Array(17);
-  for (let i = 0; i < 16; i++) steps[i + 1] = sum ? steps[i] + bins[i] / sum : (i + 1) / 16;
-  return steps;
+  for (const mesh of meshes) {
+    const { map, name } = [mesh.material].flat()[0]; // the heroine's body is one skin in several regions
+    if (map && !bare.includes(name)) whenSeen(map, (picture) => add(mesh, picture));
+  }
 }
 
 /** all: 1 if every blue spot is ice, 0 if the body itself is blue. bare: names of materials that never freeze. tail: where it ends, in body heights from behind. root: the model, still in its bind pose. emberMap: how it looks when fire has won, on the same UVs. Returns the uniforms. */
@@ -154,7 +159,7 @@ export function createSkin(root, { emberMap = null, glow = 0.35, all = 0, bare =
   });
   const order = { value: new Float32Array(17).map((_, i) => i / 16) };
   const rest = { order, restFrom: { value: box.min.clone() }, restSize: { value: Math.max(box.max.y - box.min.y, 1e-6) } };
-  order.value = shares(meshes, rest, { frozen: glow > 0, whole: Boolean(emberMap), all, bare, tail });
+  share(meshes, rest, { frozen: glow > 0, whole: Boolean(emberMap), all, bare, tail });
   const seen = new Set();
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;
