@@ -75,6 +75,13 @@
   "code": [
     {
       "file": "src/boss/place.js",
+      "shape": "CircleGeometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "round floors and the snow plain, all with Meshy's pictures"
+    },
+    {
+      "file": "src/boss/place.js",
       "shape": "CylinderGeometry",
       "count": 1,
       "as": "carrier",
@@ -86,13 +93,6 @@
       "count": 2,
       "as": "carrier",
       "why": "floor in the gate and the emblem, both with Meshy's pictures"
-    },
-    {
-      "file": "src/boss/place.js",
-      "shape": "BufferGeometry",
-      "count": 1,
-      "as": "effect",
-      "why": "falling snowflakes"
     },
     {
       "file": "src/boss/skin.js",

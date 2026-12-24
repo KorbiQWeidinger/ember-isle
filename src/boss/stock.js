@@ -135,6 +135,11 @@ export function createStock(renderer) {
       borrowed.delete(set);
       clear();
     },
+    /** It need not stay any longer. */
+    drop(set) {
+      if (!kept.delete(set)) return;
+      clear();
+    },
     /** Is all of this there? */
     has: (...sets) => [...all.values()].every((one) => one.here || !sets.includes(one.set)),
     /** From now on somebody plays. */
