@@ -16,6 +16,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
   const { actor, skin, moves } = cast;
   const pos = new THREE.Vector3();
   let routine = null;
+  let steady = 0; // s until he can stumble again
   let left = health;
   let shown = 0;
   let taken = 0; // in this opening
@@ -43,7 +44,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       pos.set(x, y, z);
       Object.assign(foe, { heading, speed: 0, open: false, ember: null, alive: false });
       left = health - (health - Math.max(left, 0)) * keep;
-      shown = taken = 0;
+      shown = taken = steady = 0;
       routine = null;
       actor.stop(0);
       skin.ember.value = skin.gone.value = 0;
@@ -57,6 +58,18 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
     /** Does something else instead of what he was doing. */
     run(next) {
       routine = next;
+    },
+    /** A heavy blow makes him stumble and breaks off what he was about to do. He does not open for it, and it cannot be done again and again. */
+    stagger(seconds = 0.8) {
+      if (!foe.alive || foe.open || foe.flying || steady > 0) return false;
+      steady = 5;
+      routine?.return();
+      fx.zones.callOff();
+      cast.look = null;
+      foe.speed = 0;
+      actor.play("hit", { fade: 0.06, out: 0.35 });
+      routine = foe.wait(seconds);
+      return true;
     },
     halt() {
       foe.alive = foe.open = false;
@@ -145,6 +158,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
 
     update(dt) {
       foe.dt = dt;
+      steady -= dt;
       if (routine?.next().done) routine = foe.alive ? brain(foe) : null;
       pos.x += Math.sin(foe.heading) * foe.speed * dt;
       pos.z += Math.cos(foe.heading) * foe.speed * dt;
@@ -289,7 +303,7 @@ export function createHazards({ player, fx, sound, shake }) {
     },
     /** A block of ice that falls on a place and sticks there for a moment. Snow and splinters trickle down ahead of it. */
     icicle(x, z, wait = 0.95) {
-      const zone = fx.zones.open({ x, z, reach: 1.5 });
+      const zone = fx.zones.open({ x, z, reach: 1.5, loose: true });
       const parts = [[0, 0, 2.3], [0.22, 0.1, 1.5], [-0.17, 0.17, 1.25], [0.02, -0.22, 1.05]].map(([dx, dz, long]) => ({ dx, dz, long, turn: rand(0, 6.28), lean: rand(-0.12, 0.12) }));
       const lean = rand(-0.16, 0.16);
       let y = 10.5; // of its lower tip

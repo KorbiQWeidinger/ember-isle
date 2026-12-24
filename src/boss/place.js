@@ -13,9 +13,10 @@ export const GATE = { z: -0.3, half: 2.5, swing: 1.75 }; // its leaves, m, and h
 const BOWL_HIGH = 1.0; // m up to the fire
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-/** What lies above and behind the painted sky: one colour in the evening, a glow in the morning. */
-function createSky(top) {
-  const uniforms = { dawn: { value: 0 }, top: { value: new THREE.Color(top) } };
+/** The sky above the painted mountains: Meshy's evening and, with the same clouds in the same places, its morning. */
+function createSky({ "sky-evening": evening, "sky-morning": morning }) {
+  for (const picture of [evening, morning]) picture.wrapS = picture.wrapT = THREE.MirroredRepeatWrapping;
+  const uniforms = { dawn: { value: 0 }, evening: { value: evening }, morning: { value: morning } };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(140, 32, 20),
     new THREE.ShaderMaterial({
@@ -24,13 +25,12 @@ function createSky(top) {
       depthWrite: false,
       vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: /* glsl */ `
-        varying vec3 vDir; uniform float dawn; uniform vec3 top;
+        varying vec3 vDir; uniform float dawn; uniform sampler2D evening, morning;
         void main() {
+          // The pictures look straight up and reach 65 degrees down to every side
           vec3 d = normalize(vDir);
-          float h = clamp(d.y, 0.0, 1.0);
-          vec3 day = mix(vec3(0.95, 0.50, 0.24), vec3(0.24, 0.33, 0.55), pow(h, 0.5));
-          day += vec3(0.6, 0.25, 0.08) * pow(max(dot(d, normalize(vec3(0.35, 0.18, -1.0))), 0.0), 8.0);
-          gl_FragColor = vec4(mix(top, day, dawn), 1.0);
+          vec2 at = 0.5 + 0.5 * acos(clamp(d.y, -1.0, 1.0)) / 1.1345 * d.xz / max(length(d.xz), 1e-4);
+          gl_FragColor = vec4(mix(texture2D(evening, at).rgb, texture2D(morning, at).rgb, dawn), 1.0);
           #include <colorspace_fragment>
         }`,
     }),
@@ -83,9 +83,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  const { top = "#4d58b0", mist = "#94a1e6" } = layout.backdrop ?? {};
+  const { mist = "#94a1e6" } = layout.backdrop ?? {};
   scene.fog = new THREE.Fog(mist, 45, 190);
-  const sky = createSky(top);
+  const sky = createSky(textures);
   const snow = pieces["frost-puff"] ? createSnow(pieces["frost-puff"]) : null;
   const sides = { court: [], hall: [] };
   const sort = (file, object) => Object.entries(SIDES).forEach(([side, files]) => files.includes(file) && sides[side].push(object));
@@ -371,7 +371,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
         snow.material.emissive.lerpColors(FLAKE.shine, FLAKE.glow, dawn);
       }
       thaw.value = dawn;
-      for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(power);
+      for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(material === emblem ? power * (1 - 0.65 * smoothstep(dawn, 0, 0.3)) : power); // half way the emblem would be white and blind
       mountains?.color.setRGB(1, lerp(1, 0.74, dawn), lerp(1, 0.52, dawn));
       if (mountains) mountains.opacity = lerp(1, 0.75, dawn);
       const hall = 1 - smoothstep(focus.z, -8, 2);

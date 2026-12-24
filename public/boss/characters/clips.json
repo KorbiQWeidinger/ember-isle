@@ -84,6 +84,20 @@
   "jaw": {
    "open": 0.58,
    "talk": 0.2
+  },
+  "fly": {
+   "length": 2.0,
+   "beat": 1.0
+  },
+  "airhit": {
+   "length": 0.6
+  },
+  "crash": {
+   "length": 2.2,
+   "hit": 1.2
+  },
+  "recover": {
+   "length": 1.4
   }
  },
  "heroine": {

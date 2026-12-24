@@ -150,9 +150,8 @@ export function createDragon(game, cast, { onDown }) {
   }
 
   function air(clip, how) {
-    const name = foe.actor.has(clip) ? clip : "hover";
     // Started afresh a clip would blend in from the ground
-    if (foe.actor.move !== name) foe.actor.play(name, how);
+    if (foe.actor.move !== clip) foe.actor.play(clip, how);
   }
 
   /** Flies on around the hall. at: the angle where it is on its round, seen from the middle. Returns the new angle. */
@@ -259,8 +258,8 @@ export function createDragon(game, cast, { onDown }) {
 
   /** Falls out of the air and lies there: the longest opening of the fight. */
   function* crash(foe) {
-    const { hit = 0.8, clip = "crash" } = moves.crash ?? {};
-    if (foe.actor.has(clip)) foe.actor.play(clip, { fade: 0.1, hold: true });
+    const hit = 1.2; // s until the floor, in the clip
+    foe.actor.play("crash", { fade: 0.1, hold: true });
     sound.play("dragon-hurt", { at: foe.pos });
     const top = foe.pos.y;
     const from = { x: foe.pos.x, z: foe.pos.z };
@@ -272,13 +271,12 @@ export function createDragon(game, cast, { onDown }) {
     });
     foe.pos.y = 0;
     foe.flying = foe.aloft = false;
-    if (!foe.actor.has(clip)) foe.actor.play("hit", { fade: 0.06 });
     sound.play("dragon-land", { at: foe.pos, volume: 1.3 });
     rumble(1, 400);
     shake(1, foe.pos);
     fx.mist(foe.pos, 50, 7, 1);
     yield* foe.rest(5.2);
-    foe.actor.stop(0.5);
+    yield* foe.wait(foe.actor.play("recover", { rate: 0.85, fade: 0.25, out: 0.4 }) - 0.3);
   }
 
   /** The roof comes down. */
