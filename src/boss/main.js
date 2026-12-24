@@ -102,6 +102,10 @@ const SETS = Object.fromEntries(
     burning: ["characters/rival-ember.webp"],
     hall: ["temple/dais", "temple/throne", "temple/fire-bowl", "temple/floor-hall.webp", "temple/floor-hall-normal.webp"],
     dragon: ["characters/dragon"],
+    menu: ["items/rune", "items/pedestal"],
+    bow: ["items/bow", "items/arrow", "items/quiver"],
+    hammer: ["items/hammer"],
+    lantern: ["items/lantern"],
     fire: ["characters/dragon-ember.webp", "characters/dragon-ember-glow.webp"],
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
 );
@@ -123,11 +127,13 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
   else $("trouble").hidden = false;
 });
 
+const THINGS = ["bow", "arrow", "quiver", "hammer", "lantern", "rune", "pedestal"]; // what she carries, and the stones of the menu
+
 async function start() {
   const [layout, times] = await Promise.all([json("temple/layout.json"), json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "emblem", "emblem-glow"];
-  all = names.length + PIECES.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
+  all = names.length + PIECES.length + THINGS.length + pictures.length + 5 + 140; // and about 140 pictures to unpack
   const step = (x) => (done++, progress(), x);
   const sound = createSound(camera, tune.ctx);
   const pieces = {};
@@ -147,6 +153,7 @@ async function start() {
       const piece = await load(`effects/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
       step(piece && (pieces[name] = piece.scene));
     }),
+    ...THINGS.map(async (name) => step(await load(`items/${name}`))),
     ...pictures.map(async (name) => {
       const t = await texture(`temple/${name}.webp`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -160,6 +167,10 @@ async function start() {
   const place = createPlace(renderer, scene, { pieces, layout, textures });
   const fx = createEffects(scene, pieces);
   const belt = createBelt();
+  // Only what she has found takes room on the graphics card
+  const fetchFound = () => ["bow", "hammer", "lantern"].forEach((id) => belt.strength(id) && stock.keep(id));
+  belt.watch(fetchFound);
+  fetchFound();
   const models = (file) => loaded[file];
   const ring = createRing({ belt, models });
   over.scene = ring.scene;
@@ -205,13 +216,15 @@ async function start() {
     return { x: (middle.x + 1) * 0.5 * innerWidth, y: (1 - middle.y) * 0.5 * innerHeight, r: THREE.MathUtils.clamp(high * 0.42, 34, 90) };
   }
   menu = createMenu({
-    renderer, belt, models, sound, emblem: textures.emblem,
+    ready: () => stock.has("menu"),
+    renderer, belt, models, sound,
     device: () => input.device,
     hero() {
       const one = cast[player.form];
       return { root: one.actor.root, rest: () => one.actor.stop(0.05), update: (dt) => one.update(dt, 0, null) };
     },
     onClose() {
+      stock.giveBack("menu");
       world.scene = scene;
       world.camera = camera;
       sound.hush(false);
@@ -223,6 +236,7 @@ async function start() {
     ring.cancel();
     sound.hush(true);
     $("ember").hidden = true;
+    stock.borrow("menu");
     menu.show(scene, camera);
     world.scene = menu.scene;
     world.camera = menu.camera;
