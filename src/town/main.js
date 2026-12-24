@@ -237,10 +237,14 @@ async function start() {
     loading.setAttribute("aria-label", "Start Ember Isle");
     loading.tabIndex = 0;
     loading.classList.add("ready");
+    loading.focus({ preventScroll: true });
     const gestures = new AbortController();
     await new Promise((resolve) => {
       for (const type of ["click", "touchend", "keydown", "pointerup"]) {
-        addEventListener(type, () => resolve(), { signal: gestures.signal, once: true });
+        addEventListener(type, (event) => {
+          if (type === "keydown" && ["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+          resolve();
+        }, { signal: gestures.signal });
       }
       function check() {
         if (gestures.signal.aborted) return;
@@ -255,6 +259,8 @@ async function start() {
     await Promise.race([sound.ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 750))]);
     loading.classList.remove("ready");
     loading.tabIndex = -1;
+    $("view").focus({ preventScroll: true });
+    loading.setAttribute("aria-hidden", "true");
   }
   $("loading").classList.add("done");
   setTimeout(() => $("loading").remove(), inspect ? 0 : 2300);
