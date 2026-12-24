@@ -106,7 +106,7 @@ export function createCamera(camera, place) {
           const slim = camera.aspect < 1; // upright, the picture ends 14 degrees beside its middle
           const off = wrap(behind + (slim && Math.abs(side) < 0.3 ? side * 0.4 : side) - yaw);
           if (apart > 1.6) yaw += off * near(foe.aloft ? 6 : slim ? 4 : Math.abs(off) > 0.6 ? 2.6 : 1.1, dt);
-          pitch += (0.24 - foe.high * 0.012 - pitch) * near(0.8, dt);
+          pitch += ((foe.aloft ? 0.02 : 0.24 - foe.high * 0.012) - pitch) * near(foe.aloft ? 2 : 0.8, dt); // from below one sees that it flies
         }
       } else if (!input.looking && player.speed > 0.5) {
         yaw += wrap(player.heading + Math.PI - yaw) * near(0.9, dt) * Math.min(1, player.speed / 4);
