@@ -69,6 +69,9 @@ const step = (x) => {
 };
 
 async function start() {
+  const sound = createSound(camera);
+  const voice = createVoice(sound);
+  const audio = Promise.all([sound.start(), voice.load()]);
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
   const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
@@ -122,8 +125,7 @@ async function start() {
   people.sabri = { scene: red, animations: rival.animations };
   textures.sky.wrapT = THREE.ClampToEdgeWrapping;
 
-  const sound = createSound(camera);
-  sound.start();
+
   const kit = openKit(sheets.slice(0, SHEETS.length).map((s) => s.scene));
   kit.floor = [{ geometry: new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2), material: new THREE.MeshStandardMaterial({ map: textures.planks, roughness: 0.85 }) }];
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissive.set(0xffb070); // firelight
@@ -132,7 +134,6 @@ async function start() {
   const input = createInput(renderer.domElement, { ring: { open: false }, her: () => null });
   const cam = createCamera(camera, place);
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
-  const voice = createVoice(sound);
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
   const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole });
   const walk = place.keepInside;
@@ -219,7 +220,7 @@ async function start() {
   const coming = stock.want(first === "woods" || first === "town" ? ["memory", "sabri"] :
     first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
   all = done + stock.missing;
-  await coming;
+  await Promise.all([coming, audio]);
   story.begin(first);
   step1(1 / 60);
   // What comes later is compiled now, so that nothing stutters when it first comes into view
@@ -229,6 +230,32 @@ async function start() {
   await renderer.compileAsync(scene, camera);
   for (const o of hidden) o.visible = false;
   draw();
+  // A fresh tab may need a gesture before the first whispered line.
+  if (!inspect && first === "woods" && voice.hasOpening && sound.ctx.state !== "running") {
+    const loading = $("loading");
+    loading.setAttribute("role", "button");
+    loading.setAttribute("aria-label", "Start Ember Isle");
+    loading.tabIndex = 0;
+    loading.classList.add("ready");
+    const gestures = new AbortController();
+    await new Promise((resolve) => {
+      for (const type of ["click", "touchend", "keydown", "pointerup"]) {
+        addEventListener(type, () => resolve(), { signal: gestures.signal, once: true });
+      }
+      function check() {
+        if (gestures.signal.aborted) return;
+        const input = navigator.getGamepads?.() ?? [];
+        if (sound.ctx.state === "running" ||
+            Array.from(input).some((pad) => pad?.buttons.some((b) => b.pressed))) resolve();
+        else requestAnimationFrame(check);
+      }
+      check();
+    });
+    gestures.abort();
+    await Promise.race([sound.ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 750))]);
+    loading.classList.remove("ready");
+    loading.tabIndex = -1;
+  }
   $("loading").classList.add("done");
   setTimeout(() => $("loading").remove(), inspect ? 0 : 2300);
   if (inspect) {
