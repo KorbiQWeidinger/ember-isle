@@ -16,6 +16,7 @@ export function createDragon(game, cast, { onDown }) {
   let flights = 0; // over the hall, out of the sword's reach
   let shots = 0; // arrows that counted in this flight
   let surprised = false; // by a strong arrow outside the flare, works once in a flight
+  let tried = false; // she has drawn her bow in this flight
   let flare = 0; // 0 to 1: its crystals light up, now an arrow goes through
   let jolt = false; // an arrow has just hit it in the air
   const mouth = new THREE.Vector3();
@@ -147,7 +148,7 @@ export function createDragon(game, cast, { onDown }) {
     sound.play("dragon-land", { at: foe.pos });
     rumble(0.8, 300);
     hazards.wave(zone, { speed: 9, crush: 1.8, spikes: 34, power: 1.3 });
-    yield* foe.rest(2.9);
+    yield* foe.rest(already ? 4.2 : 2.9); // from its rounds: she has waited long enough
   }
 
   function air(clip, how) {
@@ -229,11 +230,11 @@ export function createDragon(game, cast, { onDown }) {
     }
   }
 
-  /** Out of the sword's reach, around the hall. Three arrows bring it down; without them it comes down on her by itself. */
+  /** Out of the sword's reach, around the hall. Three arrows bring it down; it comes down on her by itself, soon if she does not even draw. */
   function* soar(foe) {
     ground = 0;
     shots = 0;
-    jolt = surprised = false;
+    jolt = surprised = tried = false;
     flights++;
     foe.actor.play("roar", { rate: 1.2, to: 1.3, out: 0.3 });
     sound.play("dragon-roar", { at: foe.pos });
@@ -245,7 +246,7 @@ export function createDragon(game, cast, { onDown }) {
     yield* foe.wait(Math.min(up, 1.3), (k) => (foe.pos.y = SOAR.y * k * k));
     let at = Math.atan2(foe.pos.x - HALL.x, foe.pos.z - HALL.z);
     const way = Math.sin(foe.heading - at) >= 0 ? 1 : -1; // the way it is already facing
-    for (let i = 0; i < 5 && shots < SOAR.arrows; i++) {
+    for (let i = 0; i < (tried ? 5 : 1) && shots < SOAR.arrows; i++) {
       at = yield* round(foe, at, way, rand(1.8, 2.9));
       if (!jolt) yield* strafe(foe);
       if (jolt) yield* flinch(foe);
@@ -372,6 +373,7 @@ export function createDragon(game, cast, { onDown }) {
   let phase = 0;
   foe.update = (dt) => {
     update(dt);
+    if (foe.aloft && player.drawn >= 0) tried = true;
     const want = foe.open ? 0.1 : 0.9 + flare * 3.2;
     foe.skin.glow.value += (want - foe.skin.glow.value) * Math.min(1, dt * 5);
     if (foe.speed > 0.8 && foe.pos.y < 0.1) {
