@@ -1,3 +1,5 @@
+import knock from "./knock.mp3?url";
+
 const takes = import.meta.glob("./voices/*.mp3", { eager: true, import: "default", query: "?url" });
 
 export function createVoice(sound) {
@@ -5,10 +7,10 @@ export function createVoice(sound) {
   let left = 0;
   return {
     async load() {
-      await Promise.allSettled(Object.entries(takes).map(async ([path, url]) => {
+      await Promise.allSettled([sound.loadLine("town-knock", knock), ...Object.entries(takes).map(async ([path, url]) => {
         const id = path.split("/").pop().slice(0, -4);
         durations.set(id, await sound.loadLine(id, url));
-      }));
+      })]);
     },
     get hasOpening() {
       return [1, 2, 3, 4].every((n) => durations.has(`pro-${n}`));

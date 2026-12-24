@@ -57,10 +57,9 @@ export function createStory(game, leave) {
   const far = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
   const who = (id) => crowd.find(id);
   function* knock() {
-    for (let i = 0; i < 3; i++) {
-      sound.play("shield-block", { rate: 0.42, volume: 1.6, gap: 0, vary: 0 });
-      yield* wait(0.42);
-    }
+    // One recording contains all three knocks.
+    sound.play("town-knock", { vary: 0 });
+    yield* wait(1.26);
   }
   function* dark(k, seconds = 0.6) {
     const from = veil.dark;
