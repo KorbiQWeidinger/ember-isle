@@ -1,0 +1,185 @@
+// Everything you can hear: public/boss/audio/. Browsers stay silent until the player has clicked, tapped or pressed a key.
+import * as THREE from "three";
+
+const BASE = `${import.meta.env.BASE_URL}boss/audio/`;
+const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
+const FALL = RISE.slice().reverse();
+
+/** camera: whose ears they are. */
+export function createSound(camera) {
+  if (navigator.audioSession) navigator.audioSession.type = "playback"; // otherwise iPhones are silent in silent mode
+  const ctx = new AudioContext();
+  const master = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 6 });
+  master.connect(ctx.destination);
+  const tone = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.4 });
+  const music = new GainNode(ctx, { gain: 0.6 });
+  music.connect(tone).connect(master);
+  const voices = new GainNode(ctx, { gain: 1.25 });
+  voices.connect(master);
+  const effects = new GainNode(ctx, { gain: 0.8 });
+  effects.connect(master);
+
+  let list = { music: {}, loops: {}, sounds: {}, lines: {} }; // public/boss/audio/audio.json
+  const buffers = new Map(); // file -> AudioBuffer or the promise of it
+  const last = new Map(); // name -> when it last began
+  const ears = new THREE.Vector3();
+  let hushed = false;
+  let mood = null;
+  let round = null; // { gain, next, name, sources }
+  let speaking = null;
+  const loops = new Map();
+
+  const wake = () => ctx.state !== "running" && !document.hidden && ctx.resume().catch(() => {});
+  for (const type of ["pointerup", "touchend", "click", "keydown"]) addEventListener(type, wake, true);
+  document.addEventListener("visibilitychange", () => (document.hidden ? ctx.suspend().catch(() => {}) : wake()));
+
+  const entry = (name) => list.sounds[name] ?? list.music[name] ?? list.loops[name] ?? list.lines[name];
+  const files = (name) => entry(name)?.files ?? [entry(name)?.file ?? `${name}.mp3`];
+  function load(file) {
+    if (buffers.has(file)) return Promise.resolve(buffers.get(file));
+    const loading = fetch(BASE + file)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${file}`))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => (buffers.set(file, buffer), buffer));
+    loading.catch((error) => {
+      console.warn("A sound is missing:", file, error.message);
+      buffers.delete(file);
+    });
+    buffers.set(file, loading);
+    return loading;
+  }
+  /** One of the takes of a sound, if it is loaded. */
+  function ready(name) {
+    const takes = files(name);
+    const file = takes[Math.floor(Math.random() * takes.length)];
+    if (buffers.get(file) instanceof AudioBuffer) return buffers.get(file);
+    load(file).catch(() => {});
+    return null;
+  }
+
+  function fade(gain, to, seconds) {
+    const now = ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.setTargetAtTime(to, now, seconds / 4);
+  }
+
+  function musicRound(voice) {
+    const buffer = buffers.get(files(voice.name)[0]);
+    const { start = 0, end = buffer.duration, blend = 0.4 } = list.music[voice.name] ?? {};
+    const at = Math.max(voice.next, ctx.currentTime + 0.02);
+    const from = voice.rounds ? start : 0;
+    const long = end - from; // the lap comes after it
+    const lap = Math.min(blend, long / 4);
+    const source = new AudioBufferSourceNode(ctx, { buffer });
+    const out = new GainNode(ctx);
+    if (voice.rounds) out.gain.setValueCurveAtTime(RISE, at, lap);
+    out.gain.setValueCurveAtTime(FALL, at + long, lap);
+    source.connect(out).connect(voice.gain);
+    source.start(at, from);
+    source.stop(at + long + lap + 0.05);
+    voice.sources.add(source);
+    source.onended = () => (voice.sources.delete(source), out.disconnect());
+    voice.rounds++;
+    voice.next = at + long;
+  }
+
+  return {
+    ctx,
+    /** Reads what there is and loads the short sounds. */
+    async start() {
+      try {
+        const r = await fetch(`${BASE}audio.json`);
+        if (r.ok) list = { ...list, ...(await r.json()) };
+      } catch (error) {
+        console.warn("No list of sounds", error);
+      }
+      await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).flatMap(files)).map(load));
+    },
+    /** Loads a piece of music before it is needed. */
+    fetch: (name) => load(files(name)[0]).catch(() => {}),
+    /** at: where in the world; without it, everywhere. gap: s in which the same sound does not begin again. */
+    play(name, { at = null, volume = 1, rate = 1, gap = 0.05, vary = 0.06 } = {}) {
+      const buffer = ready(name);
+      if (!buffer || ctx.state !== "running" || ctx.currentTime - (last.get(name) ?? -9) < gap) return;
+      last.set(name, ctx.currentTime);
+      const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: rate * (1 + (Math.random() - 0.5) * 2 * vary) });
+      const gain = new GainNode(ctx, { gain: volume * (list.sounds[name]?.volume ?? 1) });
+      const pan = new StereoPannerNode(ctx);
+      if (at) {
+        ears.set(at.x, at.y ?? 0, at.z).applyMatrix4(camera.matrixWorldInverse);
+        const far = ears.length();
+        gain.gain.value *= Math.min(1, 7 / Math.max(far, 1));
+        pan.pan.value = THREE.MathUtils.clamp((ears.x / Math.max(far, 1)) * 0.8, -0.8, 0.8);
+      }
+      source.connect(gain).connect(pan).connect(effects);
+      source.start();
+    },
+    /** A spoken line. Returns the s it takes; the music steps back for it. */
+    say(name) {
+      const buffer = ready(name);
+      speaking?.stop();
+      speaking = null;
+      if (!buffer || ctx.state !== "running") return 0;
+      const source = (speaking = new AudioBufferSourceNode(ctx, { buffer }));
+      source.connect(voices);
+      source.onended = () => speaking === source && (speaking = null);
+      source.start();
+      return buffer.duration;
+    },
+    quiet() {
+      speaking?.stop();
+      speaking = null;
+    },
+    /** Something that goes on, like wind. */
+    loop(name, volume) {
+      const buffer = ready(name);
+      if (!buffer || ctx.state !== "running") return;
+      let voice = loops.get(name);
+      if (!voice) {
+        if (!volume) return;
+        const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: list.loops[name]?.start ?? 0, loopEnd: list.loops[name]?.end ?? buffer.duration });
+        voice = new GainNode(ctx, { gain: 0 });
+        source.connect(voice).connect(effects);
+        source.start();
+        loops.set(name, voice);
+      }
+      voice.gain.setTargetAtTime(volume, ctx.currentTime, 0.4);
+    },
+    /** The piece that plays from now on, or null. */
+    set music(name) {
+      mood = name;
+    },
+    get music() {
+      return mood;
+    },
+    hush(on) {
+      if (on === hushed) return;
+      hushed = on;
+      tone.frequency.setTargetAtTime(on ? 600 : 20000, ctx.currentTime, 0.12);
+      fade(music.gain, on ? 0.3 : 0.6, 0.5);
+    },
+    update() {
+      if (ctx.state !== "running") return;
+      if (!hushed) music.gain.setTargetAtTime(speaking ? 0.32 : 0.6, ctx.currentTime, 0.25);
+      if (mood !== (round?.name ?? null)) {
+        if (mood && !ready(mood)) return;
+        if (round) {
+          const old = round;
+          fade(old.gain.gain, 0, list.music[mood]?.fade ?? 1.6);
+          setTimeout(() => {
+            for (const source of old.sources) source.stop();
+            old.gain.disconnect();
+          }, 4000);
+        }
+        round = null;
+        if (mood) {
+          round = { name: mood, gain: new GainNode(ctx, { gain: 0 }), next: 0, rounds: 0, sources: new Set() };
+          round.gain.connect(music);
+          fade(round.gain.gain, list.music[mood]?.volume ?? 1, 0.8);
+        }
+      }
+      if (round && ctx.currentTime > round.next - 2) musicRound(round);
+    },
+  };
+}

@@ -1,0 +1,397 @@
+// The temple: forecourt, gate and hall, with the dusk above them. What stands where comes from public/boss/temple/layout.json.
+// She walks towards -z. The measures are those of the design: court round (0, 13), gate at 0, hall round (0, -18).
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { NOISE } from "./skin.js";
+
+export const COURT = { x: 0, z: 13, r: 10.6 };
+export const HALL = { x: 0, z: -18, r: 11.6 };
+const DAIS_FRONT = -25.7; // nobody walks on the dais
+const PASSAGE = { half: 2.1, from: 3.5, to: -7.5 };
+const BOWLS = [45, 135, 225, 315].map((a) => ({ x: HALL.x + 9 * Math.sin((a * Math.PI) / 180), z: HALL.z + 9 * Math.cos((a * Math.PI) / 180) }));
+const BOWL_HIGH = 1.0; // m up to the fire
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+/** What lies above and behind the painted sky: one colour in the evening, clouds in the morning. */
+function createSky(top) {
+  const uniforms = { dawn: { value: 0 }, skyTime: { value: 0 }, top: { value: new THREE.Color(top) } };
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(140, 32, 20),
+    new THREE.ShaderMaterial({
+      uniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: /* glsl */ `
+        varying vec3 vDir; uniform float dawn, skyTime; uniform vec3 top;
+        ${NOISE}
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec2 c = d.xz / (h + 0.16);
+          float cloud = bNoise(vec3(c.x * 0.9 + skyTime * 0.012, c.y * 2.6, 2.0)) * 0.55 + bNoise(vec3(c.x * 2.3 + skyTime * 0.02, c.y * 6.0, 7.0)) * 0.3 + bNoise(vec3(c * 9.0, 4.0)) * 0.15;
+          float lay = smoothstep(0.46, 0.78, cloud) * smoothstep(0.0, 0.12, h);
+          vec3 day = mix(vec3(0.95, 0.50, 0.24), vec3(0.24, 0.33, 0.55), pow(h, 0.5));
+          day = mix(day, vec3(1.0, 0.66, 0.40), lay * 0.6);
+          day += vec3(0.6, 0.25, 0.08) * pow(max(dot(d, normalize(vec3(0.35, 0.18, -1.0))), 0.0), 8.0);
+          gl_FragColor = vec4(mix(top, day, dawn), 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  mesh.renderOrder = -10;
+  mesh.frustumCulled = false;
+  return { mesh, uniforms };
+}
+
+function createSnow() {
+  const COUNT = 1400;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(Float32Array.from({ length: COUNT * 3 }, () => Math.random()), 3));
+  const uniforms = { snowTime: { value: 0 }, middle: { value: new THREE.Vector3() }, much: { value: 1 }, high: { value: 1 }, warm: { value: 0 } };
+  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      uniform float snowTime, high; uniform vec3 middle; varying float vA;
+      void main() {
+        vec3 box = vec3(22.0, 11.0, 22.0);
+        vec3 p = position * box;
+        p.y -= snowTime * (0.7 + position.x * 0.7);
+        p.x += sin(snowTime * 0.6 + position.z * 30.0) * 0.6 + snowTime * 0.5;
+        p.z += cos(snowTime * 0.5 + position.x * 30.0) * 0.5;
+        p = mod(p - middle + box * 0.5, box) - box * 0.5 + middle;
+        p.y += 4.5;
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        vA = smoothstep(0.6, 2.0, -mv.z) * smoothstep(16.0, 8.0, -mv.z);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = high * (0.012 + 0.02 * position.y) / -mv.z;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA; uniform float much, warm;
+      void main() {
+        float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA * much * 0.75;
+        gl_FragColor = vec4(mix(vec3(0.78, 0.9, 1.0), vec3(1.0, 0.6, 0.25), warm), a);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  points.frustumCulled = false;
+  points.renderOrder = 3;
+  return { points, uniforms };
+}
+
+/** pieces: name -> loaded glTF scene. layout: see the design. textures: name -> THREE.Texture. */
+export function createPlace(renderer, scene, { pieces, layout, textures }) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  const { top = "#4d58b0", mist = "#94a1e6" } = layout.backdrop ?? {};
+  scene.fog = new THREE.Fog(mist, 45, 190);
+  const sky = createSky(top);
+  const snow = createSnow();
+  scene.add(sky.mesh, snow.points);
+
+  // ---- Light: the evening from behind her left shoulder, a violet sky, and warm fire where it burns
+  const moon = new THREE.DirectionalLight(0xffffff, 2);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(2048, 2048);
+  Object.assign(moon.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+  moon.shadow.bias = -0.0004;
+  moon.shadow.normalBias = 0.03;
+  moon.shadow.radius = 4;
+  const rim = new THREE.DirectionalLight(0xffffff, 1);
+  const heaven = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  scene.add(moon, moon.target, rim, rim.target, heaven);
+  const LIGHT = {
+    moon: [new THREE.Color(0xe6defa), new THREE.Color(0xffd2a0)],
+    rim: [new THREE.Color(0x7ab4ff), new THREE.Color(0xff9a50)],
+    above: [new THREE.Color(0x9a93cc), new THREE.Color(0xffd9b8)],
+    below: [new THREE.Color(0x3d3850), new THREE.Color(0x8a6a58)],
+    fog: [new THREE.Color(mist), new THREE.Color(0xc98a62)],
+  };
+
+  // ---- Floors
+  const floor = (geometry, name, scale, y = 0) => {
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.92, map: textures[name], normalMap: textures[`${name}-normal`] ?? null });
+    // Laid out in metres, so that the slabs are equally large everywhere
+    const { position, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / scale, position.getZ(i) / scale);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = y;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  const disc = (r, x, z) => new THREE.CircleGeometry(r, 72).rotateX(-Math.PI / 2).translate(x, 0, z);
+  floor(disc(COURT.r + 6, COURT.x, COURT.z), "floor-court", layout.floors?.court?.tile ?? 6, -0.004);
+  floor(disc(HALL.r + 4.5, HALL.x, HALL.z), "floor-hall", layout.floors?.hall?.tile ?? 6);
+  floor(new THREE.PlaneGeometry(6, 9).rotateX(-Math.PI / 2).translate(0, 0, -1.8), "floor-hall", layout.floors?.hall?.tile ?? 6, 0.004);
+  const snowfield = new THREE.Mesh(disc(120, 0, 0), new THREE.MeshStandardMaterial({ color: 0xa9bdd6, roughness: 1 }));
+  snowfield.position.y = layout.ground ?? -0.06;
+  snowfield.receiveShadow = true;
+  scene.add(snowfield);
+
+  // ---- Pieces
+  const solids = []; // { x, z, r }
+  const stones = []; // materials whose ice thaws at the end
+  const thaw = { value: 0 };
+  let mountains = null;
+  let emblem = null;
+  const seen = new Set();
+  function prepare(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      const { material } = o;
+      if (seen.has(material)) return;
+      seen.add(material);
+      stones.push(material);
+      if (material.map) material.map.anisotropy = 8;
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.thaw = thaw;
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform float thaw;\nvec3 pieceLight;")
+          .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+            {
+              vec3 c = diffuseColor.rgb;
+              float top = max(c.r, max(c.g, c.b));
+              float crystal = smoothstep(0.4, 0.8, (c.b - c.r) / max(top, 0.02)) * smoothstep(0.08, 0.35, c.g);
+              diffuseColor.rgb = mix(c, vec3(c.b, c.g * 0.5, c.r * 0.5), crystal * thaw);
+              #ifdef USE_EMISSIVEMAP
+                pieceLight = vec3(0.0); // its shining lines are painted, only their colour changes
+              #else
+                pieceLight = mix(vec3(0.03, 0.34, 0.52), vec3(0.95, 0.30, 0.04), thaw) * crystal * 0.75;
+              #endif
+            }`)
+          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += pieceLight;");
+      };
+      material.customProgramCacheKey = () => "piece";
+    });
+    return root;
+  }
+  for (const piece of Object.values(pieces)) prepare(piece);
+  const put = (name, x, y, z, turn = 0, size = 1) => {
+    const copy = pieces[name].clone();
+    const group = new THREE.Group().add(copy);
+    group.position.set(x, y, z);
+    group.rotation.y = turn;
+    if (Array.isArray(size)) group.scale.set(...size);
+    else group.scale.setScalar(size);
+    scene.add(group);
+    return group;
+  };
+  // Many of them repeat: one instanced mesh for each part of a file
+  const spots = new Map();
+  for (const { file, at, turn = 0, size = 1, solid = 0 } of layout.pieces) {
+    if (!pieces[file]) continue;
+    const scale = Array.isArray(size) ? new THREE.Vector3(...size) : new THREE.Vector3(size, size, size);
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)), scale);
+    spots.set(file, [...(spots.get(file) ?? []), matrix]);
+    if (solid) solids.push({ x: at[0], z: at[2], r: solid });
+  }
+  for (const [file, matrices] of spots) {
+    pieces[file].updateMatrixWorld(true);
+    pieces[file].traverse((o) => {
+      if (!o.isMesh) return;
+      const many = new THREE.InstancedMesh(o.geometry, o.material, matrices.length);
+      matrices.forEach((matrix, i) => many.setMatrixAt(i, matrix.clone().multiply(o.matrixWorld)));
+      many.castShadow = many.receiveShadow = true;
+      scene.add(many);
+    });
+  }
+
+  // The painted sky with the mountains around the island, and the emblem in the floor of court and hall
+  if (textures.backdrop) {
+    const { radius = 120, height = 192, bottom = -68, turn = 0, around = 2 } = layout.backdrop ?? {};
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, 64, 1, true).translate(0, bottom + height / 2, 0).rotateY(THREE.MathUtils.degToRad(turn)),
+      new THREE.MeshBasicMaterial({ map: textures.backdrop, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false, toneMapped: false }),
+    );
+    textures.backdrop.repeat.set(around, 1);
+    textures.backdrop.wrapT = THREE.ClampToEdgeWrapping;
+    ring.renderOrder = -9;
+    scene.add(ring);
+    mountains = ring.material;
+  }
+  if (textures.emblem) {
+    const shine = textures["emblem-glow"] ?? null;
+    emblem = new THREE.MeshStandardMaterial({ map: textures.emblem, transparent: true, roughness: 0.85, emissiveMap: shine, emissive: shine ? 0xffffff : 0, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+    // Its colours are painted, ice blue: they turn to embers in the morning
+    emblem.onBeforeCompile = (shader) => {
+      shader.uniforms.thaw = thaw;
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float thaw;")
+        .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+          {
+            vec3 c = diffuseColor.rgb;
+            float blue = smoothstep(0.3, 0.7, (c.b - c.r) / max(max(c.g, c.b), 0.02)) * smoothstep(0.08, 0.35, c.g);
+            diffuseColor.rgb = mix(c, vec3(c.b, c.g * 0.5, c.r * 0.5), blue * thaw);
+          }`)
+        .replace("#include <emissivemap_fragment>", /* glsl */ `
+          #ifdef USE_EMISSIVEMAP
+            vec3 lit = texture2D(emissiveMap, vEmissiveMapUv).rgb;
+            totalEmissiveRadiance *= max(lit.r, max(lit.g, lit.b));
+          #endif`);
+    };
+    for (const [c, wide] of [[COURT, 8], [HALL, 10]]) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide).rotateX(-Math.PI / 2), emblem);
+      mesh.position.set(c.x, 0.008, c.z);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+  }
+
+  const tall = layout.pieces.filter((p) => p.solid && p.file !== "boulder").map((p) => ({ x: p.at[0], z: p.at[2], r: p.solid })); // what a camera cannot look over
+
+  // The gate: two leaves that swing into the passage
+  const leaves = [-1, 1].map((side) => {
+    const hinge = new THREE.Group();
+    hinge.position.set(side * 2.5, 0, layout.gateLeaves?.[0]?.at?.[2] ?? -0.3);
+    hinge.scale.x = -side;
+    const leaf = new THREE.Group().add(pieces["gate-leaf"].clone());
+    hinge.add(leaf);
+    scene.add(hinge);
+    return leaf;
+  });
+  if (leaves[0]) pieces["gate-leaf"].traverse((o) => o.isMesh && (o.material.side = THREE.DoubleSide)); // one of them is mirrored
+  let gate = 0; // 0 shut, 1 open
+
+  // The fire bowls
+  const bowls = BOWLS.map(({ x, z }) => {
+    put("fire-bowl", x, 0, z);
+    solids.push({ x, z, r: 0.55 });
+    const light = new THREE.PointLight(0xff9a45, 0, 13, 1.5);
+    light.position.set(x, BOWL_HIGH + 0.8, z);
+    scene.add(light);
+    return { x, z, light, fire: 0, wants: 0, warmth: 1 };
+  });
+
+  const shining = [...stones.filter((m) => m.emissiveMap), emblem].filter(Boolean).map((material) => ({ material, power: material === emblem ? 0.3 : 0.95 }));
+  const [COLD, WARM] = [new THREE.Color(0.06, 0.62, 0.8), new THREE.Color(1.0, 0.33, 0.05)];
+
+  let open = false; // may she pass the gate?
+  let inside = false; // the gate has shut behind her
+  let dawn = 0;
+  let time = 0;
+
+  const within = (c, x, z, r) => Math.hypot(x - c.x, z - c.z) <= r;
+  function allowed(x, z, room = 0) {
+    if (!inside && within(COURT, x, z, COURT.r - room)) return true;
+    if ((inside || open) && within(HALL, x, z, HALL.r - room) && z >= DAIS_FRONT + room - 1e-4) return true;
+    return open && Math.abs(x) < PASSAGE.half - room && z < PASSAGE.from && z > PASSAGE.to;
+  }
+
+  return {
+    bowls,
+    solids,
+    get inside() {
+      return inside;
+    },
+    /** state: "shut" (she is outside), "open" or "inside". */
+    set gate(state) {
+      open = state === "open";
+      inside = state === "inside";
+    },
+    /** How far the leaves stand open, 0 to 1. */
+    swing(k) {
+      gate = k;
+      for (const leaf of leaves) leaf.rotation.y = gate * 1.75;
+    },
+    /** 0 dusk and ice, 1 morning. */
+    set dawn(k) {
+      dawn = k;
+    },
+    /** Lights the bowls or puts them out. A lit one can thaw her once. */
+    set fires(on) {
+      for (const bowl of bowls) Object.assign(bowl, { wants: on ? 1 : 0, warmth: on ? 1 : 0 });
+    },
+    /** Moves someone back to where one can stand. */
+    keepInside(pos, room) {
+      for (const s of solids) {
+        const dx = pos.x - s.x;
+        const dz = pos.z - s.z;
+        const d = Math.hypot(dx, dz);
+        if (d < s.r + room && d > 1e-4) {
+          pos.x = s.x + (dx / d) * (s.r + room);
+          pos.z = s.z + (dz / d) * (s.r + room);
+        }
+      }
+      if (allowed(pos.x, pos.z, room)) return;
+      // The nearest place in any part that is open to her
+      let best = null;
+      const offer = (x, z) => {
+        const d = Math.hypot(x - pos.x, z - pos.z);
+        if (!best || d < best.d) best = { x, z, d };
+      };
+      const round = (c) => {
+        const d = Math.hypot(pos.x - c.x, pos.z - c.z) || 1;
+        const k = Math.min(1, (c.r - room) / d);
+        offer(c.x + (pos.x - c.x) * k, c.z + (pos.z - c.z) * k);
+      };
+      if (!inside) round(COURT);
+      if (inside || open) {
+        const front = DAIS_FRONT + room;
+        if (pos.z > front) round(HALL);
+        const half = Math.sqrt((HALL.r - room) ** 2 - (front - HALL.z) ** 2);
+        offer(clamp(pos.x, -half, half), front);
+      }
+      if (open) offer(clamp(pos.x, room - PASSAGE.half, PASSAGE.half - room), clamp(pos.z, PASSAGE.to, PASSAGE.from));
+      pos.x = best.x;
+      pos.z = best.z;
+    },
+    /** How much of the way from `from` to `to` a camera can go before it meets a wall, 0 to 1. */
+    clearView(from, to) {
+      const free = (x, z) => {
+        for (const s of tall) if (Math.hypot(x - s.x, z - s.z) < s.r) return false;
+        if (inside) return within(HALL, x, z, HALL.r + 0.5);
+        if (z > 1.2 || !open) return z > 1.2 && (z > COURT.z || within(COURT, x, z, COURT.r + 1.5)); // open air behind her
+        return within(HALL, x, z, HALL.r + 0.5) || (Math.abs(x) < PASSAGE.half + 0.1 && z > PASSAGE.to);
+      };
+      const steps = 16;
+      for (let i = 1; i <= steps; i++) if (!free(lerp(from.x, to.x, i / steps), lerp(from.z, to.z, i / steps))) return Math.max(0.12, (i - 1) / steps);
+      return 1;
+    },
+    update(dt, camera, focus, pieces) {
+      time += dt;
+      sky.uniforms.dawn.value = dawn;
+      sky.uniforms.skyTime.value = time;
+      sky.mesh.position.copy(camera.position);
+      snow.uniforms.snowTime.value = time;
+      snow.uniforms.middle.value.copy(focus);
+      snow.uniforms.high.value = renderer.domElement.height;
+      snow.uniforms.much.value = (focus.z > -2 ? 1 : 0.45) * (1 - 0.4 * dawn);
+      snow.uniforms.warm.value = dawn;
+      thaw.value = dawn;
+      for (const { material, power } of shining) material.emissive.lerpColors(COLD, WARM, dawn).multiplyScalar(power);
+      mountains?.color.setRGB(1, lerp(1, 0.74, dawn), lerp(1, 0.52, dawn));
+      if (mountains) mountains.opacity = lerp(1, 0.75, dawn);
+      const hall = 1 - smoothstep(focus.z, -8, 2);
+      moon.color.lerpColors(...LIGHT.moon, dawn);
+      moon.intensity = lerp(lerp(2.5, 2.1, hall), 3, dawn);
+      moon.position.set(focus.x - 8, 17, focus.z + 11);
+      moon.target.position.copy(focus);
+      rim.color.lerpColors(...LIGHT.rim, dawn);
+      rim.intensity = lerp(1.7, 2.2, dawn);
+      rim.position.set(focus.x + 7, 7, focus.z - 10);
+      rim.target.position.copy(focus);
+      heaven.color.lerpColors(...LIGHT.above, dawn);
+      heaven.groundColor.lerpColors(...LIGHT.below, dawn);
+      heaven.intensity = lerp(1.15, 1.6, dawn);
+      scene.environmentIntensity = lerp(0.22, 0.4, dawn);
+      scene.fog.color.lerpColors(...LIGHT.fog, dawn);
+      for (const bowl of bowls) {
+        const wants = bowl.wants * (bowl.warmth > 0 ? 1 : 0.28);
+        bowl.fire += (wants - bowl.fire) * Math.min(1, dt * 2.2);
+        if (bowl.fire > 0.03) {
+          pieces.put("flame-tall", bowl.x, BOWL_HIGH - 0.25, bowl.z, 1.25 * bowl.fire, { turn: time * 0.6, wide: 0.85 });
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.047 + bowl.x;
+            pieces.put("flame-small", bowl.x + Math.sin(a) * 0.36, BOWL_HIGH - 0.22, bowl.z + Math.cos(a) * 0.36, bowl.fire * (0.62 + 0.14 * Math.sin(time * 5 + i * 2)), { turn: a, lean: -0.12 });
+          }
+        }
+        bowl.light.intensity = bowl.fire * (15 + 2.5 * Math.sin(time * 11 + bowl.x) + 1.5 * Math.sin(time * 23 + bowl.z));
+      }
+    },
+  };
+}

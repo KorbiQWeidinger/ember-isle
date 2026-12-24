@@ -1,0 +1,497 @@
+{
+ "music": {
+  "music-golem": {
+   "file": "music-golem.mp3",
+   "start": 0.43,
+   "end": 110.1443,
+   "use": "golem fight, 140 beats a minute",
+   "source": "https://elevenmusic.io/tracks/1GkO6m5PrlDFQg3j"
+  },
+  "music-rival": {
+   "file": "music-rival.mp3",
+   "start": 14.1443,
+   "end": 110.1443,
+   "use": "duel; the first 14 s are quieter, right for her speech",
+   "source": "https://elevenmusic.io/tracks/qGa6ziP6xCetZBAe"
+  },
+  "music-dragon": {
+   "file": "music-dragon.mp3",
+   "start": 0.43,
+   "end": 123.8586,
+   "use": "dragon fight, the biggest",
+   "source": "https://elevenmusic.io/tracks/cGMcXz548WgULxSK"
+  },
+  "music-court": {
+   "file": "music-court.mp3",
+   "start": 1.7,
+   "end": 29.129,
+   "use": "waiting before the gate (the frost piece of the first game)",
+   "source": "https://elevenmusic.io/tracks/4AAikAg8owPskdZM"
+  },
+  "music-thaw": {
+   "file": "music-thaw.mp3",
+   "start": 1.7,
+   "end": 35.986,
+   "use": "the thaw and the end (the warm piece of the first game)",
+   "source": "https://elevenmusic.io/tracks/-LlEieOPzof0IzEs"
+  }
+ },
+ "loops": {
+  "wind": {
+   "file": "wind.mp3",
+   "start": 0.2,
+   "end": 19.2,
+   "use": "wind in the court and the hall"
+  },
+  "fire": {
+   "file": "fire.mp3",
+   "start": 0.2,
+   "end": 7.7,
+   "use": "a burning bowl, nearer is louder"
+  },
+  "dragon-breath": {
+   "file": "dragon-breath.mp3",
+   "start": 0.2,
+   "end": 3.7,
+   "use": "as long as the frost breath lasts"
+  }
+ },
+ "sounds": {
+  "sword-swing": {
+   "files": [
+    "sword-swing.mp3",
+    "sword-swing-2.mp3",
+    "sword-swing-3.mp3"
+   ],
+   "use": "the heroine swings, hit or not"
+  },
+  "sword-hit": {
+   "files": [
+    "sword-hit.mp3",
+    "sword-hit-2.mp3",
+    "sword-hit-3.mp3"
+   ],
+   "use": "a blow that does little: metal on stone or ice"
+  },
+  "sword-hit-full": {
+   "files": [
+    "sword-hit-full.mp3",
+    "sword-hit-full-2.mp3",
+    "sword-hit-full-3.mp3"
+   ],
+   "use": "a blow in the opening: heavy, with embers"
+  },
+  "shield-up": {
+   "files": [
+    "shield-up.mp3",
+    "shield-up-2.mp3"
+   ],
+   "use": "shield raised"
+  },
+  "shield-block": {
+   "files": [
+    "shield-block.mp3",
+    "shield-block-2.mp3",
+    "shield-block-3.mp3"
+   ],
+   "use": "blow caught with the shield"
+  },
+  "shield-reflect": {
+   "files": [
+    "shield-reflect.mp3",
+    "shield-reflect-2.mp3"
+   ],
+   "use": "shield raised at the last moment, shards fly back"
+  },
+  "hero-freeze": {
+   "files": [
+    "hero-freeze.mp3",
+    "hero-freeze-2.mp3"
+   ],
+   "use": "frost creeps up on her with each hit"
+  },
+  "hero-thaw": {
+   "files": [
+    "hero-thaw.mp3",
+    "hero-thaw-2.mp3"
+   ],
+   "use": "a fire bowl thaws one hit"
+  },
+  "step-stone": {
+   "files": [
+    "step-stone.mp3",
+    "step-stone-2.mp3",
+    "step-stone-3.mp3",
+    "step-stone-4.mp3"
+   ],
+   "use": "each step of the heroine or the rival"
+  },
+  "jump": {
+   "files": [
+    "jump.mp3",
+    "jump-2.mp3"
+   ],
+   "use": "push-off"
+  },
+  "transform-fire": {
+   "files": [
+    "transform-fire.mp3",
+    "transform-fire-2.mp3",
+    "transform-fire-3.mp3"
+   ],
+   "use": "heroine burns into the fox"
+  },
+  "transform-back": {
+   "files": [
+    "transform-back.mp3",
+    "transform-back-2.mp3"
+   ],
+   "use": "fox burns back into the heroine"
+  },
+  "fox-bite": {
+   "files": [
+    "fox-bite.mp3",
+    "fox-bite-2.mp3",
+    "fox-bite-3.mp3"
+   ],
+   "use": "the pouncing bite"
+  },
+  "fox-yip": {
+   "files": [
+    "fox-yip.mp3",
+    "fox-yip-2.mp3",
+    "fox-yip-3.mp3"
+   ],
+   "use": "call when the fox leaps, now and then"
+  },
+  "fox-hurt": {
+   "files": [
+    "fox-hurt.mp3",
+    "fox-hurt-2.mp3"
+   ],
+   "use": "fox is hit"
+  },
+  "golem-wake": {
+   "files": [
+    "golem-wake.mp3",
+    "golem-wake-2.mp3"
+   ],
+   "use": "ice cracks, he rises"
+  },
+  "golem-roar": {
+   "files": [
+    "golem-roar.mp3",
+    "golem-roar-2.mp3"
+   ],
+   "use": "roar"
+  },
+  "golem-step": {
+   "files": [
+    "golem-step.mp3",
+    "golem-step-2.mp3",
+    "golem-step-3.mp3",
+    "golem-step-4.mp3"
+   ],
+   "use": "each of his steps"
+  },
+  "golem-raise": {
+   "files": [
+    "golem-raise.mp3",
+    "golem-raise-2.mp3"
+   ],
+   "use": "warning before slam or sweep"
+  },
+  "golem-slam": {
+   "files": [
+    "golem-slam.mp3",
+    "golem-slam-2.mp3",
+    "golem-slam-3.mp3"
+   ],
+   "use": "fist hits the ground"
+  },
+  "golem-sweep": {
+   "files": [
+    "golem-sweep.mp3",
+    "golem-sweep-2.mp3",
+    "golem-sweep-3.mp3"
+   ],
+   "use": "the arm sweeps past"
+  },
+  "golem-hurt": {
+   "files": [
+    "golem-hurt.mp3",
+    "golem-hurt-2.mp3",
+    "golem-hurt-3.mp3"
+   ],
+   "use": "golem takes a full blow"
+  },
+  "golem-kneel": {
+   "files": [
+    "golem-kneel.mp3",
+    "golem-kneel-2.mp3"
+   ],
+   "use": "beaten, he sinks to his knees"
+  },
+  "gate-open": {
+   "files": [
+    "gate-open.mp3",
+    "gate-open-2.mp3"
+   ],
+   "use": "the two leaves open, boom at the end"
+  },
+  "gate-shut": {
+   "files": [
+    "gate-shut.mp3",
+    "gate-shut-2.mp3"
+   ],
+   "use": "gate falls shut and freezes over"
+  },
+  "fire-bowl-light": {
+   "files": [
+    "fire-bowl-light.mp3"
+   ],
+   "use": "a bowl is lit"
+  },
+  "fire-bowl-out": {
+   "files": [
+    "fire-bowl-out.mp3",
+    "fire-bowl-out-2.mp3"
+   ],
+   "use": "a bowl goes out"
+  },
+  "staff-charge": {
+   "files": [
+    "staff-charge.mp3",
+    "staff-charge-2.mp3"
+   ],
+   "use": "warning before shards or spikes"
+  },
+  "staff-swing": {
+   "files": [
+    "staff-swing.mp3",
+    "staff-swing-2.mp3",
+    "staff-swing-3.mp3"
+   ],
+   "use": "rival sweeps with the staff"
+  },
+  "staff-slam": {
+   "files": [
+    "staff-slam.mp3",
+    "staff-slam-2.mp3",
+    "staff-slam-3.mp3"
+   ],
+   "use": "staff hits the floor"
+  },
+  "ice-shard": {
+   "files": [
+    "ice-shard.mp3",
+    "ice-shard-2.mp3",
+    "ice-shard-3.mp3"
+   ],
+   "use": "a shard flies off"
+  },
+  "ice-break": {
+   "files": [
+    "ice-break.mp3",
+    "ice-break-2.mp3",
+    "ice-break-3.mp3"
+   ],
+   "use": "a shard breaks"
+  },
+  "ice-spikes": {
+   "files": [
+    "ice-spikes.mp3",
+    "ice-spikes-2.mp3"
+   ],
+   "use": "line of spikes breaks out of the floor"
+  },
+  "transform-ice": {
+   "files": [
+    "transform-ice.mp3",
+    "transform-ice-2.mp3"
+   ],
+   "use": "the rival becomes the dragon"
+  },
+  "dragon-roar": {
+   "files": [
+    "dragon-roar.mp3",
+    "dragon-roar-2.mp3",
+    "dragon-roar-3.mp3",
+    "dragon-roar-4.mp3"
+   ],
+   "use": "roar"
+  },
+  "dragon-inhale": {
+   "files": [
+    "dragon-inhale.mp3",
+    "dragon-inhale-2.mp3"
+   ],
+   "use": "warning before the frost breath"
+  },
+  "dragon-claw": {
+   "files": [
+    "dragon-claw.mp3",
+    "dragon-claw-2.mp3",
+    "dragon-claw-3.mp3"
+   ],
+   "use": "claw blow"
+  },
+  "dragon-tail": {
+   "files": [
+    "dragon-tail.mp3",
+    "dragon-tail-2.mp3",
+    "dragon-tail-3.mp3"
+   ],
+   "use": "tail spin"
+  },
+  "dragon-wing": {
+   "files": [
+    "dragon-wing.mp3",
+    "dragon-wing-2.mp3",
+    "dragon-wing-3.mp3"
+   ],
+   "use": "each beat of the wings"
+  },
+  "dragon-land": {
+   "files": [
+    "dragon-land.mp3",
+    "dragon-land-2.mp3",
+    "dragon-land-3.mp3"
+   ],
+   "use": "landing and dive"
+  },
+  "dragon-hurt": {
+   "files": [
+    "dragon-hurt.mp3",
+    "dragon-hurt-2.mp3"
+   ],
+   "use": "dragon takes a full blow"
+  },
+  "dragon-fall": {
+   "files": [
+    "dragon-fall.mp3",
+    "dragon-fall-2.mp3"
+   ],
+   "use": "last cry and fall"
+  },
+  "icicle-fall": {
+   "files": [
+    "icicle-fall.mp3",
+    "icicle-fall-2.mp3",
+    "icicle-fall-3.mp3"
+   ],
+   "use": "icicle breaks off and smashes"
+  },
+  "ice-melt": {
+   "files": [
+    "ice-melt.mp3"
+   ],
+   "use": "all the ice melts at the end"
+  },
+  "hero-attack": {
+   "files": [
+    "hero-attack-1.mp3",
+    "hero-attack-2.mp3",
+    "hero-attack-3.mp3"
+   ],
+   "use": "her cry on a blow, not on every one"
+  },
+  "rival-attack": {
+   "files": [
+    "rival-attack-1.mp3",
+    "rival-attack-2.mp3",
+    "rival-attack-3.mp3"
+   ],
+   "use": "the rival's cry on a blow"
+  },
+  "hero-jump": {
+   "files": [
+    "hero-jump.mp3"
+   ],
+   "use": "her voice on a jump, now and then"
+  },
+  "hero-hurt": {
+   "files": [
+    "hero-hurt.mp3",
+    "hero-hurt-2.mp3",
+    "hero-hurt-3.mp3"
+   ],
+   "use": "heroine is hit"
+  },
+  "hero-cold": {
+   "files": [
+    "hero-cold.mp3"
+   ],
+   "use": "last breath before she freezes completely"
+  },
+  "rival-hurt": {
+   "files": [
+    "rival-hurt.mp3",
+    "rival-hurt-2.mp3",
+    "rival-hurt-3.mp3"
+   ],
+   "use": "rival is hit"
+  },
+  "rival-laugh": {
+   "files": [
+    "rival-laugh.mp3"
+   ],
+   "use": "short amused laugh after she hits"
+  }
+ },
+ "lines": {
+  "line-rival-greet": {
+   "file": "line-rival-greet.mp3",
+   "text": "You broke my guardian. Do you know how long he took to freeze?",
+   "seconds": 5.01,
+   "who": "rival"
+  },
+  "line-hero-answer": {
+   "file": "line-hero-answer.mp3",
+   "text": "Then I will have to wake you up.",
+   "seconds": 2.54,
+   "who": "hero"
+  },
+  "line-rival-offer": {
+   "file": "line-rival-offer.mp3",
+   "text": "Go home, little ember. It is quiet here. It is cold. It is mine.",
+   "seconds": 6.39,
+   "who": "rival"
+  },
+  "line-rival-hit": {
+   "file": "line-rival-hit.mp3",
+   "text": "Warm. How dare you be warm!",
+   "seconds": 2.87,
+   "who": "rival"
+  },
+  "line-rival-change": {
+   "file": "line-rival-change.mp3",
+   "text": "(laughs) Enough! Let me show you what winter really looks like!",
+   "seconds": 4.91,
+   "who": "rival"
+  },
+  "line-rival-down": {
+   "file": "line-rival-down.mp3",
+   "text": "My hands... They are warm. I had forgotten.",
+   "seconds": 4.62,
+   "who": "rival"
+  },
+  "line-hero-gate": {
+   "file": "line-hero-gate.mp3",
+   "text": "Thank you, old friend. Rest now.",
+   "seconds": 3.07,
+   "who": "hero"
+  },
+  "line-hero-end": {
+   "file": "line-hero-end.mp3",
+   "text": "Come on. Let us go outside. It is getting light.",
+   "seconds": 4.26,
+   "who": "hero"
+  }
+ },
+ "note": "Play a file from its top; for music and loops set loopStart = start and loopEnd = end on the AudioBufferSourceNode. sounds: pick one of files at random. Music credit on the controls screen: Made with ElevenMusic.",
+ "voices": {
+  "hero": "Ember, ElevenLabs WtA85syCrJwasGeHGH2p, eleven_v4",
+  "rival": "Kira X, ElevenLabs W3C2vBPukr5b5jvoXhPK, eleven_v4"
+ }
+}
