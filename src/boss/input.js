@@ -51,7 +51,7 @@ export function createInput(el, { ring, her }) {
     const body = her();
     if (body && !resting && Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.r) resting = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp };
     if (e.clientX < innerWidth / 2 && !stick) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
-    else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, mode: "open" };
+    else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, x1: e.clientX, y1: e.clientY, t1: e.timeStamp, moved: 0, mode: "open" };
   });
   el.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") {
@@ -92,6 +92,7 @@ export function createInput(el, { ring, her }) {
         tilt += (e.clientY - look.y) * 0.005;
         looked = 0;
       }
+      if (Math.hypot(e.clientX - look.x1, e.clientY - look.y1) > CALM / 2) Object.assign(look, { x1: e.clientX, y1: e.clientY, t1: e.timeStamp });
       look.x = e.clientX;
       look.y = e.clientY;
     }
@@ -170,6 +171,8 @@ export function createInput(el, { ring, her }) {
       }
       if (!x && !y) ({ x, y } = stick ?? pad);
       if (look?.mode === "open" && look.moved <= STILL && performance.now() - look.t0 > HOLD && look.id !== resting?.id) look.mode = "shield";
+      // With the bow she looks around first and draws as soon as the thumb rests
+      if (aims && look?.mode === "look" && performance.now() - look.t1 > REST) look.mode = "shield";
       looked += dt;
       const has = (name, ...buttons) => pressed.has(name) || buttons.some((b) => pad.pressed.has(b));
       // One push of the stick is one step in the menu

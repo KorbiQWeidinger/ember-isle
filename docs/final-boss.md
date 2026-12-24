@@ -39,8 +39,10 @@ What she holds decides what the buttons do (`player.hold`, from the belt). For n
 | Sword | three blows | shield | close fights, throwing ice back |
 | Bow | a quick shot, by itself at the enemy | draws; strike (on touch: lifting the thumb) shoots, fully drawn after 0.75 s | the dragon over the hall |
 | Hammer | three slow blows; a little more goes through armour, less in an opening | nothing | enemies that are not open: the last blow staggers them (`foe.stagger`) |
-| Lantern | nothing | no slipping on ice; lights a bowl that has burnt out, each once | getting warm again |
+| Lantern | takes the sword back and strikes | no slipping on ice; lights a bowl that has burnt out, each once | getting warm again |
 
+Striking while the dragon is out of reach (`foe.aloft`) makes her take the bow by herself: that is how one finds it without a word. Once he is
+down and she strikes right in front of him, she has back what she held before.
 `src/items/arrows.js` flies the arrows (`node tools/items/arrows.mjs` tries them without a picture). A burning bowl lights an arrow. The string
 is part of the bow's mesh and follows the arrow's nock (`createString` in `cast.js`). Hand places and times: `heroine.items` in `clips.json`.
 Pictures: only those of the thing in her hand are on the graphics card (`stock.carry`), all four while she chooses.
