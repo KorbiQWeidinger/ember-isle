@@ -150,6 +150,7 @@ export function createStory(game, leave) {
       const soup = keeper.lines.findIndex((l) => l.id === "fer-6");
       keeper.lines = keeper.lines.slice(0, soup); // he says it when she has come back from her memory
       let remembered = false;
+      crowd.greets = true;
       while (crowd.heard < ENOUGH || crowd.partner || far(HOOK.x, HOOK.z) > 9 || houses.inside) {
         if (!remembered && keeper.next >= keeper.lines.length && !crowd.partner && far(table.x, table.z) < 2.6) {
           remembered = true;
@@ -158,6 +159,7 @@ export function createStory(game, leave) {
         place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, dt * 0.25);
         yield;
       }
+      crowd.greets = false;
       yield* CHAPTERS.feast();
     },
 
@@ -613,7 +615,7 @@ export function createStory(game, leave) {
       crowd.put("maja", 6.5, -7, -0.6).lines = words("item-2", "morn-6", "morn-6b");
       crowd.put("ferenc", -8.4, -1.6, Math.PI / 2).lines = words("morn-7");
       crowd.put("child-1", BASE.x - 0.35, BASE.z + 0.1, -0.7, 0.55).lines = words("morn-8", "morn-9");
-      for (const [id, x, z] of [["town-1", 4.2, 10], ["town-4", -4.6, 13]]) crowd.put(id, x, z, 0.5);
+      for (const [id, x, z, line] of [["town-1", 4.2, 10, "safe-1"], ["town-4", -4.6, 13, "safe-2"]]) crowd.put(id, x, z, 0.5).lines = words(line);
       crowd.quiet = false;
       player.place(0.5, -7.5, 0);
       cam.place(player);

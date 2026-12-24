@@ -11,25 +11,6 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const PACE = { walk: 1.35, run: 3.9 }; // m/s of the recorded steps of someone 1.8 m tall
 
-/** The same body in other clothes: only green cloth and strong yellow and orange change, never skin, hair or leather. */
-function dyed(material, color) {
-  const other = material.clone();
-  const dye = { value: new THREE.Color(color) };
-  other.onBeforeCompile = (shader) => {
-    shader.uniforms.dye = dye;
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 dye;")
-      .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
-        {
-          vec3 c = diffuseColor.rgb;
-          float cloth = max(smoothstep(1.0, 1.15, c.g / max(c.r, 0.003)), smoothstep(0.09, 0.05, c.b / max(c.r, 0.003)) * smoothstep(0.08, 0.2, c.r));
-          diffuseColor.rgb = mix(c, dye * dot(c, vec3(0.45, 0.9, 0.2)) * 2.4, cloth);
-        }`);
-  };
-  other.customProgramCacheKey = () => "dyed";
-  return other;
-}
-
 /** Everybody of one sheet from people.py: who -> { scene, animations }. */
 export function openPeople({ scene, animations }) {
   const people = {};
@@ -43,20 +24,19 @@ export function openPeople({ scene, animations }) {
 
 /** models: id -> loaded glTF. scenes: talk -> [{ id, who, text }]. voice: from talk.js. pole: Berta's, to light the lamps with. */
 export function createPeople(scene, { models, scenes, houses, voice, pole }) {
+  const said = new Map(Object.values(scenes).flat().map((line) => [line.id, line]));
   const people = PEOPLE.filter((plan) => models[plan.model ?? plan.id]).map((plan, i) => {
     const house = plan.house && houses.find(plan.house);
     const pos = house ? house.toWorld(plan.x, plan.z) : new THREE.Vector3(plan.x, plan.y ?? 0, plan.z);
     const rest = degToRad(plan.turn) + (house?.turn ?? 0);
     const root = new THREE.Group();
-    const person = { ...plan, pos, root, rest, heading: rest, lines: scenes[plan.talk] ?? [], next: 0, mixer: null };
+    const person = { ...plan, pos, root, rest, heading: rest, lines: scenes[plan.talk] ?? [], again: plan.again && { ...said.get(plan.again) }, next: 0, mixer: null };
     const gltf = models[plan.model ?? plan.id];
     const body = clone(gltf.scene);
     body.position.set(0, body.position.y, 0);
     body.scale.multiplyScalar(plan.size ?? 1);
     body.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = o.receiveShadow = true;
-      if (plan.dye) o.material = dyed(o.material, plan.dye);
+      if (o.isMesh) o.castShadow = o.receiveShadow = true;
     });
     root.add(body);
     if (plan.id === "berta") {
@@ -103,6 +83,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     find: (id) => people.find((p) => p.id === id),
     send,
     quiet: false, // nobody starts to talk by themselves
+    greets: false, // who has said everything has a word for her each time she comes back
     /** Puts someone somewhere at once. */
     put(id, x, z, turn = 0, y = 0) {
       const p = this.find(id);
@@ -119,7 +100,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     },
     /** People who tell her something, and to how many she has listened to the end. */
     get heard() {
-      return people.filter((p) => p.lines.length && p.next >= p.lines.length).length;
+      return people.filter((p) => !p.small && p.lines.length && p.next >= p.lines.length).length;
     },
     stop,
     /** Nobody walks through them. */
@@ -136,11 +117,13 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     update(dt, her, { inside }, place = null) {
       const far = (p) => Math.hypot(p.pos.x - her.pos.x, p.pos.z - her.pos.z);
       if (partner && far(partner) > LOSE) {
-        if (speaking) partner.next = partner.lines.indexOf(speaking); // said again when she comes back
+        if (speaking && speaking !== partner.again) partner.next = partner.lines.indexOf(speaking); // said again when she comes back
         stop();
       }
+      for (const p of people) if (p !== partner && p.next >= p.lines.length && far(p) > LOSE) p.missed = true;
+      const words = (p) => p.lines[p.next] ?? (this.greets && p.missed ? p.again : undefined);
       if (!partner) {
-        const near = people.filter((p) => !this.quiet && !p.gone && !p.goal && p.next < p.lines.length && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === (p.house ?? null)).sort((a, b) => far(a) - far(b))[0];
+        const near = people.filter((p) => !this.quiet && !p.gone && !p.goal && words(p) && far(p) < HEAR + (p.pos.y > 0.3 ? 0.9 : 0) && (inside?.id ?? null) === (p.house ?? null)).sort((a, b) => far(a) - far(b))[0];
         if (near) {
           partner = near;
           pause = 0.25;
@@ -153,10 +136,11 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
           partner.play("stand");
         }
         if (!speaking && (pause -= dt) <= 0) {
-          const line = partner.lines[partner.next];
+          const line = words(partner);
           if (!line) stop();
           else {
-            partner.next++;
+            if (line === partner.again) partner.missed = false;
+            else partner.next++;
             speaking = line;
             voice.say(line);
             if (line.who !== "hero") partner.play(["talkhands", "talkright"][partner.next % 2]);
