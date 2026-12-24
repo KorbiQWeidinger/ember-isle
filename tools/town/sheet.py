@@ -36,9 +36,11 @@ SHEETS = {
     "people-1": (2048, {0: ("kol", (None, 1.94, None), 13000, []), 1: ("maja", (None, 1.66, None), 13000, []), 2: ("jory", (None, 1.74, None), 12000, [])}),
     "people-2": (2048, {0: ("halvard", (None, 1.86, None), 14000, []), 1: ("berta", (None, 1.32, None), 12000, []), 2: ("baker", (None, 1.72, None), 12000, [])}),
     "people-3": (2048, {0: ("farmer", (None, 1.82, None), 12000, []), 1: ("girl", (None, 1.2, None), 11000, []), 2: ("boy", (None, 1.12, None), 11000, [])}),
+    "korbi": (2048, {0: ("korbi", (None, 1.92, None), 15000, [])}),
+    "ferenc": (2048, {0: ("ferenc", (None, 1.84, None), 14000, []), 1: ("ribbon", (0.5, None, None), 1500, []), 2: ("pole", (None, 1.9, None), 1600, [])}),
     "wolf": (2048, {0: ("wolf", (None, 1.2, None), 14000, [])}),
 }
-HEAD = {"kol": 0.2, "maja": 0.24, "jory": 0.22, "halvard": 0.24, "berta": 0.31, "baker": 0.24, "farmer": 0.22, "girl": 0.32, "boy": 0.33}  # its part of the height
+HEAD = {"kol": 0.2, "maja": 0.24, "jory": 0.22, "halvard": 0.24, "berta": 0.31, "baker": 0.24, "farmer": 0.22, "girl": 0.32, "boy": 0.33, "korbi": 0.2, "ferenc": 0.24}  # its part of the height
 # Cut out of a finished piece, in its metres: the lamp comes off its post, and hangs from its own origin
 CUT = {"lantern": ("lamp", lambda c: (c[:, 0] > 0.15) & (c[:, 1] < 2.3), (0.47, 2.3, 0.34))}
 GLOW = {"wall-window", "crystal", "hearth", "lantern"}
@@ -130,6 +132,9 @@ for spec in PIECES.values():  # faces are what one looks at
     if spec[0] in HEAD:
         high_up = P[:, 1] / P[:, 1].max()
         weight[k:k + len(P)] *= 1 + 0.9 * np.clip((high_up - 1 + HEAD[spec[0]]) / 0.03, 0, 1)
+    if spec[0] == "korbi":  # the drawing on his left arm
+        on = np.clip((P[:, 0] - 0.22) / 0.03, 0, 1) * np.clip((P[:, 1] - 0.86) / 0.03, 0, 1) * np.clip((1.36 - P[:, 1]) / 0.03, 0, 1)
+        weight[k:k + len(P)] *= 1 + 0.9 * on
     k += len(P)
 atlas.add_mesh((RP * weight[:, None]).astype("f4"), LF.astype("u4"))
 co = xatlas.ChartOptions(); co.max_iterations = 2

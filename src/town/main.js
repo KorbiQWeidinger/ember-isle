@@ -70,7 +70,7 @@ const step = (x) => {
 
 async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
-  const CROWD = ["people-1", "people-2", "people-3"];
+  const CROWD = ["people-1", "people-2", "people-3", "korbi"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
   const SHEETS = ["house-1", "house-2", "ground", "plants", "woods", "indoors", "outdoors"];
   all = 5 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
@@ -111,7 +111,7 @@ async function start() {
     o.material = o.material.clone();
     o.material.map = textures.ember;
   });
-  if (inspect) { people.ferenc ??= people.farmer; people.korbi ??= people.kol; } // TEMP
+  if (inspect) { people.ferenc ??= people.farmer; } // TEMP
   people.sabri = { scene: red, animations: rival.animations };
   textures.sky.wrapT = THREE.ClampToEdgeWrapping;
 

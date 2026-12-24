@@ -14,6 +14,8 @@ WOMAN = {"stand": ("rival", "stand"), "walk": ("rival", "walk"), "run": ("rival"
 FALL = {"fall": ("innkeeper", "fall")}
 # arms: degrees further away from the body than in the source, for wide clothes
 WHO = {
+    "korbi": {"korbi": ({**MAN, **FALL}, 9)},
+    "ferenc": {"ferenc": (MAN, 6)},
     "people-1": {"kol": ({**MAN, **FALL, "hammer": ("innkeeper", "smash")}, 9), "maja": (WOMAN, 5), "jory": ({**MAN, **FALL, "wave": ("innkeeper", "wave")}, 3)},
     "people-2": {"halvard": (OLD, 5), "berta": (OLD, 8), "baker": (WOMAN, 5)},
     "people-3": {"farmer": (MAN, 5), "girl": ({**MAN, "stand": ("lean", None), "cheer": ("innkeeper", "cheer")}, 4), "boy": ({**MAN, "stand": ("lean", None)}, 4)},
@@ -81,8 +83,9 @@ for a in list(bpy.data.actions):
 
 _, plain, _ = load(f"out/{sheet}.glb")
 shared = plain[0].data.materials[0]
-for o in plain:
-    bpy.data.objects.remove(o)
+for o in plain:  # things that belong to the people stay as they are
+    if o.name.split("_")[0] in WHO:
+        bpy.data.objects.remove(o)
 for who, (moves, wide) in WHO.items():
     rig, meshes, _ = load(f"rig/{who}-rigged.glb")
     rig.name = who
