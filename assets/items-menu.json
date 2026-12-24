@@ -1,0 +1,9 @@
+{
+  "assets": [],
+  "code": [
+    { "file": "src/items/ring.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "darkens the screen around her while she chooses" },
+    { "file": "src/menu/menu.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "the blurred game behind the menu" },
+    { "file": "src/menu/menu.js", "shape": "CircleGeometry", "count": 1, "as": "carrier", "why": "Meshy's emblem picture under her feet, until the Meshy pedestal is there" },
+    { "file": "src/menu/menu.js", "shape": "BufferGeometry", "count": 1, "as": "carrier", "why": "the rune cut out of Meshy's emblem picture, until the Meshy rune stone is there" }
+  ]
+}

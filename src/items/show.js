@@ -38,8 +38,9 @@ export function showItem(id, models, frozen) {
     part.position.fromArray(at);
     root.add(part);
   }
-  if (!parts.length) {
-    const ice = centred(models("effects/ice-cluster") ?? new THREE.Mesh(new THREE.OctahedronGeometry(0.5)));
+  const lump = models("effects/ice-cluster");
+  if (!parts.length && lump) {
+    const ice = centred(lump);
     ice.scale.multiplyScalar(0.72);
     root.add(ice);
   }
