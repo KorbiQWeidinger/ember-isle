@@ -41,8 +41,8 @@ What she holds decides what the buttons do (`player.hold`, from the belt). For n
 | Hammer | three slow blows; a little more goes through armour, less in an opening | nothing | enemies that are not open: the last blow staggers them (`foe.stagger`) |
 | Lantern | takes the sword back and strikes | no slipping on ice; lights a bowl that has burnt out, each once | getting warm again |
 
-Striking while the dragon is out of reach (`foe.aloft`) makes her take the bow by herself: that is how one finds it without a word. Once he is
-down and she strikes right in front of him, she has back what she held before.
+While the dragon is out of reach (`foe.aloft`) and she holds something else, her bow floats beside her with embers (`src/items/reach.js`). A strike
+takes it and shoots: that is how one finds it without a word. Once he is down, she has back what she held before.
 `src/items/arrows.js` flies the arrows (`node tools/items/arrows.mjs` tries them without a picture). A burning bowl lights an arrow. The string
 is part of the bow's mesh and follows the arrow's nock (`createString` in `cast.js`). Hand places and times: `heroine.items` in `clips.json`.
 Pictures: only those of the thing in her hand are on the graphics card (`stock.carry`), all four while she chooses.
@@ -94,7 +94,8 @@ From 30 and from 65 percent of its wounds on the dragon takes to the air (`soar`
 so nobody without a bow ever waits below it. It flies rounds, stops, its crystals flare for 1.7 s, then its breath draws a line of ice
 over the floor. An arrow in the flare goes through and stops the breath; one from a fully drawn bow also goes
 through head and chest at any other time, but only once in a flight.
-Three bring it down for 5.2 s, the longest opening. After five breaths it comes down by itself. Arrows never kill it.
+Three bring it down for 5.2 s, the longest opening. After five breaths it comes down by itself, after one if she never
+draws, and then rests longer (4.2 s). Arrows never kill it.
 
 - `foe.aloft`: out of the sword's reach. (`foe.flying` is also true while it dives.)
 - `foe.targets()`: `{ name, x, y, z, r }` for head, chest, wingL and wingR. `foe.shot(target, strong)`: true if it went through.

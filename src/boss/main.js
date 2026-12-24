@@ -23,6 +23,7 @@ import { createStock } from "./stock.js";
 import { SCENERY, createStory } from "./story.js";
 import { createArrows } from "../items/arrows.js";
 import { createBelt } from "../items/belt.js";
+import { createReach } from "../items/reach.js";
 import { createRing, SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
 import "./boss.css";
@@ -178,9 +179,10 @@ async function start() {
   // Only what she holds takes room on the graphics card, and what she has found while she chooses
   const BIG = ["bow", "hammer", "lantern"];
   const here = (id) => !BIG.includes(id) || stock.has(id);
+  let flies = false; // against the dragon the bow is always there, see reach.js
   let carried = "";
   function carry(all) {
-    const sets = BIG.filter((id) => (all ? belt.strength(id) : belt.hand === id));
+    const sets = BIG.filter((id) => (all ? belt.strength(id) : belt.hand === id || (id === "bow" && flies)));
     if (sets.join() !== carried) stock.carry(sets);
     carried = sets.join();
   }
@@ -217,6 +219,8 @@ async function start() {
   const game = { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil };
   const foes = { golem: createGolem(game, cast.golem, {}), rival: createRival(game, cast.rival, {}), dragon: createDragon(game, cast.dragon, { onDown() {} }) };
   const story = createStory(game, foes);
+
+  const reach = createReach({ scene, camera, belt, models, ready: here, fx, sound });
 
   function onLand(blow) {
     const foe = story.foe;
@@ -284,25 +288,18 @@ async function start() {
   $("ember").addEventListener("click", pause);
   document.addEventListener("visibilitychange", () => document.hidden && !params.has("inspect") && pause());
 
-  let lent = null; // what she held before she took the bow by herself
   /** One moment of the world. */
   function step1(real) {
     const wishes = input.read(real);
+    flies = player.bow && story.foe === foes.dragon && foes.dragon.alive;
     if (!menu.leaving) carry(menu.open || ring.open);
     cast.hero.hold(belt.hand, here(belt.hand));
     if (menu.open) return menu.update(real, wishes);
     if (wishes.pause) return pause();
+    reach.update(real, { player, foe: story.foe, strike: wishes.strike, able: Boolean(whereSheIs()) && !ring.open });
     if (wishes.item !== null && whereSheIs()) belt.take(wishes.item);
-    // Nothing to strike with, or nobody within reach: she takes what helps by herself, and strikes with it
-    if (belt.hand !== "bow") lent = null;
-    if (wishes.strike && whereSheIs() && !ring.open) {
-      const { foe } = story;
-      let other = belt.hand === "lantern" ? "sword" : belt.hand;
-      if (foe?.aloft && player.bow) other = "bow";
-      else if (lent && foe?.inReach(player.pos, foe.towards() + Math.PI, 2)) other = lent; // he is down again, right in front of her
-      const before = belt.hand;
-      if (other !== before && belt.slots.includes(other) && belt.take(belt.slots.indexOf(other))) lent = other === "bow" ? (before === "lantern" ? "sword" : before) : null;
-    }
+    // Nothing to strike with: she takes the sword and strikes with it
+    if (wishes.strike && belt.hand === "lantern" && whereSheIs() && !ring.open && belt.slots.includes("sword")) belt.take(belt.slots.indexOf("sword"));
     if (ring.open && !whereSheIs()) ring.cancel();
     ring.update(real);
     ring.frame(camera);
