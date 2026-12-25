@@ -1,6 +1,13 @@
 {
   "assets": [
     {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-25: Meshy_AI_Medieval_Workshop_Props_20261225",
+      "files": [
+        "public/town/rooms.glb"
+      ]
+    },
+    {
       "picture": "project files, opening/town/gorge/for-meshy/1-inn-and-lantern-maker.png",
       "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Building_1_20261224",
       "files": [

@@ -54,6 +54,10 @@ SHEETS = {
         0: ("stall", (2.7, None, None), 4500, [], ("snap", 0.6)), 1: ("firewood", (2.3, None, None), 2600, [], ("snap", 0.6)), 2: ("hang-lantern", (None, 1.0, None), 1200, [], ("snap", 0.6)),
         3: ("crates", (1.7, None, None), 1800, [], ("snap", 0.6)), 4: ("flower-box", (1.4, None, None), 3000, [], ("snap", 0.6)), 5: ("sacks", (1.3, None, None), 1400, [], ("snap", 0.6)),
         6: ("flower-barrel", (None, 1.45, None), 2600, []), 7: ("draw-well", (None, 2.7, None), 3600, [], ("snap", 0.6)), 8: ("laundry", (3.0, None, None), 1800, [], ("snap", 0.8))}),
+    # Furniture that belongs to one room each
+    "rooms": (2048, {
+        0: ("workbench", (2.3, None, None), 6500, [], ("snap", 0.45)), 1: ("chair", (None, 1.6, None), 2600, [], ("snap", 0.45)), 2: ("counter", (2.5, None, None), 4500, [], ("snap", -0.45)),
+        3: ("lantern-rack", (None, 2.05, None), 7000, [], ("snap", -0.3)), 4: ("millstones", (2.1, None, None), 3200, [], ("snap", -0.45)), 5: ("chest", (1.05, None, None), 2000, [], ("snap", 0.45))}),
     # People and the wolf get their skeletons afterwards (people.py)
     "people-1": (2048, {0: ("kol", (None, 1.94, None), 13000, []), 1: ("maja", (None, 1.66, None), 13000, []), 2: ("jory", (None, 1.74, None), 12000, [])}),
     "people-2": (2048, {0: ("halvard", (None, 1.86, None), 14000, []), 1: ("berta", (None, 1.32, None), 12000, []), 2: ("baker", (None, 1.72, None), 12000, [])}),
@@ -213,7 +217,7 @@ def node_material(kind, file):
 
 S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.use_denoising = False; S.render.threads_mode = "FIXED"; S.render.threads = 2
 bk = S.render.bake; bk.use_selected_to_active = True; bk.margin = 8
-gorge = sheet.startswith("gorge-")  # a phone has to hold all of them at once
+gorge = sheet.startswith("gorge-") or sheet == "rooms"  # a phone has to hold all of them at once
 leafy = sheet in ("plants", "woods", "ferenc")  # thin and far from the smaller shape: leaves, curls
 bk.cage_extrusion = 0.02 if leafy else 0.008; bk.max_ray_distance = 0.05 if leafy else 0.02
 lm = bpy.data.materials.new("lo"); lm.use_nodes = True; lo.data.materials.append(lm)

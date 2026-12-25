@@ -66,6 +66,16 @@ export function planGorge(size) {
     const [low, high] = [floorAt(from[0] - (to[0] - from[0]) * 0.02, from[1] - (to[1] - from[1]) * 0.02), floorAt(to[0] + (to[0] - from[0]) * 0.02, to[1] + (to[1] - from[1]) * 0.02)];
     const long = hypot(to[0] - from[0], to[1] - from[1]);
     put("stairs", (from[0] + to[0]) / 2, low, (from[1] + to[1]) / 2, atan2(from[0] - to[0], from[1] - to[1]), [(wide + 0.7) / size.stairs.x, (high - low) / size.stairs.y, long / size.stairs.z]);
+    // Rock on both sides of its upper end, where the row of cliffs leaves room for it
+    const [ux, uz] = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+    for (const side of [-1, 1]) {
+      const aside = side * (wide / 2 + 1.15);
+      const at = (ahead) => [to[0] + uz * aside + ux * ahead, to[1] - ux * aside + uz * ahead];
+      const edge = [-1.2, -0.8, -0.4, 0, 0.4, 0.8].find((k) => Math.abs(floorAt(...at(k)) - high) < 0.2);
+      if (edge === undefined || high - landAt(...at(edge - 1.8)) < 0.6) continue;
+      const [x, z] = at(edge - RIM);
+      stack("cliff-tall", x, high - 0.06, z, atan2(-ux, -uz), 2 / size["cliff-tall"].x, high - landAt(...at(edge - 1.8)) + 0.7);
+    }
   }
 
   // ---- The square over the stream

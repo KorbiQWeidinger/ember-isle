@@ -12,7 +12,7 @@ After changing any of them: `node tools/town/levels.mjs`. It checks that every l
 ## Houses (`src/town/kit.js`)
 
 From outside each house is one model of Meshy's (`HOUSES`). Behind its door lies a room, far away (x > 300, level ground), put together from one kit (`ROOMS`): `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every room is two pieces deep. In the story `house.toWorld` is a place in the room, `house.front` one before the house.
-Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room.
+Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room. The furniture of a room is in `FURNITURE`; what belongs to one house only comes from the sheet `rooms`. Its pictures and those of the walls are the set `rooms` in the stock, which goes away when the wolves come.
 
 ## What happens (`src/town/story.js`)
 

@@ -23,13 +23,14 @@ export const BED = { x: -1.55, z: -1.2, high: 0.68 };
 /** What stands in the rooms: [piece, x, z, turn in degrees, y], from the middle of the floor, front to +z. */
 export const FURNITURE = {
   inn: [
-    ["hearth", -2.4, -1.95, 0], ["shelf", 2.4, -2.2, 0, 0.75], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80],
+    ["hearth", -2.4, -1.95, 0], ["shelf", 1.9, -2.2, 0, 0.95], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80], ["counter", 1.8, -0.75, 0],
     ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
   ],
   // Two beds: the one at the wall belongs to the friend who is gone
-  home: [["hearth", 0.6, -1.95, 0], ["bed", -3.05, -1.2, 0], ["bed", BED.x, BED.z, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["shelf", 2.65, -2.2, 0, 0.75]],
-  workshop: [["table", -2.5, -1.7, 0], ["shelf", -0.3, -2.2, 0, 0.75], ["barrel", 1.2, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
-  small: [["hearth", -1.2, -1.95, 0], ["bed", 1.6, -1.2, 0]],
+  home: [["hearth", 0.6, -1.95, 0], ["bed", -3.05, -1.2, 0], ["bed", BED.x, BED.z, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["chair", 2.3, -1.6, -25], ["chest", -3.25, 1.3, 90]],
+  workshop: [["workbench", -2.4, -1.6, 0], ["lantern-rack", 0.2, -1.95, 0], ["barrel", 1.7, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
+  mill: [["millstones", 0.1, -1.4, 0], ["sacks", 2.6, -1.6, -20], ["crates", -2.6, -1.6, 12], ["barrel", -3.2, 0.2, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
+  cottage: [["hearth", -1.2, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
 };
 /** What stands about: [piece, x, z, turn in degrees, y]. */
 export const OUTDOORS = [
@@ -67,7 +68,7 @@ export const HOUSES = [
 export const PEOPLE = [
   { id: "jory", x: -3.6, z: 18.4, turn: 180, talk: "jory", again: "jory-3" },
   { id: "halvard", house: "home", x: 1.1, z: -0.5, turn: -60, talk: "home", again: "back-halvard" },
-  { id: "ferenc", house: "inn", x: 1.6, z: -1.1, turn: 10, talk: "fer", again: "back-ferenc" },
+  { id: "ferenc", house: "inn", x: 1.6, z: -1.5, turn: 5, talk: "fer", again: "back-ferenc" },
   { id: "maja", house: "workshop", x: -1.6, z: -0.8, turn: 20, talk: "maja", again: "back-maja" },
   { id: "kol", x: 10.9, z: -6.4, turn: -70, talk: "kol", again: "back-kol" },
   { id: "berta", x: -4.4, z: -4.2, turn: 60, talk: "berta", again: "berta-1" },
@@ -77,7 +78,7 @@ export const PEOPLE = [
   { id: "town-1", x: 11, z: 4.2, turn: -60, talk: "farm", again: "back-farmer", small: true, model: "farmer" },
   { id: "town-2", x: -3.2, z: 3.4, turn: 100, talk: "bake", again: "back-baker", small: true, model: "baker" },
   { id: "town-3", x: -3.6, z: -13.6, turn: 20, talk: "cut", again: "back-cutter", small: true, model: "farmer", size: 0.95 },
-  { id: "town-4", x: 9.6, z: -18.6, turn: -40, talk: "well", again: "back-well", small: true, model: "baker", size: 0.97 },
+  { id: "town-4", x: 7.4, z: -18.1, turn: 40, talk: "well", again: "back-well", small: true, model: "baker", size: 0.97 },
   // Only in the memory at the inn table
   { id: "korbi", house: "inn", x: -1.9, z: 0.6, turn: -90, gone: true },
   { id: "sabri", house: "inn", x: -1.9, z: -0.3, turn: -80, gone: true },
@@ -86,6 +87,6 @@ export const PEOPLE = [
 /** Posts for the lanterns of the feast, from the gate to the square and up to the houses. The last one is the empty one. */
 export const HOOKS = [
   { x: -7.4, z: 18.2 }, { x: -2.6, z: 16.6 }, { x: -8.6, z: 13.4 }, { x: -3.2, z: 11.2 }, { x: -3.3, z: 5.2 }, { x: 4.8, z: 3.8 }, { x: 5.4, z: -3.2 },
-  { x: -10.6, z: -4.6 }, { x: 8.1, z: -8.6 }, { x: -3.4, z: -12.6 }, { x: 8.6, z: -16.6 }, { x: 9.2, z: 6.6 },
+  { x: -10.6, z: -4.6 }, { x: 8.1, z: -8.6 }, { x: -3.4, z: -12.6 }, { x: 13.2, z: -15.4 }, { x: 9.2, z: 6.6 },
   { x: 1.4, z: -5.2, empty: true },
 ];
