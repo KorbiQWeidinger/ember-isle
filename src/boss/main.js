@@ -96,10 +96,7 @@ async function start() {
       warm = player.cold < 2 ? warm + real : 0;
       if (warm > 4) stock.drop("frozen");
     },
-    fire() {
-      const near = Math.min(...place.bowls.map((b) => (b.fire > 0.3 ? Math.hypot(b.x - player.pos.x, b.z - player.pos.z) : 99)));
-      return near < 7 ? 0.35 * (1 - near / 7) : 0;
-    },
+    fires: () => place.bowls,
     wind: () => (place.inside ? 0.1 : 0.3),
     rests: () => (stock.bytes > TIGHT ? ["throne"] : []), // nobody sees it behind the menu
   });

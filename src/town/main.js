@@ -211,7 +211,7 @@ async function start() {
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
     shade: () => door,
-    fire: () => ([...place.fires.values()].some((k) => k > 0.1) ? 0.3 : 0),
+    fires: () => place.crackles,
     wind: () => (place.houses.inside ? 0.05 : 0.16),
     rests: () => ["town", "gorge", "rooms"], // nobody sees them behind the menu, and a phone needs the room
   });
