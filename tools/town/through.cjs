@@ -10,8 +10,24 @@ const [out, at = "wake"] = process.argv.slice(2);
 function bot() {
   const { town } = window;
   const { player, wolves, story, cam, place, crowd } = town;
-  const wish = {};
+  const wish = { x: 0, y: 0, turn: 0, tilt: 0 };
   town.input.read = () => ({ ...wish });
+  /** Whoever moves over the ground moves her legs. The angle of a thigh is asked, not the clips. */
+  const thighs = {};
+  let still = 0;
+  const walks = (dt) => {
+    const thigh = (thighs[player.form] ??= { bone: null, was: null });
+    town.cast[player.form].actor.root.traverse((o) => !thigh.bone && o.isBone && /UpLeg|rearUpr/.test(o.name) && (thigh.bone = o));
+    if (!thigh.bone) throw Error(`No thigh in ${player.form}`);
+    const now = thigh.bone.quaternion.toArray();
+    const moved = thigh.was ? Math.max(...now.map((v, i) => Math.abs(v - thigh.was[i]))) : 1;
+    thigh.was = now;
+    still = moved < 1e-5 && player.speed > 0.6 && !player.airborne ? still + dt : 0;
+    if (!(still < 0.3)) throw Error(`Her legs stand still while she moves: ${player.form}, ${story.chapter}, ${player.speed.toFixed(1)} m/s, move ${town.cast[player.form].actor.move}`);
+  };
+  // Like a real clock: the first frame lasts 0 s, later ones as long as 120 or 30 pictures a second, now and then again 0
+  const beats = [1 / 30, 1 / 30, 1 / 60, 1 / 20, 1 / 120, 0, 7 / 120];
+  town.step(0);
   let time = 0, last = "", stuck = 0, aside = 0, side = 1, leg = 0;
   const house = (id) => place.houses.find(id);
   const inside = (id, x, z) => { const p = house(id).toWorld(x, z); return [p.x, p.z]; };
@@ -42,7 +58,8 @@ function bot() {
   window.play = async (seconds) => {
     const log = [];
     for (let i = 0; i < seconds * 30; i++) {
-      time += 1 / 30;
+      const dt = beats[i % beats.length];
+      time += dt;
       Object.assign(wish, { strike: false, jump: false, change: false, shield: false, x: 0, y: 0, turn: 0, tilt: 0, looking: false });
       if (place.golden) window.remembered = true;
       const wolf = town.can.sword && wolves.nearest();
@@ -68,7 +85,8 @@ function bot() {
         }
       }
       window.was = player.pos.clone();
-      town.step(1 / 30);
+      town.step(dt);
+      walks(dt);
       if (town.stock.missing) await town.stock.working;
       window.peak = Math.max(window.peak ?? 0, town.stock.bytes);
       if (window.peak > 1190 * 1048576) throw Error("Stock MiB " + window.peak / 1048576);
