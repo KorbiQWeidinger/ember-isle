@@ -108,7 +108,7 @@ function bot() {
   page.on("console", (m) => m.type() === "error" && (errors++, console.log("!", m.text().slice(0, 600))));
   page.on("pageerror", (e) => (errors++, console.log("ERROR", e.stack.slice(0, 900))));
   const home = `http://localhost:${server.httpServer.address().port}`;
-  await page.goto(`${home}/?inspect&at=${at}`);
+  await page.goto(`${home}/town/?inspect&at=${at}`);
   await page.waitForFunction(() => window.town || !document.getElementById("trouble").hidden, null, { timeout: 100000, polling: 300 });
   fs.mkdirSync(out, { recursive: true });
   await page.evaluate(bot);

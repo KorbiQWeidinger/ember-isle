@@ -1,4 +1,4 @@
-// The final boss fight, the site's start page. What happens is in story.js, how it is meant is in docs/final-boss.md.
+// The final boss fight. What happens is in story.js, how it is meant is in docs/final-boss.md.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -27,6 +27,7 @@ import { createReach } from "../items/reach.js";
 import { createRing, SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
+import { firstOf, keeper } from "../progress.js";
 import "./boss.css";
 import { address } from "./address.js";
 
@@ -197,6 +198,7 @@ async function start() {
   const cam = createCamera(camera, place);
   const { rumble } = input;
   const shake = (power, at) => cam.shake(power, at);
+  const keep = params.has("inspect") ? null : keeper("fight");
   let standstill = 0; // s of near standstill at the moment of a hit
   const arrows = createArrows({
     scene, model: models("items/arrow"), fx, sound, place,
@@ -310,6 +312,7 @@ async function start() {
     const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1);
     standstill -= real;
     story.update(dt, wishes);
+    keep?.(story.chapter);
     for (const who of ["hero", "rival"]) cast[who].voice = sound.voiceOf(who);
     const { foe, watching } = story;
     player.update(dt, watching ? { x: 0, y: 0 } : wishes, cam.yaw, { foe, solid: story.solid, free: !watching, onLand });
@@ -340,11 +343,12 @@ async function start() {
   }
 
   // Everything near goes to the graphics card now, so that nothing stutters when it first comes into view.
-  const first = params.get("at") ?? "golem";
+  const begins = firstOf("fight"); // null: she comes here for the first time
+  const first = begins ?? "golem";
   const coming = stock.want(SCENERY[first], step);
   all = done + stock.missing;
   await coming;
-  story.begin(first, params.has("at"));
+  story.begin(first, begins !== null);
   const hidden = [];
   scene.traverse((o) => !o.visible && hidden.push(o));
   for (const o of hidden) o.visible = true;

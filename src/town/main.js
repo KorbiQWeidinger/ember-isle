@@ -19,6 +19,7 @@ import { createStock } from "../boss/stock.js";
 import { createBelt } from "../items/belt.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
+import { firstOf, keeper } from "../progress.js";
 import "../boss/boss.css";
 import "./town.css";
 import { createCamera } from "./camera.js";
@@ -176,6 +177,7 @@ async function start() {
     become: false, // she turns into the fox without being asked
   };
   const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
+  const keep = inspect ? null : keeper("town");
   let standstill = 0;
   function onLand(blow) {
     if (!wolves.strike(blow)) return;
@@ -270,6 +272,7 @@ async function start() {
     standstill -= real;
     voice.update(real);
     story.update(dt, wishes);
+    keep?.(story.chapter);
     const { watching } = story;
     const act = watching || passage ? { x: 0, y: 0 } : { ...wishes };
     if (held && !passage) {
@@ -306,7 +309,7 @@ async function start() {
   const draw = () => composer.render();
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  const first = params.get("at") ?? "wake";
+  const first = firstOf("town") ?? "wake";
   if (!["feast", "attack", "doors", "ember"].includes(first)) stock.keep("rooms"); // shut during the attack
   const coming = stock.want(first === "wake" || first === "town" ? [] :
     first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
