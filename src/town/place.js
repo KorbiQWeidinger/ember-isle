@@ -57,6 +57,37 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   scene.background = new THREE.Color(0x4d58b0);
 
   const ground = createGround(scene, textures);
+  const hearthTime = { value: 0 };
+  // The furniture shares an atlas. Only the stove gets animated emission.
+  const stove = kit.hearth[0];
+  stove.material = stove.material.clone();
+  stove.material.onBeforeCompile = (shader) => {
+    shader.uniforms.hearthTime = hearthTime;
+    shader.vertexShader = "varying vec3 stovePoint;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\n stovePoint = position;");
+    shader.fragmentShader = "varying vec3 stovePoint; uniform float hearthTime;\n" + shader.fragmentShader
+      .replace("#include <map_fragment>", /* glsl */ `
+        // Move only the bright tips in the original atlas. Convert a small
+        // sideways and upward motion in stove space to this triangle's UVs.
+        vec2 p = stovePoint.xy;
+        float t = hearthTime;
+        float rise = t * 9.0 - p.y * 16.0;
+        float flicker = sin(rise + 14.0 * p.x) + 0.55 * sin(rise * 1.57 - 21.0 * p.x);
+        float tips = smoothstep(0.58, 0.79, p.y) * (1.0 - smoothstep(0.89, 0.98, p.y))
+                   * (1.0 - smoothstep(0.16, 0.28, abs(p.x)));
+        vec2 dx = dFdx(p), dy = dFdy(p);
+        float det = dx.x * dy.y - dx.y * dy.x;
+        vec2 shift = tips * vec2(0.022 * flicker, 0.034 * sin(t * 6.7 + p.x * 23.0));
+        vec2 uvShift = mat2(dFdx(vMapUv), dFdy(vMapUv)) * mat2(dy.y, -dx.y, -dy.x, dx.x)
+                     * shift * sign(det) / max(abs(det), 0.0000001);
+        uvShift = clamp(uvShift, vec2(-0.004), vec2(0.004));
+        diffuseColor *= texture2D(map, vMapUv + uvShift);
+      `)
+      .replace("#include <emissivemap_fragment>", /* glsl */ `
+        float heat = 1.25 + 0.55 * flicker + 0.2 * sin(t * 11.0) + 0.12 * sin(t * 23.0);
+        totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv + uvShift).rgb * heat;
+      `);
+  };
   const houses = createHouses(scene, kit);
   const woods = createWoods(scene, kit, ground, houses);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
@@ -295,6 +326,14 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
         l.intensity = f ? f.k * (75 + 10 * Math.sin(time * 11 + i) + 9 * Math.sin(time * 23 + i)) : 0;
         if (f) l.position.set(lerp(f.house.x, her.x, 0.3), f.house.y + 4.5, lerp(f.house.z, her.z, 0.3));
       });
+      // In a room the outdoor lights are free. Use one in the stove mouth.
+      if (room?.hearth) {
+        const { x, y, z } = room.hearth;
+        const light = fireLights[0];
+        light.position.set(x, y + 0.24, z + 0.5);
+        light.intensity = 1.65 + 0.27 * Math.sin(time * 11) + 0.16 * Math.sin(time * 23);
+        hearthTime.value = time;
+      }
       if (pieces && !room) for (const { house, k } of near.slice(0, 5)) {
         // On both sides of the roof, from the ridge down
         const { half: [hx, hz], high: top } = house;

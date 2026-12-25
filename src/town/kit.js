@@ -96,6 +96,8 @@ export function createHouses(scene, kit) {
     for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
       const angle = THREE.MathUtils.degToRad(way);
       put(piece, compose(x, y, z, angle));
+      // Centre of the logs just behind the stone lip.
+      if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
       if (!y) wall(house, house.toWorld(x, z), angle, ...(SOLID[piece] ?? [0.4, 0.4]), false);
     }
     return house;
