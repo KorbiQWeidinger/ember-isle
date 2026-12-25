@@ -330,6 +330,17 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       fires.set(houses.find(id), k);
     },
     fires,
+    // These sources make sound only. They never grant warmth like a fight bowl.
+    get crackles() {
+      const room = houses.inside;
+      if (room) return room.hearth ? [{ x: room.hearth.x, z: room.hearth.z, strength: 0.6, reach: 5 }] : [];
+      const coals = houses.find("forge").front(-0.2, -0.3);
+      const sources = [{ x: coals.x, z: coals.z, strength: 0.75, reach: 8 }];
+      for (const [house, k] of fires) {
+        if (k > 0) sources.push({ x: house.x, z: house.z, strength: k, reach: 17 });
+      }
+      return sources;
+    },
     bowls: [], // fires she can warm herself at
     hour: 0,
     golden: 0, // the light of the memory
