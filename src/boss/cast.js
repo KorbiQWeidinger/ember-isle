@@ -115,7 +115,7 @@ function attack(actor, times, clip, lead, extra = {}) {
   return { clip, hit, rate, ...extra };
 }
 
-/** Town loads just the heroine and fox. The fight also supplies the belt items. */
+/** The town loads just the heroine and the fox, and lends her its lamp. The fight also supplies the belt items. */
 export async function loadCast({ scene, loader, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
@@ -169,13 +169,14 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
     const mouth = createMouth(body.root, t);
     const fit = (side, thing, how, grip) => createFitted(body.root, side, thing, how, grip);
     const { items: at } = t;
+    const lamp = (thing) => [fit("Left", thing, at.lantern, at.lantern.grip)];
     const sets = {
       sword: [fit("Right", sword.scene, t.sword, t.grip), fit("Left", shield.scene, t.shield, t.grip)],
     };
     if (items) Object.assign(sets, {
       bow: [fit("Left", bow, at.bow, at.bow.grip), fit("Right", arrow, at.arrow, at.bow.grip), fit("Back", quiver, at.quiver)],
       hammer: [fit("Right", hammer, at.hammer, at.hammer.grip)],
-      lantern: [fit("Left", lantern, at.lantern, at.lantern.grip)],
+      lantern: lamp(lantern),
     });
     const second = items && createGrip(body.root, "Left", at.hammer.grip); // the other hand on the shaft
     const string = items && createString(bow, at.bow.string);
@@ -220,6 +221,10 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
         hand = id;
         for (const [name, set] of Object.entries(sets)) for (const { group } of set) group.visible = name === id && here;
       },
+      /** Something the story hands her, to hold like her own lantern: its grip at the origin. */
+      lend(thing) {
+        sets.lantern = lamp(thing);
+      },
       nocked: false, // an arrow lies on the string
       pull: 0, // 0 to 1, how far the string follows it
       pitch: null, // rad she aims upwards, or null
@@ -248,8 +253,9 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
         }
         mouth?.after(dt, skin.solid.value > 0.1 ? null : this.voice);
         actor.root.updateWorldMatrix(true, true);
-        if (!items) for (const hold of holds) hold.group.visible = this.armed;
-        if (this.armed) for (const hold of holds) hold.close();
+        const bare = hand === "sword" && !this.armed;
+        if (!items) for (const hold of holds) hold.group.visible = !bare;
+        if (!bare) for (const hold of holds) hold.close();
         if (hand === "hammer" && actor.move?.startsWith("hammer") && actor.time > 0.15) second.close();
         if (hand === "bow") {
           nock.group.visible = this.nocked && sets.bow[0].group.visible;

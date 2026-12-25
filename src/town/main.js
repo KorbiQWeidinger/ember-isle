@@ -11,7 +11,9 @@ import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { createEffects } from "../boss/effects.js";
 import { createHazards } from "../boss/foe.js";
+import { land } from "../boss/hit.js";
 import { createInput } from "../boss/input.js";
+import { startOver, takeNewest } from "../boss/keep.js";
 import { PIECES } from "../boss/pieces.js";
 import { createPlayer } from "../boss/player.js";
 import { createSound } from "../boss/sound.js";
@@ -36,12 +38,14 @@ const $ = (id) => document.getElementById(id);
 layMenu();
 const params = new URLSearchParams(location.search);
 const inspect = params.has("inspect");
+takeNewest(import.meta.url);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $("view"), powerPreference: "high-performance" });
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+startOver(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 600);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -156,6 +160,7 @@ async function start() {
   const cam = createCamera(camera, place);
   const player = createPlayer({ hero: cast.hero, fox: cast.fox, place, fx, sound, rumble: input.rumble });
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
+  cast.hero.lend(place.inHand);
   const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole });
   const walk = place.keepInside;
   place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
@@ -174,17 +179,14 @@ async function start() {
   const game = {
     player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, shake, veil, can, stock,
     sabri: { show: (on) => (sabri.visible = on) },
+    lamp: false, // she carries the last lantern
     become: false, // she turns into the fox without being asked
   };
   const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
   const keep = inspect ? null : keeper("town");
   let standstill = 0;
   function onLand(blow) {
-    if (!wolves.strike(blow)) return;
-    sound.play("sword-hit-full");
-    standstill = 0.06;
-    shake(0.3);
-    input.rumble(0.6, 110);
+    for (const hit of wolves.strike(blow)) standstill = land({ fx, sound, shake, rumble: input.rumble }, hit);
   }
 
   // Through a door: dark, the other side, light again
@@ -282,7 +284,12 @@ async function start() {
       else if ((act.x * held.x + act.y * held.y) / push < 0.7) held = null;
     }
     cast.hero.armed = can.sword;
-    if (!can.sword) act.strike = act.shield = false;
+    const hand = game.lamp ? "lantern" : "sword";
+    cast.hero.hold(hand);
+    player.hold(hand, 1);
+    cast.hero.voice = sound.voiceOf("hero"); // her lips
+    if (!can.sword) act.strike = false;
+    if (!can.sword && !game.lamp) act.shield = false; // the same button lifts a lantern
     if (!can.fox) {
       act.change = false;
       if (player.airborne) act.jump = false;
@@ -292,7 +299,6 @@ async function start() {
     game.become = false;
     const door = pass(real);
     wolves.update(dt);
-    fx.trail(cast.hero.edge);
     hazards.update(dt);
     crowd.update(dt, player, place.houses, place);
     if (sabri.visible) sabriMoves.update(dt);

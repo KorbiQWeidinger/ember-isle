@@ -212,7 +212,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     burning.instanceMatrix.needsUpdate = dark.instanceMatrix.needsUpdate = true;
   }
   lamps.forEach((_, i) => light(i, true));
-  // The lamp for the empty hook, at first in her hands
+  // The lamp for the empty hook
   const last = one("lamp");
   last.material = lampLook.clone();
   last.visible = false;
@@ -222,6 +222,14 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     last.material.emissive.set(on ? new THREE.Color(0.12, 0.75, 7) : 0xffffff);
     last.material.color.set(on ? 0x9fc6ff : 0xffffff);
   };
+  // The same lamp small, as she carries it: its ring at the origin, as high as the lantern of the final fight
+  last.geometry.computeBoundingBox();
+  const { min, max } = last.geometry.boundingBox;
+  const small = 0.36 / (max.y - min.y);
+  const inHand = new THREE.Mesh(last.geometry, lampLook);
+  inHand.scale.setScalar(small);
+  inHand.position.y = 0.018 - max.y * small;
+  inHand.castShadow = true;
   // Two lights for the fires that are nearest to her; they stay in the scene, because a new light compiles every shader again
   const fireLights = [0, 1].map(() => {
     const l = new THREE.PointLight(0xff7a30, 0, 22, 1.5);
@@ -314,7 +322,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   for (const o of scene.children) if (!o.isLight && !houses.drawn.has(o) && o !== wares && !before.has(o)) o.traverse((part) => part.layers.set(OUT));
 
   const place = {
-    ground, woods, houses, sun, crystal, lamps, light, last, glow,
+    ground, woods, houses, sun, crystal, lamps, light, last, inHand, glow,
     gate: 1, // how far it stands open
     ember: 1, // how strongly the crystal burns
     /** Sets a house on fire, or puts it out with k = 0. */

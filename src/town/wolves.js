@@ -69,7 +69,7 @@ export function createWolves(game, scene, gltf, white) {
         thawed++;
         const at = foe.pos.clone().setY(0.5);
         fx.burst(at, 30, 3.5, ICE);
-        fx.flash(at, FIRE, 14);
+        fx.flash(at, FIRE, 1.6);
         sound.play("ice-break", { at: foe.pos, volume: 0.9 });
         foe.ember = 1;
         foe.run(away());
@@ -130,18 +130,18 @@ export function createWolves(game, scene, gltf, white) {
     nearest() {
       return all.filter((w) => w.alive).sort((a, b) => a.distance() - b.distance())[0] ?? null;
     },
+    /** Her blow: hurts those in reach. Returns where it landed, for land() in boss/hit.js. */
     strike(blow) {
-      let hit = false;
+      const hits = [];
       for (const foe of all) {
         if (!foe.inReach(player.pos, player.heading, blow.reach)) continue;
         const d = foe.distance() || 1;
         const [dx, dz] = [(player.pos.x - foe.pos.x) / d, (player.pos.z - foe.pos.z) / d];
         const at = new THREE.Vector3(foe.pos.x + dx * 0.35, 0.65, foe.pos.z + dz * 0.35);
         foe.hurt(player.form === "fox" ? 3 : blow.damage, at); // the ember in her thaws a wolf at one touch
-        fx.scorch(at, { x: dx, z: dz }, 0.25);
-        hit = true;
+        hits.push({ at, away: { x: dx, z: dz }, through: true, damage: blow.damage });
       }
-      return hit;
+      return hits;
     },
     update(dt) {
       for (const wolf of all) if (wolf.actor.root.visible) wolf.update(dt);

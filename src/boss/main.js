@@ -10,9 +10,10 @@ import { createCamera } from "./camera.js";
 import { loadCast } from "./cast.js";
 import { createDragon } from "./dragon.js";
 import { PIECES } from "./pieces.js";
-import { createEffects, FIRE } from "./effects.js";
+import { createEffects } from "./effects.js";
 import { createHazards } from "./foe.js";
 import { createGolem } from "./golem.js";
+import { land } from "./hit.js";
 import { createInput } from "./input.js";
 import { createPlace } from "./place.js";
 import { createPlayer } from "./player.js";
@@ -25,6 +26,7 @@ import { createArrows } from "../items/arrows.js";
 import { createBelt } from "../items/belt.js";
 import { createReach } from "../items/reach.js";
 import { createRing, SLOW } from "../items/ring.js";
+import { startOver, takeNewest } from "./keep.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { firstOf, keeper } from "../progress.js";
@@ -35,18 +37,7 @@ const $ = (id) => document.getElementById(id);
 layMenu();
 const params = new URLSearchParams(location.search);
 
-// A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded.
-if (import.meta.env.PROD) {
-  const mine = new URL(import.meta.url).pathname.split("/").pop();
-  fetch(location.href, { cache: "no-cache" })
-    .then((r) => (r.ok ? r.text() : mine))
-    .then((page) => {
-      const newer = !page.includes(mine) && sessionStorage.getItem("left") !== mine;
-      sessionStorage.setItem("left", newer ? mine : "");
-      if (newer) location.reload();
-    })
-    .catch(() => {});
-}
+takeNewest(import.meta.url);
 
 const renderer = new THREE.WebGLRenderer({ canvas: $("view"), powerPreference: "high-performance" });
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the painted colours as they are and only bends the brightest
@@ -128,13 +119,7 @@ async function load(path) {
 const texture = (path) => stock.picture(address(path), SETS[path]);
 const json = (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`))));
 
-// A phone may take the graphics card away, and the pictures are not kept unpacked: start over, but not again and again
-renderer.domElement.addEventListener("webglcontextlost", () => {
-  const last = Number(sessionStorage.getItem("lost"));
-  sessionStorage.setItem("lost", Date.now());
-  if (Date.now() - last > 60000) location.reload();
-  else $("trouble").hidden = false;
-});
+startOver(renderer.domElement);
 
 const THINGS = ["bow", "arrow", "quiver", "hammer", "lantern", "rune", "pedestal"]; // what she carries, and the stones of the menu
 
@@ -236,12 +221,7 @@ async function start() {
     const at = new THREE.Vector3(near.x + (dx / d) * near.r * 0.8, player.pos.y + (player.form === "hero" ? 0.95 : 0.6), near.z + (dz / d) * near.r * 0.8);
     if (blow.staggers && !foe.open) foe.stagger?.();
     const through = foe.hurt(blow.damage * (foe.open ? 1 : (blow.breaks ?? 1)), at);
-    fx.scorch(at, { x: dx / d, z: dz / d }, through ? 0.7 + 0.3 * (blow.damage > 1) : 0.25);
-    fx.flash(at, FIRE, through ? 1.6 : 0.6);
-    sound.play(through ? "sword-hit-full" : "sword-hit", { at });
-    standstill = through ? 0.07 + 0.03 * (blow.damage > 1) : 0.03;
-    shake(through ? 0.42 : 0.16);
-    rumble(through ? 0.7 : 0.3, through ? 130 : 70);
+    standstill = land({ fx, sound, shake, rumble }, { at, away: { x: dx / d, z: dz / d }, through, damage: blow.damage });
   }
 
   // ---- The menu and the things she carries
