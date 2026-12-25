@@ -421,7 +421,7 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.skin.gone.value = 0;
       dragon.actor.root.visible = false;
       player.thaw(9);
-      const ending = ["morning", "hall", "rival", "burning", "court", ...(player.form === "fox" ? ["fox"] : [])];
+      const ending = ["morning", "hall", "rival", "burning", ...(player.form === "fox" ? ["fox"] : [])];
       stock.want([...ending, "throne"]);
       foe = rival;
 
@@ -430,6 +430,11 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.actor.play("rise", { hold: false, rate: 1.4, out: 0.5 }) || rival.actor.stop(0.6);
       yield* wait(2);
       rival.actor.play("look", { out: 0.6, fade: 0.4 });
+      // Her frost has faded during the rise. Release it before unpacking the
+      // courtyard, with both lines of dialogue still to go before the gate opens.
+      stock.drop("frozen");
+      ending.push("court");
+      stock.want([...ending, "throne"]);
       yield* say("line-rival-down", 4);
       rival.actor.play("stand", { loop: true, fade: 0.6 });
       const her = player.pos;
