@@ -11,6 +11,7 @@ import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
 import { createCamera } from "./camera.js";
+import { crackle } from "./crackle.js";
 import { createThings } from "./things.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +29,8 @@ layMenu();
  *   may(wishes): what of it she can do now                   yaw(): where the stick points from, or undefined
  *   free(): she may act                                      before(real): ahead of the story
  *   update(dt, real): everybody else                         after(real): when the camera stands
- *   shade(): darkness on top of the story's, 0 to 1          fire(), wind(): how loud, 0 to 1
+ *   shade(): darkness on top of the story's, 0 to 1          wind(): how loud, 0 to 1
+ *   fires(): audible fires with positions, strengths and ranges, or the fight bowls
  *   rests(): sets of pictures that may go while the menu is open
  */
 export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold }) {
@@ -41,7 +43,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   let standstill = 0; // s of near standstill at the moment of a hit
   const part = {
     foe: () => null, foes: () => [], solid: () => undefined, partner: () => null, yaw: () => undefined, before() {}, update() {}, after() {}, shade: () => 0,
-    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fire: () => 0, wind: () => 0, rests: () => [],
+    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [],
   };
   const things = !armed ? null : createThings({
     stage, belt, models, fx, sound, place,
@@ -163,7 +165,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       part.after(real);
       place.update(dt, camera, player.pos, fx.pieces);
       fx.pieces.flush(dt);
-      sound.loop("fire", part.fire());
+      sound.loop("fire", crackle(player.pos, part.fires()));
       sound.loop("wind", part.wind());
       sound.update();
     },

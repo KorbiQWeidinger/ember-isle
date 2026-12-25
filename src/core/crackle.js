@@ -1,6 +1,6 @@
 // The loudest audible fire drives one loop. sound.loop smooths its gain in audio
 // time, so moving between fires needs no second fade tied to the frame rate.
-export function crackle(_dt, her, fires) {
+export function crackle(her, fires) {
   let volume = 0;
   for (const { x, z, fire, strength, reach = 7 } of fires) {
     // Existing fight bowls switch on at 0.3 and then burn at full volume.

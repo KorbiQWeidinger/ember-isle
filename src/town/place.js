@@ -320,9 +320,9 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     // These sources make sound only. They never grant warmth like a fight bowl.
     get crackles() {
       const room = houses.inside;
-      if (room) return room.hearth ? [{ x: room.hearth.x, z: room.hearth.z, strength: 0.6, reach: 5 }] : [];
+      if (room) return room.hearth ? [{ x: room.hearth.x, z: room.hearth.z, strength: 1, reach: 6 }] : [];
       const coals = houses.find("forge").front(-0.2, -0.3);
-      const sources = [{ x: coals.x, z: coals.z, strength: 0.75, reach: 8 }];
+      const sources = [{ x: coals.x, z: coals.z, strength: 1, reach: 8 }];
       for (const [house, k] of fires) {
         if (k > 0) sources.push({ x: house.x, z: house.z, strength: k, reach: 17 });
       }
