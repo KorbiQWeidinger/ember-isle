@@ -62,7 +62,7 @@ export function createWolves(game, scene, gltf, white) {
       yield* foe.wait(rand(0.7, 1.2), () => (foe.speed *= Math.exp(-foe.dt * 7)));
     }
 
-    const foe = createFoe(game, cast, {
+    const foe = Object.assign(createFoe(game, cast, {
       radius: 0.5 * size, health: 3, armour: 1, high: 0.9 * size, reel: 1, brain,
       onDown() {
         foe.jumps = false;
@@ -74,7 +74,7 @@ export function createWolves(game, scene, gltf, white) {
         foe.ember = 1;
         foe.run(away());
       },
-    });
+    }), { melts: 3, seen: 9 }); // the ember in her thaws a wolf at one touch of the fox. m from which the camera turns to it
     /** Shakes itself, and runs for the gate and the woods. */
     function* away() {
       foe.speed = 0;
@@ -129,19 +129,6 @@ export function createWolves(game, scene, gltf, white) {
     /** The one she turns to. */
     nearest() {
       return all.filter((w) => w.alive).sort((a, b) => a.distance() - b.distance())[0] ?? null;
-    },
-    /** Her blow: hurts those in reach. Returns where it landed, for land() in boss/hit.js. */
-    strike(blow) {
-      const hits = [];
-      for (const foe of all) {
-        if (!foe.inReach(player.pos, player.heading, blow.reach)) continue;
-        const d = foe.distance() || 1;
-        const [dx, dz] = [(player.pos.x - foe.pos.x) / d, (player.pos.z - foe.pos.z) / d];
-        const at = new THREE.Vector3(foe.pos.x + dx * 0.35, 0.65, foe.pos.z + dz * 0.35);
-        foe.hurt(player.form === "fox" ? 3 : blow.damage, at); // the ember in her thaws a wolf at one touch
-        hits.push({ at, away: { x: dx, z: dz }, through: true, damage: blow.damage });
-      }
-      return hits;
     },
     update(dt) {
       for (const wolf of all) if (wolf.actor.root.visible) wolf.update(dt);

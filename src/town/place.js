@@ -1,7 +1,7 @@
 // The world of the opening: light, sky, ground, woods, wall and houses, and where one can walk.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { createSnow } from "../boss/place.js";
+import { createLight } from "../core/light.js";
+import { createSnow } from "../core/snow.js";
 import { createGround } from "./ground.js";
 import { planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
@@ -47,21 +47,8 @@ const GOLD = new THREE.Color(0xffbd6b);
 
 export function createPlace(renderer, scene, { kit, flake, textures }) {
   const before = new Set(scene.children);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  scene.fog = new THREE.Fog(0xffffff, 40, 170);
-
-  const sun = new THREE.DirectionalLight(0xffffff, 3);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.radius = 4;
-  const rim = new THREE.DirectionalLight(0xffffff, 1);
-  const heaven = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  scene.add(sun, sun.target, rim, rim.target, heaven);
+  const sky = createLight(renderer, scene, { half: 15, far: 60, soft: 0.035 });
+  const { sun, rim, heaven } = sky;
 
   // ---- The painted mountains go with her, so that they stay as far away as mountains are
   const ring = new THREE.Mesh(
@@ -420,20 +407,16 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       }
       ground.snow.value = place.snow;
       flakes.mesh.visible = place.snow > 0 && !houses.inside;
-      flakes.uniforms.snowTime.value = time * 0.6;
-      flakes.uniforms.middle.value.set(her.x, floorAt(her.x, her.z), her.z);
+      flakes.fall(time * 0.6, { x: her.x, y: floorAt(her.x, her.z), z: her.z });
       const [a, b, k] = [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const level = floorAt(her.x, her.z);
       const color = (into, name) => into.set(a[name]).lerp(new THREE.Color(b[name]), k);
       const value = (name) => lerp(a[name], b[name], k);
       color(sun.color, "sun");
       sun.intensity = value("power") * (houses.inside ? 0.5 : 1);
-      sun.position.set(her.x + lerp(a.from[0], b.from[0], k) * 1.4, level + lerp(a.from[1], b.from[1], k) * 1.4, her.z + lerp(a.from[2], b.from[2], k) * 1.4);
-      sun.target.position.set(her.x, level, her.z);
+      sky.follow({ x: her.x, y: level, z: her.z }, a.from.map((v, i) => lerp(v, b.from[i], k) * 1.4));
       color(rim.color, "rim");
       rim.intensity = value("rimPower");
-      rim.position.set(her.x + 7, level + 7, her.z - 10);
-      rim.target.position.set(her.x, level, her.z);
       color(heaven.color, "above");
       color(heaven.groundColor, "below");
       heaven.intensity = value("sky");

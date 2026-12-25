@@ -36,12 +36,12 @@ Lines without ElevenLabs recordings keep their scene timing and remain silent.
 
 ## Walking and menu
 
-The same as in the final fight, one version of each: `src/boss/player.js`, `BEHIND` in `src/boss/camera.js`, `src/menu/` (`page.js` puts the markup into both pages). In the town she starts with four lumps of ice in the menu; the sword thaws when Kol gives it to her. While the menu is open the houses' pictures leave the graphics card (`stock.rest("town")`).
+The same as in the final fight, one version of each: `src/core/play.js` runs both, with `src/boss/player.js`, `src/core/camera.js` and `src/menu/`. `src/town/main.js` only says what is the town's own: `part` there. In the town she starts with four lumps of ice in the menu; the sword thaws when Kol gives it to her. While the menu is open the houses' pictures leave the graphics card (`rests` in `main.js`).
 
 ## Heights
 
 Everything is reckoned on flat ground: positions, blows and jumps count y from the ground (y = 0). Only drawing adds the height, `place.floor(x, z)`: the bodies in `player.js`, `foe.js` and `people.js`, the camera, and `fx.pieces` (`fixed: true` for what is already a point in the world). So the final fight, which is flat, is the same code.
-The camera rises where the ground rises behind her (`rise` in `camera.js`), so that it does not end up in a flight of stairs.
+The camera rises where the ground rises behind her (`rise` in `src/core/camera.js`), so that it does not end up in a flight of stairs.
 
 ## Trying it out
 

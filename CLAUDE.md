@@ -24,3 +24,17 @@ props and menu scenery count too.
 
 When it stops you, order the piece from Meshy. Do not get around it: no made-up origin on a list, no shape hidden from the search, no
 weaker check, no higher `OLD`. How to write a list: [assets/README.md](assets/README.md).
+
+## Everything exists once
+
+Korbi: "There should not be changes in two places - so avoid duplicating logic!" The start screen, the town and the final fight are one game.
+
+1. **Look for it before you build it.** If something like it exists anywhere in `src/`, use that and extend it. Nobody writes a second version,
+   not for one page, not "for now". What two pages need moves into a shared file in the same change.
+2. **Where shared things live.** `src/core/`: `stage.js` (graphics card, picture, loading, clock), `play.js` (one moment of the game: her blows, menu,
+   effects, sounds around her), `things.js` (what she carries), `camera.js`, `light.js`, `snow.js`, `fade.js`, `telling.js` (how stories run), `page/` (what
+   the HTML pages have in common). `src/boss/` also holds shared parts from when there was only the fight: `player.js`, `cast.js`, `foe.js`, `effects.js`, `hit.js`,
+   `sound.js`, `stock.js` and more. `src/items/` and `src/menu/` are shared too.
+3. **A page keeps only what is its own**: its place, people, enemies and story. `src/town/main.js` and `src/boss/main.js` hand that to `createPlay` as `part`.
+   If you are about to write the same line into both, it belongs into `src/core/`.
+4. **A change to a shared file is checked in both places**, the town and the fight, before it is merged.

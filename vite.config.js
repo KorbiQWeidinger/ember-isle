@@ -11,8 +11,18 @@ const versions = Object.fromEntries(
     .map((file) => [file.slice(folder.length + 1).replaceAll("\\", "/"), createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 8)]),
 );
 
+/** What every page of the game has in common stands once, in src/core/page/: a page names the file in a comment. */
+const shared = {
+  name: "shared-page-parts",
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html) => html.replace(/^( *)<!-- (src\/core\/page\/\w+\.html) -->\n/gm, (_, indent, file) => readFileSync(resolve(import.meta.dirname, file), "utf8").replace(/^(?=.)/gm, indent)),
+  },
+};
+
 export default {
   base: "/",
+  plugins: [shared],
   define: { __BOSS_FILES__: JSON.stringify(versions) },
   build: {
     target: "es2022",
