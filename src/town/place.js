@@ -262,7 +262,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     /** How much of the way from `from` to `to` is free for the camera, 0 to 1. Walls of `through` do not count. */
     clearView(from, to, through = null) {
       const steps = 20;
-      const near = solids.filter((s) => s.tall && Math.hypot(s.x - from.x, s.z - from.z) < 8);
+      const near = [...solids, ...hooks.map(({ lamp }) => ({ ...lamp, r: 0.3, tall: true }))].filter((s) => s.tall && Math.hypot(s.x - from.x, s.z - from.z) < 8);
       const walls = houses.walls.filter((w) => w.tall && w.house !== through && Math.hypot(w.x - from.x, w.z - from.z) < 10);
       for (let i = 1; i <= steps; i++) {
         const k = i / steps;

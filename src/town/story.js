@@ -267,6 +267,7 @@ export function createStory(game, leave) {
     *feast() {
       chapter = "feast";
       houses.shut = true; // until the morning
+      stock.drop("rooms"); // nobody goes into a house until the morning, and the wolves need the space
       stock.want(["wolves", "frozen", "fox-ice"]);
       lookOn(true);
       yield* dark(1);
@@ -638,6 +639,7 @@ export function createStory(game, leave) {
       chapter = "morning";
       houses.shut = false;
       stock.want(["fox-ice"]);
+      stock.keep("rooms");
       wolves.clear();
       hazards.clear();
       crowd.stop();

@@ -129,7 +129,7 @@ async function start() {
     }),
   ]);
   loaded["effects/ice-cluster"] = pieces["ice-cluster"];
-  sheets.slice(0, SHEETS.length).forEach((sheet, i) => stock.sort(sheet.scene, SHEETS[i].startsWith("gorge-") ? "gorge" : "town"));
+  sheets.slice(0, SHEETS.length).forEach((sheet, i) => stock.sort(sheet.scene, SHEETS[i].startsWith("gorge-") ? "gorge" : SHEETS[i] === "house-1" ? "rooms" : "town"));
   stock.keep("town");
   stock.keep("gorge"); // away only while the memory at the inn table plays
   stock.sort(rival.scene, "sabri");
@@ -247,7 +247,8 @@ async function start() {
     $("ember").hidden = true;
     menu.show(scene, camera);
     stock.rest("town");
-    stock.rest("gorge"); // nobody sees it behind the menu, and a phone needs the room
+    stock.rest("gorge");
+    stock.rest("rooms"); // nobody sees it behind the menu, and a phone needs the room
     stock.borrow("menu");
     world.scene = menu.scene;
     world.camera = menu.camera;
@@ -306,6 +307,7 @@ async function start() {
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
   const first = params.get("at") ?? "wake";
+  if (!["feast", "attack", "doors", "ember"].includes(first)) stock.keep("rooms"); // shut during the attack
   const coming = stock.want(first === "wake" || first === "town" ? [] :
     first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
   all = done + stock.missing;
