@@ -65,6 +65,9 @@ export function createGround(scene, { meadow, earth }) {
         vec3 meadow = texture2D(map, vPlace / 4.2).rgb;
         float broad = texture2D(map, vPlace / 31.0).g; // so that the picture does not repeat like a carpet
         meadow *= 0.72 + broad * 0.75;
+        // Autumn: the grass is tired, most of all away from where people live, and leaves lie on it in patches
+        float litter = texture2D(map, vPlace.yx / 19.0).g;
+        meadow = mix(vec3(dot(meadow, vec3(0.3, 0.55, 0.15))), meadow, 0.72) * mix(vec3(0.98, 0.84, 0.62), vec3(1.3, 0.82, 0.42), smoothstep(0.34, 0.6, litter));
         vec3 soil = texture2D(earth, vPlace / 3.6).rgb;
         float rough = dot(soil, vec3(0.5)) - 0.25;
         soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.6) * vec3(0.66, 0.6, 0.5); // the brown of the earth between the cobbles

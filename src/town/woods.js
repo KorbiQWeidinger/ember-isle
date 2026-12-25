@@ -1,11 +1,11 @@
 // Trees, stones and tufts of grass. Every kind is one model in up to three levels of detail, chosen by distance.
 import * as THREE from "three";
-import { onStairs } from "./gorge.js";
-import { topAt, offGround, offStream } from "./levels.js";
+import { inCrag, onStairs, planCrags } from "./gorge.js";
+import { topAt, offGround, offStream, STREAM } from "./levels.js";
 import { GATE, RIDGE } from "./plan.js";
 
-const NEAR = 12; // m with every leaf
-const FAR = 42;
+const NEAR = 11; // m with every leaf
+const FAR = 32;
 const CLOSE = [4, 10]; // the same two for grass and flowers
 const CASTING = 17; // m around her within which things throw a shadow
 const EVERY = 0.2; // s between two choices of detail
@@ -23,17 +23,21 @@ export function planWoods() {
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   const items = [];
   const put = (kind, x, z, size, r) => items.push({ kind, x, z, size, r, turn: rnd() * PI * 2 });
+  const crags = planCrags();
+  const inRock = (x, z) => crags.some((crag) => inCrag(crag, x, z, 0.4));
   // Trees on the slopes on both sides, thick near the houses, thinner towards the mountains
-  for (let tries = 0, n = 0; n < 300 && tries < 30000; tries++) {
-    const [x, z] = [(rnd() - 0.5) * 150, -62 + rnd() * 150];
+  for (let tries = 0, n = 0; n < 700 && tries < 60000; tries++) {
+    const [x, z] = [(rnd() - 0.5) * 160, -88 + rnd() * 160];
     const off = offGround(x, z);
     const water = offStream(x, z);
-    if (off < 2.6 || water < 5) continue;
+    if (off < 4.4 || water < 5) continue; // the camera behind her needs the room
+    if (z < -31 && abs(hypot(x - STREAM[0][0], z - STREAM[0][1] - 7) - 11) < 2.6) continue; // the rock at the head of the gorge
+    if (hypot(x - GATE.x, z - GATE.z) < 9) continue; // nothing hangs over the gate
     if (z > 20 && abs(x - GATE.x) < 5.5 + (z - 20) * 0.12) continue; // the view along the road
-    if (z < -28 && abs(x - RIDGE.x) < 9) continue; // and of the ridge
-    if (rnd() > (off < 16 ? 0.9 : off < 34 ? 0.45 : 0.2)) continue;
-    const golden = rnd() < 0.4 + z * 0.006;
-    const space = golden ? 3.8 : 2.7;
+    if (z < -30 && z > RIDGE.z - 3 && abs(x - RIDGE.x) < (z < RIDGE.z + 7 ? 6 : 3)) continue; // and of the ridge
+    if (rnd() > (off < 16 ? 0.95 : off < 34 ? 0.75 : 0.5) || inRock(x, z)) continue;
+    const golden = off > 6 && rnd() < (off < 18 ? 0.58 : 0.22) + z * 0.006;
+    const space = golden ? 3.4 : 2.3;
     if (items.some((p) => hypot(p.x - x, p.z - z) < space)) continue;
     put(golden ? (rnd() < 0.35 ? "maple" : "golden") : "conifer", x, z, golden ? 0.8 + rnd() * 0.45 : 0.75 + rnd() * 0.65, 0.6);
     n++;
@@ -42,7 +46,7 @@ export function planWoods() {
     const [x, z] = [(rnd() - 0.5) * 60, -30 + rnd() * 74];
     const off = offGround(x, z);
     if (off < 0.9 || off > 7 || offStream(x, z) < 3.4 || items.some((p) => hypot(p.x - x, p.z - z) < 1.7)) continue;
-    const kind = pick(["boulders", "bush", "bush-green", "bush-green", "bush"]);
+    const kind = pick(["boulders", "bush", "bush", "bush-green", "bush"]);
     put(kind, x, z, 0.6 + rnd() * 0.6, 0.7);
     n++;
   }

@@ -9,6 +9,8 @@ A hamlet of six houses in a small gorge, on ledges at different heights. In the 
 `levels.js` holds the ledges, the stairs and the stream, and what follows from them: how high the ground is (`floorAt`), where it ends (`offGround`), the slopes (`landAt`), the way over the stairs (`nextTo`; people and wolves use it as `place.next`). `gorge.js` puts Meshy's cliffs, stairs, fences, cobbles, turf and water where these say. `plan.js` says who and what stands where.
 After changing any of them: `node tools/town/levels.mjs`. It checks that every ledge and door can be reached and that nothing hangs over an edge, and prints a map.
 
+The slopes around it are steps of rock (`planCrags` in `gorge.js`) with dense woods (`woods.js`) that keep away from the ledges, so that the camera behind her has room. The plaza lies twice, the second one turned and a little lower, so that its gaps show stones and no pit. `POST` in `plan.js` is the size of the lamp posts and what hangs on them.
+
 ## Houses (`src/town/kit.js`)
 
 From outside each house is one model of Meshy's (`HOUSES`). Behind its door lies a room, far away (x > 300, level ground), put together from one kit (`ROOMS`): `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every room is two pieces deep. In the story `house.toWorld` is a place in the room, `house.front` one before the house.
