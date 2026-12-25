@@ -1,8 +1,9 @@
 // The temple: forecourt, gate and hall, with the dusk above them. What stands where comes from public/boss/temple/layout.json.
 // She walks towards -z. The measures are those of the design: court round (0, 13), gate at 0, hall round (0, -18).
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { bake } from "./pieces.js";
+import { FADES } from "../core/fade.js";
+import { createLight } from "../core/light.js";
+import { createSnow } from "../core/snow.js";
 
 export const COURT = { x: 0, z: 13, r: 10.6 };
 export const HALL = { x: 0, z: -18, r: 11.6 };
@@ -40,51 +41,12 @@ function createSky({ "sky-evening": evening, "sky-morning": morning }) {
   return { mesh, uniforms };
 }
 
-const FLAKE = { white: new THREE.Color(1, 1, 1), ember: new THREE.Color(0.9, 0.35, 0.1), shine: new THREE.Color(0x5b7486), glow: new THREE.Color(1.3, 0.42, 0.08) };
-/** Falling snow: small lumps of Meshy's snow puff, moved by the graphics card. They turn to embers in the morning. */
-export function createSnow(model) {
-  const COUNT = 520;
-  const uniforms = { snowTime: { value: 0 }, middle: { value: new THREE.Vector3() }, much: { value: 1 } };
-  const { geometry, material: own } = bake(model);
-  geometry.setAttribute("flake", new THREE.InstancedBufferAttribute(Float32Array.from({ length: COUNT * 3 }, () => Math.random()), 3));
-  const material = own.clone();
-  material.emissive = new THREE.Color();
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float snowTime, much; uniform vec3 middle; attribute vec3 flake;")
-      .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
-        vec3 box = vec3(22.0, 11.0, 22.0);
-        vec3 p = flake * box;
-        p.y -= snowTime * (0.7 + flake.x * 0.7);
-        p.x += sin(snowTime * 0.6 + flake.z * 30.0) * 0.6 + snowTime * 0.5;
-        p.z += cos(snowTime * 0.5 + flake.x * 30.0) * 0.5;
-        p = mod(p - middle + box * 0.5, box) - box * 0.5 + middle;
-        p.y += 4.5;
-        float away = distance(p, cameraPosition);
-        float size = (0.026 + 0.04 * flake.y) * smoothstep(1.2, 3.0, away) * smoothstep(16.0, 11.0, away) * step(fract(flake.x * 91.0), much);
-        float spin = snowTime * (0.6 + flake.z * 1.6) + flake.y * 40.0;
-        vec3 q = transformed;
-        q.xz = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * q.xz;
-        q.yz = mat2(cos(spin * 0.7), sin(spin * 0.7), -sin(spin * 0.7), cos(spin * 0.7)) * q.yz;
-        transformed = p + q * size;`);
-  };
-  const mesh = new THREE.InstancedMesh(geometry, material, COUNT);
-  for (let i = 0; i < COUNT; i++) mesh.setMatrixAt(i, new THREE.Matrix4());
-  mesh.frustumCulled = false;
-  return { mesh, uniforms, material };
-}
-
 /** Files that only one side of the gate shows. */
 const SIDES = { court: ["statue", "column-broken", "boulder", "cliff", "stairs", "floor-court", "floor-snow", "drift-a", "drift-b", "drift-c", "drift-d", "drift-e"], hall: ["dais", "throne", "fire-bowl"] };
 
 /** pieces: name -> loaded glTF scene. layout: see the design. textures: name -> THREE.Texture. */
 export function createPlace(renderer, scene, { pieces, layout, textures }) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
   const { mist = "#94a1e6" } = layout.backdrop ?? {};
-  scene.fog = new THREE.Fog(mist, 45, 190);
   const sky = createSky(textures);
   const snow = pieces["frost-puff"] ? createSnow(pieces["frost-puff"]) : null;
   const sides = { court: [], hall: [] };
@@ -93,16 +55,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
   if (snow) scene.add(snow.mesh);
 
   // ---- Light: the evening from behind her left shoulder, a violet sky, and warm fire where it burns
-  const moon = new THREE.DirectionalLight(0xffffff, 2);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(2048, 2048);
-  Object.assign(moon.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
-  moon.shadow.bias = -0.0004;
-  moon.shadow.normalBias = 0.03;
-  moon.shadow.radius = 4;
-  const rim = new THREE.DirectionalLight(0xffffff, 1);
-  const heaven = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  scene.add(moon, moon.target, rim, rim.target, heaven);
+  const light = createLight(renderer, scene, { half: 11, far: 50, soft: 0.03 });
+  const { sun: moon, rim, heaven } = light;
+  Object.assign(scene.fog, { near: 45, far: 190 });
   const LIGHT = {
     moon: [new THREE.Color(0xe6defa), new THREE.Color(0xffd2a0)],
     rim: [new THREE.Color(0x7ab4ff), new THREE.Color(0xff9a50)],
@@ -167,7 +122,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\nuniform float thaw;\nvarying float gone;\nvec3 pieceLight;")
           .replace("#include <map_fragment>", /* glsl */ `
-            if (gone > 0.0 && gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+            if ${FADES} discard;
             #include <map_fragment>
             {
               vec3 c = diffuseColor.rgb;
@@ -383,13 +338,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       time += dt;
       sky.uniforms.dawn.value = dawn;
       sky.mesh.position.copy(camera.position);
-      if (snow) {
-        snow.uniforms.snowTime.value = time;
-        snow.uniforms.middle.value.copy(focus);
-        snow.uniforms.much.value = (focus.z > -2 ? 1 : 0.45) * (1 - 0.4 * dawn);
-        snow.material.color.lerpColors(FLAKE.white, FLAKE.ember, dawn);
-        snow.material.emissive.lerpColors(FLAKE.shine, FLAKE.glow, dawn);
-      }
+      snow?.fall(time, focus, (focus.z > -2 ? 1 : 0.45) * (1 - 0.4 * dawn), dawn);
       thaw.value = dawn;
       const indoors = inside || dawn > 0;
       const room = indoors ? HALL : COURT;
@@ -402,12 +351,9 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       const hall = 1 - smoothstep(focus.z, -8, 2);
       moon.color.lerpColors(...LIGHT.moon, dawn);
       moon.intensity = lerp(lerp(2.5, 2.1, hall), 3, dawn);
-      moon.position.set(focus.x - 8, 17, focus.z + 11);
-      moon.target.position.copy(focus);
+      light.follow(focus, [-8, 17 - focus.y, 11]);
       rim.color.lerpColors(...LIGHT.rim, dawn);
       rim.intensity = lerp(1.7, 2.2, dawn);
-      rim.position.set(focus.x + 7, 7, focus.z - 10);
-      rim.target.position.copy(focus);
       heaven.color.lerpColors(...LIGHT.above, dawn);
       heaven.groundColor.lerpColors(...LIGHT.below, dawn);
       heaven.intensity = lerp(1.15, 1.6, dawn);

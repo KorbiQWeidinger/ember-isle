@@ -219,7 +219,7 @@ export async function loadCast({ scene, loader, load, items, texture, times, rea
       hold(id, here = true) {
         if (id !== hand) for (const hold of sets[hand]) hold.release();
         hand = id;
-        for (const [name, set] of Object.entries(sets)) for (const { group } of set) group.visible = name === id && here;
+        for (const [name, set] of Object.entries(sets)) for (const { group } of set) group.visible = name === id && here && (id !== "sword" || this.armed);
       },
       /** Something the story hands her, to hold like her own lantern: its grip at the origin. */
       lend(thing) {

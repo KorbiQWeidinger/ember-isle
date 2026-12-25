@@ -1,5 +1,6 @@
 // The evening at the temple, from the first step to the morning. Written as one routine per chapter: each `yield` waits for the next frame.
 import * as THREE from "three";
+import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "./effects.js";
 import { GATE, HALL } from "./place.js";
 
@@ -16,28 +17,19 @@ export const SCENERY = { golem: ["fox", "court", "golem"], rival: ["fox", "hall"
 /** game: { stock, player, cam, place, fx, sound, hazards, shake, rumble, veil }, foes: { golem, rival, dragon }. */
 export function createStory(game, { golem, rival, dragon }) {
   const { stock, player, cam, place, fx, sound, hazards, shake, veil } = game;
-  let routine = null;
-  let dt = 0;
-  let input = {};
+  const tell = createTelling(player, () => CHAPTERS.lost());
+  const { wait, lookOn } = tell;
   let foe = null;
-  let watching = false; // the player only looks on
   let chapter = "golem";
   let over = false;
   let gone = false; // the golem has left
   let still = 0; // s since the last press
   let go = false; // a fresh press, not one of a row of blows: on with the story
 
-  function* wait(seconds, each) {
-    for (let t = 0; t < seconds; t += dt) {
-      each?.(clamp(t / seconds, 0, 1), t);
-      yield;
-    }
-    each?.(1, seconds);
-  }
   /** A spoken line. A press of A goes on to what follows it. */
   function* say(name, atLeast = 1.6) {
     const long = Math.max(sound.say(name) + 0.35, atLeast);
-    for (let t = 0; t < long; t += dt) {
+    for (let t = 0; t < long; t += tell.dt) {
       if (t > 1 && go) {
         sound.quiet();
         break;
@@ -67,10 +59,6 @@ export function createStory(game, { golem, rival, dragon }) {
     golem.actor.root.visible = false;
     if (chapter === "rival" && !foe) stock.want(["fox", "court", "hall", "throne", "rival"]);
   }
-  const lookOn = (on) => {
-    watching = on;
-    if (on) player.calm();
-  };
 
   function outside(keep = 0) {
     gone = false;
@@ -182,7 +170,7 @@ export function createStory(game, { golem, rival, dragon }) {
       sound.play("gate-open", { at: V(0, 2, 0), volume: 1.2 });
       let pushed = 0; // m he has pushed
       yield* wait(ends - starts, (k, t) => {
-        pushed += pace * smoothstep(t, 0, ramp) * (1 - smoothstep(t, ends - starts - ramp, ends - starts)) * dt;
+        pushed += pace * smoothstep(t, 0, ramp) * (1 - smoothstep(t, ends - starts - ramp, ends - starts)) * tell.dt;
         golem.pos.z = stand - pushed;
         place.swing(place.opened(pushed));
         shake(0.03, { x: 0, z: 0 });
@@ -205,6 +193,7 @@ export function createStory(game, { golem, rival, dragon }) {
 
     *rival({ again = false }) {
       chapter = "rival";
+      place.gate = "inside";
       if (again) {
         gone = true;
         dragon.reset({ x: HALL.x, z: HALL.z });
@@ -215,7 +204,6 @@ export function createStory(game, { golem, rival, dragon }) {
         stock.want(SCENERY.rival);
         yield* there("hall", "throne", "rival");
       }
-      place.gate = "inside";
       place.dawn = 0;
       rival.reset(again ? { x: 0, z: HALL.z - 5, keep: KEPT } : { ...DAIS });
       rival.skin.gone.value = 0;
@@ -453,7 +441,7 @@ export function createStory(game, { golem, rival, dragon }) {
       sound.play("gate-open", { at: V(0, 2, -2), volume: 0.7 });
       cam.show({ from: V(at.x * 0.9 + 0.6, 3, Math.max(at.z - 6.5, HALL.z - 9)), at: V(0, 2.1, 0), rate: 0.6 }, true);
       player.place(at.x - 1.15, at.z + 0.35, player.heading);
-      const turn = (who) => (who.heading = Math.atan2(Math.sin(who.heading), Math.cos(who.heading)) * Math.exp(-dt * 1.5)); // both look out to the gate
+      const turn = (who) => (who.heading = Math.atan2(Math.sin(who.heading), Math.cos(who.heading)) * Math.exp(-tell.dt * 1.5)); // both look out to the gate
       stock.want([...ending, "golem"]); // the throne is behind the camera from here on
       golem.actor.root.visible = false;
       yield* wait(6, (k) => {
@@ -472,7 +460,7 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.cast.armed = true;
       player.reset();
       chapter = "golem";
-      routine = CHAPTERS.golem({});
+      tell.routine = CHAPTERS.golem({});
       lookOn(false);
       yield;
     },
@@ -489,12 +477,11 @@ export function createStory(game, { golem, rival, dragon }) {
       yield* wait(0.3);
       rival.cast.armed = true;
       lookOn(false);
-      routine = CHAPTERS[chapter]({ again: true });
+      tell.routine = CHAPTERS[chapter]({ again: true });
       yield;
     },
   };
 
-  let losing = false;
   return {
     get foe() {
       return foe;
@@ -507,7 +494,7 @@ export function createStory(game, { golem, rival, dragon }) {
       return (foe ?? (chapter !== "golem" && golem.actor.root.visible ? golem : null))?.solid() ?? [];
     },
     get watching() {
-      return watching;
+      return tell.watching;
     },
     get over() {
       return over;
@@ -520,20 +507,14 @@ export function createStory(game, { golem, rival, dragon }) {
       lookOn(false);
       cam.show(null);
       chapter = name;
-      routine = CHAPTERS[name]({ again });
+      tell.routine = CHAPTERS[name]({ again });
     },
     update(seconds, wishes) {
-      dt = seconds;
-      input = wishes;
-      go = Boolean(input.accept) && still > 0.7;
-      still = input.accept || input.strike ? 0 : still + dt;
-      if (player.frozen && !losing) {
-        losing = true;
-        routine = CHAPTERS.lost();
-      }
-      if (!player.frozen) losing = false;
-      veil.dark = Math.max(0, veil.dark - dt * 1.6);
-      routine?.next();
+      tell.tick(seconds, wishes);
+      go = Boolean(tell.input.accept) && still > 0.7;
+      still = tell.input.accept || tell.input.strike ? 0 : still + tell.dt;
+      veil.dark = Math.max(0, veil.dark - tell.dt * 1.6);
+      tell.routine?.next();
     },
   };
 }

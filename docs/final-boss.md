@@ -49,6 +49,7 @@ Pictures: only those of the thing in her hand are on the graphics card (`stock.c
 
 ## Code
 
+What the fight shares with the town and the start screen is in `src/core/`: `play.js` is one moment of the game, `main.js` hands it what only the fight has.
 `src/boss/story.js` leads through the chapters; enemies (`golem.js`, `rival.js`, `dragon.js` on `foe.js`) and story are
 generators in which each `yield` waits for the next frame. `place.js` builds the temple from
 `public/boss/temple/layout.json`, `cast.js` loads the characters, `skin.js` turns only their crystals, glowing lines, gems and signs

@@ -257,7 +257,10 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
   function close() {
     if (!open) return;
     leaving = !leave();
-    if (leaving) return;
+    if (leaving) {
+      floor.mesh.visible = rune.visible = false; // their pictures went first
+      return;
+    }
     open = false;
     held = drag = null;
     el.hidden = true;
