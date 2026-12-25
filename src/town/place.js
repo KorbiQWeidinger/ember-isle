@@ -144,7 +144,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   const lampSpots = lamps.map(({ x, y, z, turn, ground }) => [x, ground + y, z, turn]);
   // Maja's workshop is full of lanterns nobody has lit
   const shop = houses.find("workshop");
-  const unlit = [[-3.1, -1.7, 1.35], [-2.5, -1.55, 1.38], [-1.9, -1.8, 1.35], [2.2, 1.3, 1.36], [3, 1.5, 1.35], [0.6, -2.1, 0.58], [1.9, -2, 0.58]].map(([x, z, y], i) => {
+  const unlit = [[2.2, 1.3, 1.36], [3, 1.5, 1.35]].map(([x, z, y], i) => {
     const p = shop.toWorld(x, z);
     return [p.x, y, p.z, i * 1.3, 0.45];
   });

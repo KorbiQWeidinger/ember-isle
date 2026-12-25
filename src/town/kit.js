@@ -6,7 +6,8 @@ import { FURNITURE, HOUSES, KIT, ROOMS } from "./plan.js";
 
 const { wide: W, thick: T } = KIT;
 const NAMES = { w: "wall", W: "wall-window", d: "wall-door" };
-const SOLID = { hearth: [0.95, 0.45], table: [0.85, 0.45], bench: [0.8, 0.2], bed: [0.65, 1], barrel: [0.35, 0.35], anvil: [0.4, 0.35] }; // half of what one cannot walk through
+const SOLID = { hearth: [0.95, 0.45], table: [0.85, 0.45], bench: [0.8, 0.2], bed: [0.65, 1], barrel: [0.35, 0.35],
+  workbench: [1.1, 0.6], "lantern-rack": [0.8, 0.4], counter: [1.2, 0.4], chair: [0.4, 0.35], chest: [0.5, 0.33], millstones: [0.9, 0.5], sacks: [0.6, 0.45], crates: [0.8, 0.5] }; // half of what one cannot walk through
 const SNUG = [1.045, 1.01, 1]; // walls go a little into each other, so that no gap is left
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -92,7 +93,7 @@ export function createHouses(scene, kit) {
       wall(house, house.toWorld(0, s * W), 0, house.wide, T / 2 + 0.05);
       wall(house, house.toWorld(s * house.wide, 0), 0, T / 2 + 0.05, W);
     }
-    for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id] ?? FURNITURE.small) {
+    for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
       const angle = THREE.MathUtils.degToRad(way);
       put(piece, compose(x, y, z, angle));
       if (!y) wall(house, house.toWorld(x, z), angle, ...(SOLID[piece] ?? [0.4, 0.4]), false);
