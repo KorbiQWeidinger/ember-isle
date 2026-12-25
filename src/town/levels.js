@@ -83,7 +83,7 @@ export function offGround(x, z, except = null) {
 
 // ---- What nobody walks on: the stream and the slopes on both sides of it
 export const STREAM = [[4, -37], [2.6, -14], [0.6, 0], [2.4, 9], [6.5, 15.5], [16, 20], [32, 27], [60, 33]];
-export const WATER = -1.7; // m, its surface
+export const WATER = -1.1; // m, its surface
 export function offStream(x, z) {
   let least = Infinity;
   for (let i = 1; i < STREAM.length; i++) {
@@ -102,21 +102,26 @@ function slope(x, z) {
   const away = max(0, offStream(x, z) - 2.6);
   const rough = sin(x * 0.37 + sin(z * 0.29) * 1.6) * 0.35 + sin(z * 0.53 + x * 0.17) * 0.25;
   const steep = 0.42 - 0.3 * soft(z, 12, 27);
-  return -2.7 + min(away * steep, 9 + away * 0.12) + soft(-z, 6, 24) * soft(away, 2, 12) * 3 + soft(-z, 36, 60) * 7 + rough * min(1, away);
+  return -2.2 + min(away * steep, 9 + away * 0.12) + soft(-z, 6, 24) * soft(away, 2, 12) * 3 + soft(-z, 36, 60) * 7 + rough * min(1, away);
 }
 /** What plants and stones stand on: the ledges to their edge, the slopes beyond. */
 export const topAt = (x, z) => (offGround(x, z) < 0.15 ? floorAt(x, z) : landAt(x, z));
 /** The ground as one sees it, stream and slopes included. Under stairs and under the square it lies lower than what stands on it. */
 export function landAt(x, z) {
   const bed = offStream(x, z);
-  if (bed < 2.4) return -2.7;
+  if (bed < 2.4) return -2.2;
   const off = offGround(x, z);
-  if (off > -0.6 && !rampAt(x, z)) return slope(x, z); // under the rim of the cliffs, so that they stand before it
+  // Under the rim of the cliffs, so that they stand before it; where it rises beyond the edge, behind the rock face
+  if (off > -0.6 && !rampAt(x, z)) {
+    const beyond = slope(x, z);
+    const { y } = ledgeAt(x, z);
+    return off > 0.9 || beyond < y ? beyond : y - 0.02;
+  }
   const ramp = rampAt(x, z);
   return ramp ? floorAt(x, z) - 0.5 : ledgeAt(x, z).y - 0.02;
 }
-/** Points along the edge of a ledge, every `every` metres: { x, z, turn: outwards, y, drop: m down to what lies beyond, less than 0 where it rises }. */
-export function edgesOf(ledge, every) {
+/** Points along the edge of a ledge, every `every` metres and at least `clear` from any other ground: { x, z, turn: outwards, y, drop: m down to what lies beyond, less than 0 where it rises }. */
+export function edgesOf(ledge, every, clear = 0.4) {
   const out = [];
   const point = (a) => {
     let d = 0;
@@ -134,7 +139,7 @@ export function edgesOf(ledge, every) {
       const e = 0.05;
       const [x, z] = at;
       const turn = Math.atan2(offLedge(ledge, x + e, z) - offLedge(ledge, x - e, z), offLedge(ledge, x, z + e) - offLedge(ledge, x, z - e));
-      if (offGround(x, z, ledge) > 0.4) out.push({ x, z, turn, y: ledge.y, drop: ledge.y - landAt(x + sin(turn) * 1.8, z + cos(turn) * 1.8) });
+      if (offGround(x, z, ledge) > clear) out.push({ x, z, turn, y: ledge.y, drop: ledge.y - landAt(x + sin(turn) * 1.8, z + cos(turn) * 1.8) });
     }
     last = at;
   }

@@ -32,7 +32,7 @@ Lines without ElevenLabs recordings keep their scene timing and remain silent.
 
 1. `split.py <sheet>`: the big model into its separate pieces. 2. `sheet.py <sheet>`: fewer triangles, one shared set of pictures, sizes in metres.
 3. People: Meshy's skeleton (`rigging create` with the mixamo template), then `people.py <sheet>` carries movements over from characters that have them (`plain.mjs` unpacks those for Blender). The wolf: `wolf.py`.
-4. `gltf-transform meshopt --level medium` into `public/town/`, and an entry in `assets/town.json`. Look at the result: `pieces.cjs`, `moves.cjs`.
+4. `smaller.py` for the pictures of what a phone has to hold all the time, then `gltf-transform meshopt --level medium` into `public/town/`, and an entry in `assets/town.json`. Look at the result: `pieces.cjs`, `moves.cjs`.
 
 ## Walking and menu
 

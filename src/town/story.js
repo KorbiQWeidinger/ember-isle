@@ -214,6 +214,10 @@ export function createStory(game, leave) {
       crowd.quiet = true;
       lookOn(true);
       yield* dark(1, 0.9);
+      // Out of doors makes room for the two who are not there any more
+      stock.rest("gorge");
+      stock.want(["memory", "sabri"]);
+      while (stock.missing) yield;
       place.hour = 0;
       place.golden = 1;
       sound.music = "music-thaw";
@@ -241,6 +245,11 @@ export function createStory(game, leave) {
       yield* dark(1, 1.2);
       // The chairs are empty again
       smith.gone = friend.gone = true;
+      stock.want([]);
+      do {
+        stock.wake();
+        yield;
+      } while (stock.missing);
       place.golden = 0;
       place.hour = hour;
       sound.music = music;

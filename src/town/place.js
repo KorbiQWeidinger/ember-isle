@@ -86,6 +86,9 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     geometry.computeBoundingBox();
     return [piece, geometry.boundingBox.getSize(new THREE.Vector3())];
   }));
+  // The kerb around the plaza is low enough to step over
+  const paving = kit.plaza[0].geometry.attributes.position;
+  for (let i = 0; i < paving.count; i++) if (paving.getY(i) > 0.05) paving.setY(i, 0.05 + (paving.getY(i) - 0.05) * 0.18);
   for (const [piece, spots] of Object.entries(planGorge(measures))) {
     const parts = new Map();
     for (const spot of spots) {

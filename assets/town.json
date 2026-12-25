@@ -1,6 +1,55 @@
 {
   "assets": [
     {
+      "picture": "project files, opening/town/gorge/for-meshy/1-inn-and-lantern-maker.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Building_1_20261224",
+      "files": [
+        "public/town/gorge-inn.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/2-hall-and-forge.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Halls_20261224",
+      "files": [
+        "public/town/gorge-hall.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/3-mill-and-cottage.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Mill_and_Cottage_20261224, task 95a123b3-d13b-4e3f-8c74-35c93649bde2",
+      "files": [
+        "public/town/gorge-mill.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/4-cliffs-and-stairs.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Cliffs_and_Steps_20261224, task 39dddab2-20e9-4b43-b193-9a9f11d9e2a2",
+      "files": [
+        "public/town/gorge-rocks.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/5-bridge-and-stream.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Structures_Set_20261224, task aa6cb37a-fea4-4e29-b9b5-6ad103456a00",
+      "files": [
+        "public/town/gorge-bridge.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/6-floors.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Ground_Tiles_20261224, task 4dede65f-4aa3-4b16-946b-df65710eb41b",
+      "files": [
+        "public/town/gorge-floor.glb"
+      ]
+    },
+    {
+      "picture": "project files, opening/town/gorge/for-meshy/7-stall-and-well.png",
+      "meshy": "made by Korbi on Meshy's website, 2026-12-24: Meshy_AI_Medieval_Props_Set_20261224",
+      "files": [
+        "public/town/gorge-things.glb"
+      ]
+    },
+    {
       "picture": "project files, opening/town/sheets/house-1.png",
       "meshy": "task 01a2a733-c51f-70f7-a225-ae17cccec56f",
       "files": [

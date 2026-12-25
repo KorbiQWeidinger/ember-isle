@@ -129,8 +129,9 @@ async function start() {
     }),
   ]);
   loaded["effects/ice-cluster"] = pieces["ice-cluster"];
-  for (const sheet of sheets.slice(0, SHEETS.length)) stock.sort(sheet.scene, "town");
+  sheets.slice(0, SHEETS.length).forEach((sheet, i) => stock.sort(sheet.scene, SHEETS[i].startsWith("gorge-") ? "gorge" : "town"));
   stock.keep("town");
+  stock.keep("gorge"); // away only while the memory at the inn table plays
   stock.sort(rival.scene, "sabri");
   stock.sort(wolf.scene, "wolves");
   // Sabri as she was before the ice, for the memory
@@ -245,7 +246,8 @@ async function start() {
     sound.hush(true);
     $("ember").hidden = true;
     menu.show(scene, camera);
-    stock.rest("town"); // nobody sees it behind the menu, and a phone needs the room
+    stock.rest("town");
+    stock.rest("gorge"); // nobody sees it behind the menu, and a phone needs the room
     stock.borrow("menu");
     world.scene = menu.scene;
     world.camera = menu.camera;
@@ -302,9 +304,9 @@ async function start() {
   }
   const draw = () => composer.render();
 
-  // Only the inn memory needs Korbi. Sabri returns after the last fight.
+  // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
   const first = params.get("at") ?? "wake";
-  const coming = stock.want(first === "wake" || first === "town" ? ["memory", "sabri"] :
+  const coming = stock.want(first === "wake" || first === "town" ? [] :
     first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"], step);
   all = done + stock.missing;
   await Promise.all([coming, audio]);

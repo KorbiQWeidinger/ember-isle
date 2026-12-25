@@ -53,12 +53,12 @@ export const ROOMS = {
 };
 /** The houses as one sees them, each one model. half: m to the side and to the front. door: m from its middle to the side; none: it is open. */
 export const HOUSES = [
-  { id: "inn", model: "inn", at: [-16.6, -4.1], turn: 80, half: [4.6, 2.9], door: 0.6 },
-  { id: "workshop", model: "tower", at: [-7.4, -14.6], turn: 28, half: [2.3, 2.1], door: 1.1 },
-  { id: "forge", model: "forge", at: [14.3, -7.2], turn: -88, half: [3.6, 2.6] },
-  { id: "home", model: "hall", at: [14.2, -21.6], turn: -28, half: [3.2, 4.4], door: 0 },
-  { id: "mill", model: "mill", at: [15.2, 6.6], turn: -74, half: [3.9, 2.4], door: -2 },
-  { id: "cottage", model: "cottage", at: [-15.4, 12.2], turn: 85, half: [3.8, 2.4], door: -1 },
+  { id: "inn", model: "inn", at: [-16.6, -4.1], turn: 80, half: [3.4, 2.5], door: -0.65 },
+  { id: "workshop", model: "tower", at: [-7.4, -14.6], turn: 28, half: [2.6, 1.3], door: 1.3 },
+  { id: "forge", model: "forge", at: [14.3, -7.2], turn: -88, half: [2.5, 2.8] },
+  { id: "home", model: "hall", at: [14.2, -21.6], turn: -28, half: [2.7, 4.6], door: 0 },
+  { id: "mill", model: "mill", at: [15.2, 6.6], turn: -74, half: [3.4, 2.5], door: -2.1 },
+  { id: "cottage", model: "cottage", at: [-15.4, 12.2], turn: 85, half: [3.1, 2.1], door: -0.3 },
 ];
 
 // ---- People. talk: which scene of lines.json they have before the feast.
@@ -76,7 +76,7 @@ export const PEOPLE = [
   // small: a few words in passing, the evening does not wait for them
   { id: "town-1", x: 11, z: 4.2, turn: -60, talk: "farm", again: "back-farmer", small: true, model: "farmer" },
   { id: "town-2", x: -3.2, z: 3.4, turn: 100, talk: "bake", again: "back-baker", small: true, model: "baker" },
-  { id: "town-3", x: -5.6, z: -12.2, turn: 60, talk: "cut", again: "back-cutter", small: true, model: "farmer", size: 0.95 },
+  { id: "town-3", x: -3.6, z: -13.6, turn: 20, talk: "cut", again: "back-cutter", small: true, model: "farmer", size: 0.95 },
   { id: "town-4", x: 9.6, z: -18.6, turn: -40, talk: "well", again: "back-well", small: true, model: "baker", size: 0.97 },
   // Only in the memory at the inn table
   { id: "korbi", house: "inn", x: -1.9, z: 0.6, turn: -90, gone: true },

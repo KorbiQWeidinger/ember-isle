@@ -67,7 +67,7 @@ export function createGround(scene, { meadow, earth }) {
         meadow *= 0.72 + broad * 0.75;
         vec3 soil = texture2D(earth, vPlace / 3.6).rgb;
         float rough = dot(soil, vec3(0.5)) - 0.25;
-        soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.78);
+        soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.6) * vec3(0.66, 0.6, 0.5); // the brown of the earth between the cobbles
         float worn = smoothstep(0.3, 0.7, marks + (rough - 0.2) * 0.8);
         diffuseColor.rgb = mix(meadow, soil, worn);
         // It lies on the grass first, less where people walk, and ash is in it
