@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
-import { BASE, BED, CRYSTAL, GATE, HOOKS, RIDGE } from "./plan.js";
+import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
@@ -71,7 +71,7 @@ export function createStory(game, leave) {
   function hangLast() {
     place.last.position.copy(W(HOME.x, HOME.y, HOME.z));
     place.last.rotation.set(0, HOME.turn, 0);
-    place.last.scale.setScalar(1);
+    place.last.scale.setScalar(POST);
   }
 
   /** The town on the square, waiting for the last lantern. */
@@ -292,7 +292,7 @@ export function createStory(game, leave) {
         const s = smoothstep(k, 0, 1);
         last.position.lerpVectors(from, W(HOME.x, HOME.y, HOME.z), s);
         last.quaternion.slerpQuaternions(turned, hung, s);
-        last.scale.setScalar(lerp(small, 1, s));
+        last.scale.setScalar(lerp(small, POST, s));
       });
       hangLast();
       cam.show({ from: W(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: W(HOOK.x, 1.9, HOOK.z), rate: 1.3 });

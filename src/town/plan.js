@@ -9,7 +9,8 @@ export const RIDGE = { x: 9, y: 17, z: -52 }; // where Sabri stands after the at
 export const WALL = [[[-7.6, 20.6], [-18.4, 18.8]], [[-2.4, 20.6], [2.6, 18.2]]];
 
 // Meshy's lantern: how far the arm of its post holds the lamp from the post, and how high.
-export const LAMP = { x: 0.47, y: 2.3, z: 0.34 };
+export const POST = 0.84; // its size, so that it stands beside a house and not before it
+export const LAMP = { x: 0.47 * POST, y: 2.3 * POST, z: 0.34 * POST };
 /** Where a post on a hook hangs its lamp, its arm turned towards the way. y from the ground. */
 export function lampAt({ x, z }) {
   const [tx, tz] = z > 8 ? [GATE.x, z] : [CRYSTAL.x, CRYSTAL.z];
@@ -88,7 +89,7 @@ export const PEOPLE = [
 
 /** Posts for the lanterns of the feast, from the gate to the square and up to the houses. The last one is the empty one. */
 export const HOOKS = [
-  { x: -7.4, z: 18.2 }, { x: -2.6, z: 16.6 }, { x: -8.6, z: 13.4 }, { x: -3.2, z: 11.2 }, { x: -3.3, z: 5.2 }, { x: 4.8, z: 3.8 }, { x: 5.4, z: -3.2 },
+  { x: -7.4, z: 18.2 }, { x: -2.6, z: 16.6 }, { x: -8.6, z: 13.4 }, { x: -3.2, z: 11.2 }, { x: -6.4, z: 1.9 }, { x: 2.6, z: 6.1 }, { x: 3.7, z: -5.4 },
   { x: -10.6, z: -4.6 }, { x: 8.1, z: -8.6 }, { x: -3.4, z: -12.6 }, { x: 13.2, z: -15.4 }, { x: 9.2, z: 6.6 },
   { x: 1.4, z: -5.2, empty: true },
 ];

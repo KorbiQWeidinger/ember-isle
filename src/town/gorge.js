@@ -1,11 +1,37 @@
 // The gorge, put together from Meshy's pieces: cliffs under every ledge, stairs between them, the plaza over the stream,
 // cobbles and turf on the ground, fences where it goes down. Where they belong follows from levels.js.
 import { edgesOf, floorAt, landAt, LEDGES, offGround, offStream, STAIRS, STREAM, WATER } from "./levels.js";
-import { CRYSTAL, GATE, HOUSES, WALL } from "./plan.js";
+import { CRYSTAL, GATE, HOUSES, RIDGE, WALL } from "./plan.js";
 
 const { hypot, atan2, sin, cos, PI, max } = Math;
 const RIM = 0.25; // m the cliffs stand out from the edge one can walk to
 const BRIDGES = [[2.2, -7.9], [2, 8]]; // where the stream goes in and out under the square
+
+/** Rock that stands out of the slopes around the town: { x, z, turn: where it faces, wide, high, piece }. */
+export function planCrags() {
+  const rnd = random(377);
+  const crags = [];
+  for (let tries = 0; crags.length < 74 && tries < 9000; tries++) {
+    const [x, z] = [(rnd() - 0.5) * 92, -50 + rnd() * 92];
+    const off = offGround(x, z);
+    if (off < 5 || off > 27 || offStream(x, z) < 6 || (off > 13 && rnd() < 0.5)) continue;
+    if (z > 18 && Math.abs(x - GATE.x) < 8) continue; // the road
+    const e = 1.2;
+    const [gx, gz] = [landAt(x + e, z) - landAt(x - e, z), landAt(x, z + e) - landAt(x, z - e)];
+    if (hypot(gx, gz) < 0.25) continue; // where it slopes
+    const wide = 4.4 + rnd() * 3 + off * 0.07;
+    if (crags.some((c) => hypot(c.x - x, c.z - z) < (c.wide + wide) * 0.42)) continue;
+    crags.push({ x, z, turn: atan2(-gx, -gz), wide, high: 1.5 + rnd() * 1.6 + off * 0.06, piece: rnd() < 0.55 ? "cliff-tall" : "cliff-long" });
+  }
+  return crags;
+}
+
+/** Is a place in the rock, or less than `near` m from it? */
+export function inCrag(crag, x, z, near = 0) {
+  const [dx, dz] = [x - crag.x, z - crag.z];
+  const ahead = dx * sin(crag.turn) + dz * cos(crag.turn);
+  return Math.abs(dx * cos(crag.turn) - dz * sin(crag.turn)) < crag.wide / 2 + near && ahead > -1.6 - near && ahead < 0.8 + near;
+}
 
 /** The same gorge every time. */
 function random(seed) {
@@ -13,18 +39,19 @@ function random(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** piece -> [[x, y, z, turn, size or [x, y, z]]], y as it is. size: piece -> its measures { x, y, z }. */
+/** piece -> [[x, y, z, turn, size or [x, y, z]]], y as it is. "far" after its name: it stands on the slopes and throws no shadow. size: piece -> its measures { x, y, z }. */
 export function planGorge(size) {
   const rnd = random(812);
   const out = {};
   const put = (piece, ...spot) => (out[piece] ??= []).push(spot);
   /** A rock face as high as it has to be: several rows, the lower ones further out. */
   const stack = (piece, x, top, z, turn, wide, high) => {
-    const rows = Math.max(1, Math.round(high / (size[piece].y * wide * 1.35)));
+    const { x: broad, y: tall } = size[piece.split(" ")[0]];
+    const rows = Math.max(1, Math.round(high / (tall * wide * 1.35)));
     for (let i = 0; i < rows; i++) {
       const out = i * 0.32;
-      const aside = i % 2 ? size[piece].x * wide * 0.4 : 0;
-      put(piece, x + sin(turn) * out + cos(turn) * aside, top - (high / rows) * i, z + cos(turn) * out - sin(turn) * aside, turn + (i ? (rnd() - 0.5) * 0.3 : 0), [wide, (high / rows / size[piece].y) * 1.08, wide]);
+      const aside = i % 2 ? broad * wide * 0.4 : 0;
+      put(piece, x + sin(turn) * out + cos(turn) * aside, top - (high / rows) * i, z + cos(turn) * out - sin(turn) * aside, turn + (i ? (rnd() - 0.5) * 0.3 : 0), [wide, (high / rows / tall) * 1.08, wide]);
     }
   };
   const square = LEDGES.find((l) => l.id === "square");
@@ -42,6 +69,7 @@ export function planGorge(size) {
       if (drop < 0.35) continue;
       const piece = drop < 2 ? "cliff-low" : rnd() < 0.45 ? "cliff-long" : "cliff-tall";
       const wide = (2.2 * 1.3) / size[piece].x;
+      if (drop > 1.6 && rnd() < 0.3) put("ivy", x + sin(turn) * (RIM + 0.35), y - 1.55, z + cos(turn) * (RIM + 0.35), turn, 0.9 + rnd() * 0.3);
       stack(piece, x + sin(turn) * RIM, y - 0.04 - rnd() * 0.05, z + cos(turn) * RIM, turn + (rnd() - 0.5) * 0.16, wide, drop + 0.7);
     }
     const fence = ledge === square ? "stone-wall" : "railing";
@@ -60,6 +88,31 @@ export function planGorge(size) {
     const [foot, top] = [Math.min(landAt(x, z), 1) - 3, 8 + rnd() * 3];
     const piece = i % 2 ? "cliff-long" : "cliff-tall";
     stack(piece, x, top, z, -a, 5.6 / size[piece].x, top - foot);
+  }
+
+  // ---- The slopes: steps of rock, not bare hills
+  for (const { x, z, turn, wide, high, piece } of planCrags()) {
+    const parts = Math.round(wide / 2.6);
+    for (let i = 0; i < parts; i++) {
+      const aside = ((i + 0.5) / parts - 0.5) * wide;
+      const [px, pz] = [x + cos(turn) * aside - sin(turn) * Math.abs(aside) * 0.25, z - sin(turn) * aside - cos(turn) * Math.abs(aside) * 0.25];
+      const back = landAt(px - sin(turn) * 1.2, pz - cos(turn) * 1.2);
+      const size1 = (wide / parts / size[piece].x) * 1.35;
+      const tall = high * (1 - 0.3 * Math.abs(aside / wide)) * (0.85 + rnd() * 0.3);
+      put(`${piece} far`, px, back + tall * 0.45, pz, turn + (rnd() - 0.5) * 0.5, [size1, (tall * 1.5) / size[piece].y, size1]);
+    }
+    for (let i = 0; i < 2; i++) {
+      const aside = (rnd() - 0.5) * wide;
+      const [px, pz] = [x + cos(turn) * aside + sin(turn) * 1.5, z - sin(turn) * aside + cos(turn) * 1.5];
+      put("boulders far", px, landAt(px, pz) - 0.3, pz, rnd() * PI * 2, 0.6 + rnd() * 0.7);
+    }
+  }
+
+  // The ridge above the town, highest where Sabri stands
+  for (let i = -8; i <= 8; i++) {
+    const [x, z] = [RIDGE.x + i * 3.6, RIDGE.z + 0.5 - Math.abs(i) * 0.35 + (i ? rnd() - 0.5 : 0)];
+    const top = RIDGE.y - 0.35 - (i ? 0.3 + Math.abs(i) * 0.45 + rnd() * 1.2 : 0);
+    stack("cliff-long far", x, top, z, (rnd() - 0.5) * 0.3, 5 / size["cliff-long"].x, Math.max(2, top - landAt(x, z + 3) + 1));
   }
 
   // ---- Stairs: Meshy's flight goes up towards -z
@@ -81,7 +134,10 @@ export function planGorge(size) {
 
   // ---- The square over the stream
   put("plaza", CRYSTAL.x, square.y + 0.03, square.z, 0.4, (square.r * 2 - 0.3) / size.plaza.x);
+  // Once more under it and turned, so that stones lie in its gaps and not a pit
+  put("plaza", CRYSTAL.x, square.y - 0.015, square.z, 0.4 + 2.2, (square.r * 2 - 0.9) / size.plaza.x);
   for (const [x, z] of BRIDGES) put("bridge", x, WATER - 0.6, z, z < 0 ? PI : 0, [1, (square.y + 0.9 - WATER + 0.6) / size.bridge.y, 1]);
+  for (const side of [-1, 1]) put("banner", BRIDGES[1][0] + side * 2.7, square.y - 1.05, BRIDGES[1][1] + size.bridge.z / 2 + 0.05, 0, 1.15);
 
   // ---- Water
   for (let i = 1; i < STREAM.length; i++) {

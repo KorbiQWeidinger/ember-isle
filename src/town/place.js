@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { createLight } from "../core/light.js";
 import { createSnow } from "../core/snow.js";
 import { createGround } from "./ground.js";
-import { planGorge } from "./gorge.js";
+import { inCrag, planCrags, planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
 import { floorAt, landAt, nextTo, offGround, ROOMS, topAt } from "./levels.js";
-import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, RIDGE } from "./plan.js";
+import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, POST } from "./plan.js";
 import { createWoods, outdoors } from "./woods.js";
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -101,7 +101,8 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   for (const material of new Set([...GROUND, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
 
-  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: ["maple", "golden", "conifer"].includes(kind) }));
+  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: true, top: ["maple", "golden", "conifer"].includes(kind) ? Infinity : topAt(x, z) + 1.3 * size })); // top: y up to which it stands in the way of the camera
+  const crags = planCrags();
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
   const many = (piece, spots, level = 0) => {
     const { geometry, material } = kit[piece][Math.min(level, kit[piece].length - 1)];
@@ -126,13 +127,14 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   // The kerb around the plaza is low enough to step over
   const paving = kit.plaza[0].geometry.attributes.position;
   for (let i = 0; i < paving.count; i++) if (paving.getY(i) > 0.05) paving.setY(i, 0.05 + (paving.getY(i) - 0.05) * 0.18);
-  for (const [piece, spots] of Object.entries(planGorge(measures))) {
+  for (const [name, spots] of Object.entries(planGorge(measures))) {
+    const [piece, far] = name.split(" ");
     const parts = new Map();
     for (const spot of spots) {
       const part = `${spot[0] > 0}${spot[2] > 0}`;
       parts.set(part, [...(parts.get(part) ?? []), spot]);
     }
-    for (const part of parts.values()) many(piece, part);
+    for (const part of parts.values()) many(piece, part).castShadow = !far;
   }
   // The gate: two posts, and two pieces of the wall as its leaves
   const side = GATE.half + 0.45;
@@ -171,14 +173,14 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
 
   // ---- Lanterns: a post on every hook, its lamp burning or dark
   const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h), ground: floorAt(h.x, h.z) }));
-  many("lantern", hooks.map(({ x, z, lamp, ground }) => [x, ground, z, lamp.turn]));
-  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.32, tall: true });
+  many("lantern", hooks.map(({ x, z, lamp, ground }) => [x, ground, z, lamp.turn, POST]));
+  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.42, tall: true });
   const lampLook = kit.lamp[0].material;
   const darkLook = lampLook.clone();
   darkLook.emissiveIntensity = 0;
   darkLook.color.set(0x8a8494);
   const lamps = hooks.filter((h) => !h.empty).map(({ lamp, ground }) => ({ ...lamp, ground, lit: true }));
-  const lampSpots = lamps.map(({ x, y, z, turn, ground }) => [x, ground + y, z, turn]);
+  const lampSpots = lamps.map(({ x, y, z, turn, ground }) => [x, ground + y, z, turn, POST]);
   // Maja's workshop is full of lanterns nobody has lit
   const shop = houses.find("workshop");
   const unlit = [[2.2, 1.3, 1.36], [3, 1.5, 1.35]].map(([x, z, y], i) => {
@@ -193,7 +195,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   function light(i, on) {
     lamps[i].lit = on;
     const { x, y, z, turn, ground } = lamps[i];
-    const at = new THREE.Matrix4().makeRotationY(turn).setPosition(x, ground + y, z);
+    const at = new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(POST, POST, POST)).setPosition(x, ground + y, z);
     burning.setMatrixAt(i, on ? at : none);
     dark.setMatrixAt(i, on ? none : at);
     burning.instanceMatrix.needsUpdate = dark.instanceMatrix.needsUpdate = true;
@@ -203,6 +205,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   const last = one("lamp");
   last.material = lampLook.clone();
   last.visible = false;
+  last.scale.setScalar(POST);
   last.userData.home = hooks.find((h) => h.empty).lamp;
   /** warm: Meshy's own fire. cold: the same picture in blue. */
   last.userData.cold = (on) => {
@@ -271,13 +274,6 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     if (steam.count) steam.instanceMatrix.needsUpdate = true;
     if (ash.count) ash.instanceMatrix.needsUpdate = true;
   }
-  // The ridge above the town
-  const crag = (x, z, top, turn) => {
-    const foot = landAt(x, z) - 1.5;
-    return [x, foot, z, turn, (top - foot) / measures.boulders.y];
-  };
-  many("boulders", [crag(RIDGE.x, RIDGE.z, RIDGE.y, 0.2), crag(RIDGE.x - 15, RIDGE.z - 3, RIDGE.y - 2, 2.1), crag(RIDGE.x + 15, RIDGE.z + 1, RIDGE.y - 1, 4)]);
-
   // ---- Walking
   function outOfBox(pos, room, box) {
     const [dx, dz] = [pos.x - box.x, pos.z - box.z];
@@ -352,11 +348,12 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     clearView(from, to, through = null) {
       const steps = 20;
       const near = [...solids, ...hooks.map(({ lamp }) => ({ ...lamp, r: 0.3, tall: true }))].filter((s) => s.tall && Math.hypot(s.x - from.x, s.z - from.z) < 8);
+      const rocks = crags.filter((c) => Math.hypot(c.x - from.x, c.z - from.z) < 12);
       const walls = houses.walls.filter((w) => w.tall && w.house !== through && Math.hypot(w.x - from.x, w.z - from.z) < 10);
       for (let i = 1; i <= steps; i++) {
         const k = i / steps;
         const [x, y, z] = [lerp(from.x, to.x, k), lerp(from.y, to.y, k), lerp(from.z, to.z, k)];
-        const hit = y < topAt(x, z) + 0.15 || near.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 0.15) || walls.some((w) => {
+        const hit = y < topAt(x, z) + 0.15 || near.some((s) => y < (s.top ?? Infinity) && Math.hypot(x - s.x, z - s.z) < s.r + 0.15) || rocks.some((c) => y < landAt(x, z) + c.high + 0.4 && inCrag(c, x, z, 0.4)) || walls.some((w) => {
           if (y > w.house.y + w.house.high * 0.8) return false;
           const [dx, dz] = [x - w.x, z - w.z];
           return Math.abs(dx * w.cos - dz * w.sin) < w.hx + 0.2 && Math.abs(dx * w.sin + dz * w.cos) < w.hz + 0.2;
