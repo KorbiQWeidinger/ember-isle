@@ -105,7 +105,7 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
       let left = 1;
       if (shot) {
         shot.time += dt * shot.rate;
-        shot.w = Math.min(1, shot.w + dt / shot.fade);
+        shot.w = Math.min(1, shot.w + dt / Math.max(shot.fade, 1e-3)); // the first frame of a page lasts 0 s, and 0 / 0 would stop her legs for good
         if (shot.loop) shot.time = shot.from + ((shot.time - shot.from) % (shot.to - shot.from));
         else if (shot.time >= shot.to - (shot.hold ? 1e-3 : shot.end * shot.rate)) {
           if (shot.hold) shot.time = shot.to - 1e-3;
