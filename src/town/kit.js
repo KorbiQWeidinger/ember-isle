@@ -134,6 +134,7 @@ export function createHouses(scene, kit) {
     shut: false, // nobody gets in
     /** Blackens a house, 0 to 1. */
     char(house, k) {
+      house.charred = k > 0;
       house.mesh.material.color.setRGB(1 - k * 0.72, 1 - k * 0.74, 1 - k * 0.76);
       house.mesh.material.emissiveIntensity = 1 - k; // nobody is at home
     },

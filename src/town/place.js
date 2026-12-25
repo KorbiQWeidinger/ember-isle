@@ -215,7 +215,8 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   scene.add(flakes.mesh);
 
   // Reuse the snow's Meshy frost puff, without its reflective ice material.
-  const chimneys = houses.houses.filter((house) => house.chimney && house.id === "inn");
+  const plumeSize = { inn: 1, forge: 0.9, mill: 0.78, cottage: 0.64 };
+  const chimneys = houses.houses.filter((house) => house.chimney);
   const puffs = 32;
   const smoke = new THREE.InstancedMesh(flakes.mesh.geometry, new THREE.MeshBasicMaterial({
     color: 0xded8d2, transparent: true, opacity: 0.061, depthWrite: false,
@@ -226,14 +227,17 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
 
   function drift() {
     let count = 0;
-    for (const { chimney, x } of chimneys) {
+    for (const house of chimneys) {
+      if (house.charred || fires.get(house) > 0) continue;
+      const { chimney, id, x } = house;
+      const scale = plumeSize[id] ?? 0.8;
       for (let i = 0; i < puffs; i++) {
-        const age = (time / 5 + i / puffs) % 1;
+        const age = (time / 5 + Math.abs(x) * 0.37 + i / puffs) % 1;
         const sway = Math.sin(time * 1.5 - age * 8 + x);
-        const size = (0.32 + 0.85 * age) * (1 + 0.21 * Math.sin(i * 5))
+        const size = scale * (0.32 + 0.85 * age) * (1 + 0.21 * Math.sin(i * 5))
           * (1 - THREE.MathUtils.smoothstep(age, 0.55, 1));
         puff.position.copy(chimney);
-        puff.position.y += age * 3.45 - 0.1;
+        puff.position.y += age * 3.45 * scale - 0.1;
         puff.position.x += age * (age * 1.1 + 0.24 * sway);
         puff.position.z += age * (age * 2.4 + 0.28 * sway + 0.21 * Math.sin(i * 4));
         puff.scale.set(size, size * 1.25, size);
@@ -242,6 +246,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
         smoke.setMatrixAt(count++, puff.matrix);
       }
     }
+    smoke.count = count;
     smoke.instanceMatrix.needsUpdate = true;
   }
   // The ridge above the town
