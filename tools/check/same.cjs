@@ -24,12 +24,15 @@ async function exercise() {
   }
   for (const foe of Object.values(g.foes ?? {})) foe.actor.root.visible = false;
   place.keepInside = idle;
-  place.floor = place.top = () => 0;
+  if (place.top) place.top = () => 0;
+  // The camera captures floor at creation. Use level ground for both actors
+  // throughout the route, including the target just to her right.
+  const x = -5, z = 36;
   place.clearView = () => 1;
   place.bowls.length = 0;
   place.update = idle;
   player.reset();
-  player.place(0, 13, Math.PI);
+  player.place(x, z, Math.PI);
   cam.show(null);
   cam.place(player, 0);
   belt.find("sword", 2);
@@ -69,6 +72,12 @@ async function exercise() {
       const held = grips.filter(group => group.visible && cast.hero.actor.root.visible).map(group => {
         const meshes = [];
         group.traverseVisible(o => { if (o.isMesh) meshes.push(o.geometry.attributes.position.count); });
+        // Town lends her the exact lantern she hangs on the post. Only this
+        // model may differ, and only while visible in her left hand.
+        if (["hold lantern", "lift lantern"].includes(name) && /LeftHand$/.test(group.parent.name)
+          && meshes.length && (g.wolves ? group.getObjectById(place.inHand?.id) : belt.hand === "lantern")) {
+          return "left hand lantern";
+        }
         return group.parent.name.replace("mixamorig", "") + " (" + meshes.join("+") + " vertices)";
       }).sort().join(", ");
       if (record.hands.at(-1)?.[1] !== held) record.hands.push([frame, held]);
@@ -106,13 +115,14 @@ async function exercise() {
   target.pos.z -= 2;
   if (g.wolves) Object.defineProperty(g.wolves, "alive", { value: [target], configurable: true });
   else Object.defineProperty(story, "foe", { value: target, configurable: true });
+  if (player.ground || place.floor?.(target.pos.x, target.pos.z)) throw Error("The camera test requires level ground");
   move("face an enemy", 90);
   // A stationary, unarmoured target in reach. Use the actual town strike
   // dispatcher, and the same contact surface in the fight.
-  player.place(0, 13, Math.PI);
-  target.pos.set(0, 0, 11.6);
+  player.place(x, z, Math.PI);
+  target.pos.set(x, 0, z - 1.4);
   target.open = true;
-  target.solid = () => [{ x: 0, z: 11.6, r: target.radius }];
+  target.solid = () => [{ x, z: z - 1.4, r: target.radius }];
   target.inReach = () => true;
   function hurt(damage) {
     record.hits.push([frame, "landed", damage]);
@@ -120,7 +130,7 @@ async function exercise() {
   }
   target.hurt = hurt;
   if (g.wolves) {
-    const [wolf] = g.wolves.come([[0, 11.6]]);
+    const [wolf] = g.wolves.come([[x, z - 1.4]]);
     wolf.hurt = hurt;
     g.wolves.nearest = () => target;
   }
@@ -140,7 +150,7 @@ async function exercise() {
     delete result["load lantern"];
   }
   player.reset();
-  player.place(0, 13, Math.PI);
+  player.place(x, z, Math.PI);
   cam.show(null);
   cam.place(player, 0);
   move("prepare lantern", 480);
@@ -154,7 +164,7 @@ async function exercise() {
     for (let i = 0; i < 36; i++) advance(1 / 60, { accept: true });
   } else belt.take(belt.slots.indexOf("sword"));
   player.reset();
-  player.place(0, 13, Math.PI);
+  player.place(x, z, Math.PI);
   cam.place(player, 0);
   move("put lantern away", 45);
   if (!result["land a blow"].hits.some(hit => hit[1] === "landed") ||
