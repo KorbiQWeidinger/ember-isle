@@ -2,7 +2,6 @@
 // She walks towards -z. The measures are those of the design: court round (0, 13), gate at 0, hall round (0, -18).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { fire } from "./fire.js";
 import { bake } from "./pieces.js";
 
 export const COURT = { x: 0, z: 13, r: 10.6 };
@@ -417,7 +416,14 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
       for (const bowl of bowls) {
         const wants = bowl.wants * (bowl.warmth > 0 ? 1 : 0.28);
         bowl.fire += (wants - bowl.fire) * Math.min(1, dt * 2.2);
-        bowl.light.intensity = 15 * fire(pieces, "bowl", bowl.x, BOWL_HIGH - 0.18, bowl.z, bowl.fire, time);
+        if (bowl.fire > 0.03) {
+          pieces.put("flame-tall", bowl.x, BOWL_HIGH - 0.25, bowl.z, 1.25 * bowl.fire, { turn: time * 0.6, wide: 0.85 });
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.047 + bowl.x;
+            pieces.put("flame-small", bowl.x + Math.sin(a) * 0.36, BOWL_HIGH - 0.22, bowl.z + Math.cos(a) * 0.36, bowl.fire * (0.62 + 0.14 * Math.sin(time * 5 + i * 2)), { turn: a, lean: -0.12 });
+          }
+        }
+        bowl.light.intensity = bowl.fire * (15 + 2.5 * Math.sin(time * 11 + bowl.x) + 1.5 * Math.sin(time * 23 + bowl.z));
       }
     },
   };
