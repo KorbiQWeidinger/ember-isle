@@ -31,7 +31,8 @@ export function planGorge(size) {
 
   // ---- Cliffs, and on them a fence or a low wall
   for (const ledge of LEDGES) {
-    if (ledge.id !== "road") for (const { x, z, turn, y, drop } of edgesOf(ledge, 2.2, 0.05)) {
+    for (const { x, z, turn, y, drop } of edgesOf(ledge, 2.2, 0.05)) {
+      if (ledge.id === "road" && drop < 1.2 && drop > -1.2) continue; // a meadow, only where it is steep
       if (ledge === square && offStream(x, z) < 3) continue; // the bridges
       if (drop < -0.7) {
         // The slope rises behind it: a rock face that looks at whoever stands there

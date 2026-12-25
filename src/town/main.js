@@ -82,7 +82,7 @@ async function start() {
   const times = await fetch(address("characters/clips.json")).then((r) => r.json());
   const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
   const PICTURES = { meadow: "meadow.webp", earth: "earth.webp", planks: "planks.webp" };
-  const SHEETS = ["house-1", "house-2", "plants", "woods", "indoors", "outdoors", "rooms", "gorge-inn", "gorge-hall", "gorge-mill", "gorge-rocks", "gorge-bridge", "gorge-floor", "gorge-things"];
+  const SHEETS = ["house-1", "house-2", "plants", "trees", "indoors", "outdoors", "rooms", "gorge-inn", "gorge-hall", "gorge-mill", "gorge-rocks", "gorge-bridge", "gorge-floor", "gorge-things"];
   all = 7 + PIECES.length + SHEETS.length + CROWD.length + 8 + 40;
   const picture = async (url, set) => {
     const t = await stock.picture(url, set);
