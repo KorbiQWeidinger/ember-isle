@@ -227,7 +227,7 @@ export function createEffects(scene, models) {
     shards,
     flash(p, color, power = 12) {
       light.color.copy(color);
-      light.position.set(p.x, p.y + 0.3, p.z);
+      light.position.set(p.x, p.y + 0.3 + pieces.floor(p.x, p.z), p.z);
       lit = power;
     },
     /** Sparks from a blow. */
@@ -248,8 +248,8 @@ export function createEffects(scene, models) {
           at.lerpVectors(last.base, last.tip, 0.35 + 0.65 * Math.sqrt(rand()));
           size.lerpVectors(edge.base, edge.tip, 0.35 + 0.65 * Math.sqrt(rand()));
           at.lerp(size, k);
-          if (edge.color === ICE) flying.emit(i % 3 ? SPARKS.ice[i % 2] : "frost-puff", at.x, at.y, at.z, rand(-0.5, 0.5), rand(-0.2, 0.6), rand(-0.5, 0.5), i % 3 ? rand(0.07, 0.15) : rand(0.14, 0.24), rand(0.25, 0.5), { drag: 2, fall: i % 3 ? 3 : 0, swell: i % 3 === 0 });
-          else flying.emit("flame-small", at.x, at.y - 0.08, at.z, rand(-0.3, 0.3), rand(0.2, 0.9), rand(-0.3, 0.3), rand(0.17, 0.3), rand(0.2, 0.36), { drag: 2, spin: 2, swell: true, upright: true });
+          if (edge.color === ICE) flying.emit(i % 3 ? SPARKS.ice[i % 2] : "frost-puff", at.x, at.y, at.z, rand(-0.5, 0.5), rand(-0.2, 0.6), rand(-0.5, 0.5), i % 3 ? rand(0.07, 0.15) : rand(0.14, 0.24), rand(0.25, 0.5), { drag: 2, fall: i % 3 ? 3 : 0, swell: i % 3 === 0, fixed: true });
+          else flying.emit("flame-small", at.x, at.y - 0.08, at.z, rand(-0.3, 0.3), rand(0.2, 0.9), rand(-0.3, 0.3), rand(0.17, 0.3), rand(0.2, 0.36), { drag: 2, spin: 2, swell: true, upright: true, fixed: true });
         }
       }
       last.base.copy(edge.base);
@@ -283,7 +283,7 @@ export function createEffects(scene, models) {
     },
     /** A flake that comes off something frozen and floats down. */
     drift(p) {
-      flying.emit(SPARKS.ice[Math.floor(rand(3))], p.x, p.y, p.z, rand(-0.25, 0.25), rand(-0.1, 0.2), rand(-0.25, 0.25), rand(0.012, 0.028), rand(0.9, 1.6), { fall: 0.5, drag: 1, spin: 4 });
+      flying.emit(SPARKS.ice[Math.floor(rand(3))], p.x, p.y, p.z, rand(-0.25, 0.25), rand(-0.1, 0.2), rand(-0.25, 0.25), rand(0.012, 0.028), rand(0.9, 1.6), { fall: 0.5, drag: 1, spin: 4, fixed: true });
     },
     /** Snow and splinters that come down before something bigger does. */
     trickle(x, y, z) {

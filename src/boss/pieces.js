@@ -103,11 +103,13 @@ export function createPieces(scene, models) {
   const euler = new THREE.Euler(0, 0, 0, "YXZ");
 
   const pieces = {
-    /** Shows one in this frame. turn: round its own height, lean: then forwards, roll: to its side. wide: how much broader than high. */
-    put(name, x, y, z, high, { turn = 0, lean = 0, roll = 0, wide = 1 } = {}) {
+    /** How high the ground is there. y is counted from it, see docs/town.md, "Heights". */
+    floor: () => 0,
+    /** Shows one in this frame. turn: round its own height, lean: then forwards, roll: to its side. wide: how much broader than high. fixed: y is not counted from the ground. */
+    put(name, x, y, z, high, { turn = 0, lean = 0, roll = 0, wide = 1, fixed = false } = {}) {
       const set = sets[name];
       if (set.n >= set.most || high <= 0.002) return;
-      matrix.compose(at.set(x, y, z), turnQ.setFromEuler(euler.set(lean, turn, roll)), size.set(high * wide, high, high * wide));
+      matrix.compose(at.set(x, fixed ? y : y + pieces.floor(x, z), z), turnQ.setFromEuler(euler.set(lean, turn, roll)), size.set(high * wide, high, high * wide));
       set.mesh.setMatrixAt(set.n++, matrix);
     },
     /** Everything that was put since the last time goes on the screen. */
@@ -135,10 +137,11 @@ export function createFlying(pieces) {
   let next = 0;
   return {
     /** size: its height in m. fall: m/s². spin: how fast it tumbles. swell: grows before it shrinks. rises: stays upright. */
-    emit(name, x, y, z, vx, vy, vz, size, life, { fall = 0, drag = 1.6, spin = 6, swell = false, upright = false } = {}) {
+    emit(name, x, y, z, vx, vy, vz, size, life, { fall = 0, drag = 1.6, spin = 6, swell = false, upright = false, fixed = false } = {}) {
       const p = pool[next];
       next = (next + 1) % FLYING;
-      Object.assign(p, { name, x, y, z, vx, vy, vz, size, life, fall, drag, swell, upright, age: 0, a: rand(6.28), b: upright ? 0 : rand(6.28), sa: rand(-spin, spin), sb: upright ? 0 : rand(-spin, spin) });
+      const ground = pieces.floor(x, z); // the one it started from
+      Object.assign(p, { name, ground, x, y: fixed ? y - ground : y, z, vx, vy, vz, size, life, fall, drag, swell, upright, age: 0, a: rand(6.28), b: upright ? 0 : rand(6.28), sa: rand(-spin, spin), sb: upright ? 0 : rand(-spin, spin) });
     },
     clear: () => pool.forEach((p) => (p.age = p.life = 1)),
     update(dt) {
@@ -165,7 +168,7 @@ export function createFlying(pieces) {
         p.a += p.sa * dt;
         p.b += p.sb * dt;
         const high = p.size * (p.swell ? Math.min(1, 0.35 + 2.2 * k) * (1 - smoothstep(k, 0.45, 1)) : Math.min(1, k * 12) * (1 - smoothstep(k, 0.6, 1)));
-        pieces.put(p.name, p.x, Math.max(p.y, floor * 0.5), p.z, high, { turn: p.a, lean: p.b });
+        pieces.put(p.name, p.x, p.ground + Math.max(p.y, floor * 0.5), p.z, high, { turn: p.a, lean: p.b, fixed: true });
       }
     },
   };

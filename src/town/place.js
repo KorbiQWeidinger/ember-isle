@@ -3,15 +3,17 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createSnow } from "../boss/place.js";
 import { createGround } from "./ground.js";
+import { planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
-import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, RIDGE, TOWN } from "./plan.js";
-import { createStones } from "./stones.js";
-import { createWoods, offPath, offTown, outdoors } from "./woods.js";
+import { floorAt, landAt, nextTo, offGround, ROOMS, topAt } from "./levels.js";
+import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, RIDGE } from "./plan.js";
+import { createWoods, outdoors } from "./woods.js";
 
 const { clamp, lerp } = THREE.MathUtils;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FLAMES = 16; // on each burning roof
+const GROUND = ["cliff-long", "stairs", "bridge", "plaza"]; // one piece of each sheet of the gorge
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
 const HOURS = [
@@ -21,6 +23,7 @@ const HOURS = [
 ];
 
 const OUT = 1; // layer
+const BROAD = { "draw-well": 0.95, stall: 1.1, cart: 0.95, barrel: 0.42, "flower-barrel": 0.42, firewood: 1, crates: 0.8, laundry: 0.9 }; // m around it that nobody walks through
 const GOLD = new THREE.Color(0xffbd6b);
 
 export function createPlace(renderer, scene, { kit, flake, textures }) {
@@ -57,8 +60,9 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   const houses = createHouses(scene, kit);
   const woods = createWoods(scene, kit, ground, houses);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
-  const stones = createStones(scene, kit, houses.houses, cover);
-  for (const piece of ["roof", "palisade", "well"]) cover(kit[piece][0].material);
+  // What lies out of doors gets snow. One material for each sheet
+  for (const material of new Set([...GROUND, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
+  for (const { mesh } of houses.houses) cover(mesh.material);
 
   const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: kind === "tree" || kind === "conifer" }));
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
@@ -66,7 +70,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     const { geometry, material } = kit[piece][Math.min(level, kit[piece].length - 1)];
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     const m = new THREE.Matrix4();
-    spots.forEach(([x, y, z, turn = 0, size = 1], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(size, size, size))));
+    spots.forEach(([x, y, z, turn = 0, size = 1], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), Array.isArray(size) ? new THREE.Vector3(...size) : new THREE.Vector3(size, size, size))));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     return mesh;
@@ -77,32 +81,28 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     scene.add(mesh);
     return mesh;
   };
-  // The town wall: one piece after the other along the edge of the town, from one side of the gate to the other
-  const gateZ = TOWN.z + TOWN.halfZ;
-  const edge = [];
-  for (let a = 0; a <= Math.PI * 2 + 1e-6; a += 0.004) {
-    const dir = [Math.sin(a), Math.cos(a)];
-    let d = 60;
-    for (let i = 0; i < 30; i++) d -= offTown(TOWN.x + dir[0] * d, TOWN.z + dir[1] * d) * 0.7;
-    edge.push([TOWN.x + dir[0] * d, TOWN.z + dir[1] * d]);
+  // The gorge itself. Its pieces lie together where they are used, so that what is out of sight costs nothing
+  const measures = Object.fromEntries(Object.entries(kit).map(([piece, [{ geometry }]]) => {
+    geometry.computeBoundingBox();
+    return [piece, geometry.boundingBox.getSize(new THREE.Vector3())];
+  }));
+  // The kerb around the plaza is low enough to step over
+  const paving = kit.plaza[0].geometry.attributes.position;
+  for (let i = 0; i < paving.count; i++) if (paving.getY(i) > 0.05) paving.setY(i, 0.05 + (paving.getY(i) - 0.05) * 0.18);
+  for (const [piece, spots] of Object.entries(planGorge(measures))) {
+    const parts = new Map();
+    for (const spot of spots) {
+      const part = `${spot[0] > 0}${spot[2] > 0}`;
+      parts.set(part, [...(parts.get(part) ?? []), spot]);
+    }
+    for (const part of parts.values()) many(piece, part);
   }
-  const wall = [];
-  let from = [GATE.x + GATE.half + 0.7, gateZ];
-  for (const p of edge) {
-    if (p[1] > 20 && Math.abs(p[0] - GATE.x) < GATE.half + 0.7 && p[0] >= GATE.x) continue;
-    if (Math.hypot(p[0] - from[0], p[1] - from[1]) < 1.98) continue;
-    const [dx, dz] = [p[0] - from[0], p[1] - from[1]];
-    wall.push([(p[0] + from[0]) / 2, -0.05 - (wall.length % 3) * 0.06, (p[1] + from[1]) / 2, Math.atan2(dx, dz) + Math.PI / 2]);
-    from = p;
-    if (p[1] > 20 && p[0] < GATE.x && p[0] > GATE.x - GATE.half - 1.6) break;
-  }
-  many("palisade", wall, 1);
   // The gate: two posts, and two pieces of the wall as its leaves
   const side = GATE.half + 0.45;
   for (const s of [-1, 1]) {
-    solids.push({ x: GATE.x + s * side, z: gateZ, r: 0.45, tall: true });
+    solids.push({ x: GATE.x + s * side, z: GATE.z, r: 0.45, tall: true });
     const post = one("gate-post");
-    post.position.set(GATE.x + s * side, 0, gateZ);
+    post.position.set(GATE.x + s * side, 0, GATE.z);
     post.rotation.y = s > 0 ? Math.PI : 0; // their arms reach towards each other
   }
   const leaves = [-1, 1].map((s) => {
@@ -111,36 +111,37 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     wood.scale.set((GATE.half + 0.05) / 2.05, 0.98, 0.7);
     wood.position.x = -s * (GATE.half / 2);
     leaf.add(wood);
-    leaf.position.set(GATE.x + s * GATE.half, 0, gateZ);
+    leaf.position.set(GATE.x + s * GATE.half, 0, GATE.z);
     scene.add(leaf);
     return { leaf, side: s };
   });
-  many("base", [[BASE.x, 0, BASE.z, 0.6]]);
-  many("crystal-foot", [[CRYSTAL.x, 0, CRYSTAL.z]]);
+  many("base", [[BASE.x, floorAt(BASE.x, BASE.z), BASE.z, 0.6]]);
+  const heart = floorAt(CRYSTAL.x, CRYSTAL.z);
+  many("crystal-foot", [[CRYSTAL.x, heart, CRYSTAL.z]]);
   solids.push({ x: BASE.x, z: BASE.z, r: 1.6 }, { x: CRYSTAL.x, z: CRYSTAL.z, r: 1.05 });
   const crystal = one("crystal");
   crystal.geometry = crystal.geometry.clone().translate(0, -0.75, 0); // turns and grows around its middle
   crystal.material = crystal.material.clone();
   crystal.castShadow = false;
-  crystal.position.set(CRYSTAL.x, 1.95, CRYSTAL.z);
+  crystal.position.set(CRYSTAL.x, heart + 1.95, CRYSTAL.z);
   const glow = new THREE.PointLight(0xff8a3c, 26, 14, 1.8);
   glow.position.copy(crystal.position);
   scene.add(glow);
   for (const [piece, x, z, turn, y = 0] of OUTDOORS) {
-    many(piece, [[x, y, z, THREE.MathUtils.degToRad(turn)]]);
-    solids.push({ x, z, r: { well: 1.15, cart: 0.95, barrel: 0.42, bench: 0.6 }[piece] });
+    many(piece, [[x, floorAt(x, z) + y, z, THREE.MathUtils.degToRad(turn)]]);
+    solids.push({ x, z, r: BROAD[piece] ?? 0.6 });
   }
 
   // ---- Lanterns: a post on every hook, its lamp burning or dark
-  const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h) }));
-  many("lantern", hooks.map(({ x, z, lamp }) => [x, 0, z, lamp.turn]));
-  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.32 });
+  const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h), ground: floorAt(h.x, h.z) }));
+  many("lantern", hooks.map(({ x, z, lamp, ground }) => [x, ground, z, lamp.turn]));
+  for (const { x, z } of HOOKS) solids.push({ x, z, r: 0.32, tall: true });
   const lampLook = kit.lamp[0].material;
   const darkLook = lampLook.clone();
   darkLook.emissiveIntensity = 0;
   darkLook.color.set(0x8a8494);
-  const lamps = hooks.filter((h) => !h.empty).map(({ lamp }) => ({ ...lamp, lit: true }));
-  const lampSpots = lamps.map(({ x, y, z, turn }) => [x, y, z, turn]);
+  const lamps = hooks.filter((h) => !h.empty).map(({ lamp, ground }) => ({ ...lamp, ground, lit: true }));
+  const lampSpots = lamps.map(({ x, y, z, turn, ground }) => [x, ground + y, z, turn]);
   // Maja's workshop is full of lanterns nobody has lit
   const shop = houses.find("workshop");
   const unlit = [[-3.1, -1.7, 1.35], [-2.5, -1.55, 1.38], [-1.9, -1.8, 1.35], [2.2, 1.3, 1.36], [3, 1.5, 1.35], [0.6, -2.1, 0.58], [1.9, -2, 0.58]].map(([x, z, y], i) => {
@@ -154,8 +155,8 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   const none = new THREE.Matrix4().makeScale(0, 0, 0);
   function light(i, on) {
     lamps[i].lit = on;
-    const { x, y, z, turn } = lamps[i];
-    const at = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
+    const { x, y, z, turn, ground } = lamps[i];
+    const at = new THREE.Matrix4().makeRotationY(turn).setPosition(x, ground + y, z);
     burning.setMatrixAt(i, on ? at : none);
     dark.setMatrixAt(i, on ? none : at);
     burning.instanceMatrix.needsUpdate = dark.instanceMatrix.needsUpdate = true;
@@ -182,7 +183,11 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   const flakes = createSnow(flake);
   scene.add(flakes.mesh);
   // The ridge above the town
-  many("rock", [[RIDGE.x, -1.2, RIDGE.z, 0.2, 11.2], [RIDGE.x - 19, -2, RIDGE.z - 4, 2.1, 9.5], [RIDGE.x + 19, -2, RIDGE.z - 2, 4, 10]]);
+  const crag = (x, z, top, turn) => {
+    const foot = landAt(x, z) - 1.5;
+    return [x, foot, z, turn, (top - foot) / measures.rock.y];
+  };
+  many("rock", [crag(RIDGE.x, RIDGE.z, RIDGE.y, 0.2), crag(RIDGE.x - 15, RIDGE.z - 3, RIDGE.y - 2, 2.1), crag(RIDGE.x + 15, RIDGE.z + 1, RIDGE.y - 1, 4)]);
 
   // ---- Walking
   function outOfBox(pos, room, box) {
@@ -202,13 +207,11 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     pos.x = box.x + tx * box.cos + tz * box.sin;
     pos.z = box.z - tx * box.sin + tz * box.cos;
   }
+  /** m beyond the edge of where one can walk. The gate shuts off the road. */
   const outside = (x, z) => {
-    const town = offTown(x, z) + 0.35;
-    const path = offPath(x, z);
-    // The wall can only be passed at the gate.
-    const way = place.gate > 0.5 && Math.abs(x - GATE.x) < GATE.half && z > 24 && z < 40 ? Math.abs(x - GATE.x) - GATE.half : 1;
-    const beyond = town > 0 && town < 1.2 ? 1 : path;
-    return Math.min(town, beyond, way);
+    if (x > ROOMS) return -1;
+    const off = offGround(x, z);
+    return place.gate > 0.5 ? off : Math.max(off, 0.5 - Math.abs(z - GATE.z));
   };
 
   // Everything out of doors is on a layer of its own, which the camera does not see from a room
@@ -229,6 +232,12 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     hour: 0,
     golden: 0, // the light of the memory
     snow: 0,
+    /** How high the ground is. Everything is reckoned as if it were flat, and only drawn higher. */
+    floor: floorAt,
+    /** The same beyond the edges, where nobody walks. */
+    top: (x, z) => (x > ROOMS ? 0 : topAt(x, z)),
+    /** Where to walk now to get to a place that may be up or down some stairs. */
+    next: nextTo,
     keepInside(pos, room) {
       for (const s of solids) {
         const [dx, dz] = [pos.x - s.x, pos.z - s.z];
@@ -237,7 +246,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
         pos.x = s.x + (dx / d) * (s.r + room);
         pos.z = s.z + (dz / d) * (s.r + room);
       }
-      for (const wall of houses.walls) if (!wall.door && Math.abs(wall.x - pos.x) < 3 && Math.abs(wall.z - pos.z) < 3) outOfBox(pos, room, wall);
+      for (const wall of houses.walls) if (Math.hypot(wall.x - pos.x, wall.z - pos.z) < 7) outOfBox(pos, room, wall);
       // Back over the edge the way it slopes
       for (let i = 0; i < 6; i++) {
         const out = outside(pos.x, pos.z) + room * 0.6;
@@ -253,20 +262,21 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
     /** How much of the way from `from` to `to` is free for the camera, 0 to 1. Walls of `through` do not count. */
     clearView(from, to, through = null) {
       const steps = 20;
-      const near = solids.filter((s) => s.tall && Math.hypot(s.x - from.x, s.z - from.z) < 8);
+      const near = [...solids, ...hooks.map(({ lamp }) => ({ ...lamp, r: 0.3, tall: true }))].filter((s) => s.tall && Math.hypot(s.x - from.x, s.z - from.z) < 8);
       const walls = houses.walls.filter((w) => w.tall && w.house !== through && Math.hypot(w.x - from.x, w.z - from.z) < 10);
       for (let i = 1; i <= steps; i++) {
         const k = i / steps;
         const [x, y, z] = [lerp(from.x, to.x, k), lerp(from.y, to.y, k), lerp(from.z, to.z, k)];
-        const hit = near.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 0.15) || (y < 5 && walls.some((w) => {
+        const hit = y < topAt(x, z) + 0.15 || near.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 0.15) || walls.some((w) => {
+          if (y > w.house.y + w.house.high * 0.8) return false;
           const [dx, dz] = [x - w.x, z - w.z];
           return Math.abs(dx * w.cos - dz * w.sin) < w.hx + 0.2 && Math.abs(dx * w.sin + dz * w.cos) < w.hz + 0.2;
-        }));
+        });
         if (hit) return Math.max(0.1, (i - 1) / steps);
       }
       return 1;
     },
-    update(dt, camera, her, walkers, pieces = null) {
+    update(dt, camera, her, pieces = null) {
       time += dt;
       for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.75;
       crystal.scale.setScalar(0.55 + 0.45 * place.ember);
@@ -283,34 +293,35 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       fireLights.forEach((l, i) => {
         const f = near[i];
         l.intensity = f ? f.k * (75 + 10 * Math.sin(time * 11 + i) + 9 * Math.sin(time * 23 + i)) : 0;
-        if (f) l.position.set(lerp(f.house.x, her.x, 0.3), 4.5, lerp(f.house.z, her.z, 0.3));
+        if (f) l.position.set(lerp(f.house.x, her.x, 0.3), f.house.y + 4.5, lerp(f.house.z, her.z, 0.3));
       });
       if (pieces && !room) for (const { house, k } of near.slice(0, 5)) {
         // On both sides of the roof, from the ridge down
-        const { half, floors = 1 } = house.bodies[0];
+        const { half: [hx, hz], high: top } = house;
         for (let i = 0; i < FLAMES; i++) {
           const s = ((i * 0.618) % 1) * 2 - 1;
           const down = ((i * 0.38) % 1) * 0.85 * (i % 2 ? 1 : -1);
-          const p = house.toWorld(s * half, down * KIT.wide, floors * KIT.high + KIT.rise * (1 - Math.abs(down)) - 0.15);
+          const p = house.front(s * hx * 0.85, down * hz);
           const high = 2.2 + 1.1 * Math.sin(i * 5.1) + 0.35 * Math.sin(time * 5 + i * 1.7);
-          pieces.put("flame-tall", p.x, p.y, p.z, k * high, { turn: time * 0.7 + i, wide: 1.15 });
+          pieces.put("flame-tall", p.x, house.y + top * (0.86 - Math.abs(down) * 0.4), p.z, k * high, { turn: time * 0.7 + i, wide: 1.15, fixed: true });
         }
       }
       ground.snow.value = place.snow;
       flakes.mesh.visible = place.snow > 0 && !houses.inside;
       flakes.uniforms.snowTime.value = time * 0.6;
-      flakes.uniforms.middle.value.copy(her);
+      flakes.uniforms.middle.value.set(her.x, floorAt(her.x, her.z), her.z);
       const [a, b, k] = [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
+      const level = floorAt(her.x, her.z);
       const color = (into, name) => into.set(a[name]).lerp(new THREE.Color(b[name]), k);
       const value = (name) => lerp(a[name], b[name], k);
       color(sun.color, "sun");
       sun.intensity = value("power") * (houses.inside ? 0.5 : 1);
-      sun.position.set(her.x + lerp(a.from[0], b.from[0], k) * 1.4, lerp(a.from[1], b.from[1], k) * 1.4, her.z + lerp(a.from[2], b.from[2], k) * 1.4);
-      sun.target.position.set(her.x, 0, her.z);
+      sun.position.set(her.x + lerp(a.from[0], b.from[0], k) * 1.4, level + lerp(a.from[1], b.from[1], k) * 1.4, her.z + lerp(a.from[2], b.from[2], k) * 1.4);
+      sun.target.position.set(her.x, level, her.z);
       color(rim.color, "rim");
       rim.intensity = value("rimPower");
-      rim.position.set(her.x + 7, 7, her.z - 10);
-      rim.target.position.copy(her);
+      rim.position.set(her.x + 7, level + 7, her.z - 10);
+      rim.target.position.set(her.x, level, her.z);
       color(heaven.color, "above");
       color(heaven.groundColor, "below");
       heaven.intensity = value("sky");
@@ -329,8 +340,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       ring.position.set(camera.position.x, 0, camera.position.z);
       crystal.rotation.y += dt * 0.5;
       woods.update(dt, camera, her);
-      stones.update(dt, camera);
-      houses.update(dt, her, walkers);
+      houses.update(her);
     },
   };
   return place;

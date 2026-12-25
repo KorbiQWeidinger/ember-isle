@@ -39,7 +39,7 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
         town.camera.position.fromArray(view.from);
         town.camera.lookAt(...view.to);
         town.camera.updateMatrixWorld();
-        place.update(0.3, town.camera, player.pos, []);
+        place.update(0.3, town.camera, player.pos);
       }
       town.renderer.info.autoReset = false;
       town.renderer.info.reset();

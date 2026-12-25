@@ -190,7 +190,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     const grown = skin.rime(chill, (at, k, i) => {
       const out = Math.atan2(at.x - pos.x, at.z - pos.z);
       const size = (0.016 + 0.02 * ((i * 0.37) % 1)) * k * (1 + solid);
-      fx.pieces.put(["ice-blade", "frost-puff", "ice-cluster"][i % 3], at.x - Math.sin(out) * size * 0.3, at.y - size * 0.2, at.z - Math.cos(out) * size * 0.3, size, { turn: out + ((i * 0.71) % 1) - 0.5, lean: 0.35 + 0.9 * ((i * 0.53) % 1), wide: 1.3 });
+      fx.pieces.put(["ice-blade", "frost-puff", "ice-cluster"][i % 3], at.x - Math.sin(out) * size * 0.3, at.y - size * 0.2, at.z - Math.cos(out) * size * 0.3, size, { turn: out + ((i * 0.71) % 1) - 0.5, lean: 0.35 + 0.9 * ((i * 0.53) % 1), wide: 1.3, fixed: true });
       if (Math.floor(rime) !== Math.floor(rime + dt * 9 * chill) && i === Math.floor(Math.random() * 40)) fx.drift(at);
     });
     rime += dt * 9 * chill * Boolean(grown);
@@ -243,6 +243,10 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     sight,
     get blocking() {
       return shield >= 0;
+    },
+    /** How high the ground below her is. pos.y is counted from it. */
+    get ground() {
+      return place.floor?.(pos.x, pos.z) ?? 0;
     },
     /** m/s she moves, as x and z: for enemies that aim ahead. */
     get drift() {
@@ -500,6 +504,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       }
       chill += (clamp(cold / HITS, 0, 1) - chill) * Math.min(1, dt * 7);
       const shake = heat * 0.004;
+      const ground = this.ground;
       // Behind the shield she steps where the stick points and keeps facing the enemy
       const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
       Object.assign(hero.actor.stance, { on: shield >= 0 ? "shield" : draw >= 0 && !airborne ? "bow" : lifted ? "lantern" : null, ahead: lifted ? speed : pace.x * sin + pace.z * cos, aside: lifted ? 0 : pace.x * cos - pace.z * sin });
@@ -509,7 +514,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
         const { actor, skin } = forms[name];
         actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
         actor.root.scale.setScalar(1 - 0.6 * skin.gone.value);
-        actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y, pos.z);
+        actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y + ground, pos.z);
         actor.root.rotation.y = heading;
         skin.frost.value = chill < 0.004 ? 0 : chill;
         skin.solid.value = solid < 0.01 ? 0 : solid;

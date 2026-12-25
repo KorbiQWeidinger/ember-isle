@@ -34,6 +34,26 @@ SHEETS = {
     "outdoors": (2048, {
         0: ("well", (None, 2.6, None), 4200, [900]), 1: ("crystal-foot", (2.0, 0.8, 2.0), 1200, []), 3: ("crystal", (None, 1.5, None), 700, []),
         5: ("base", (3.2, 0.55, 3.2), 1200, []), 4: ("cart", (None, 1.15, None), 3600, [800]), 6: ("anvil", (None, 0.95, None), 1200, []), 7: ("lantern", (None, 3.0, None), 2600, [600])}),
+    # The gorge. ("face", a): turned by a (radians) until its front looks to +z. ("top", a): the same, origin on what one walks on
+    "gorge-inn": (2048, {
+        0: ("inn", (None, 8.6, None), 26000, []), 1: ("tower", (None, 8.8, None), 20000, [])}),
+    "gorge-hall": (2048, {
+        0: ("hall", (None, 5.2, 9.8), 22000, [], ("face", 0)), 1: ("forge", (None, 5.6, None), 18000, [], ("snap", -0.55))}),
+    "gorge-mill": (2048, {
+        0: ("mill", (None, 5.8, None), 22000, [], ("face", -0.6)), 1: ("cottage", (None, 3.9, None), 17000, [], ("face", -0.5))}),
+    "gorge-rocks": (2048, {
+        0: ("cliff-long", (4.2, None, None), 1500, [], "cliff"), 2: ("cliff-low", (2.7, None, None), 1100, [], "cliff"), 4: ("cliff-tall", (2.6, None, None), 1300, [], "cliff"),
+        1: ("stairs", (2.8, None, None), 1300, []), 3: ("stone-wall", (2.6, None, None), 700, []), 5: ("boulders", (2.2, None, None), 700, [])}),
+    "gorge-bridge": (2048, {
+        0: ("bridge", (8.0, None, None), 5000, [], ("snap", 0.7)), 1: ("stream", (5.6, None, None), 1100, [], ("top", 0)), 2: ("railing", (2.2, None, None), 420, []),
+        3: ("boardwalk", (4.0, None, None), 1800, [], ("snap", 0.6)), 4: ("banner", (0.9, None, None), 500, [])}),
+    "gorge-floor": (2048, {
+        0: ("plaza", (13.6, None, None), 9000, [], ("top", 0)), 2: ("cobbles", (3.0, None, None), 1500, [], ("top", 1.5708)), 4: ("earth-path", (2.8, None, None), 800, [], ("top", 1.5708)),
+        1: ("turf", (2.7, None, None), 1300, [], ("top", 0)), 3: ("roots", (1.9, None, None), 1400, [], ("top", 0))}),
+    "gorge-things": (2048, {
+        0: ("stall", (2.7, None, None), 4500, [], ("snap", 0.6)), 1: ("firewood", (2.3, None, None), 2600, [], ("snap", 0.6)), 2: ("hang-lantern", (None, 1.0, None), 1200, [], ("snap", 0.6)),
+        3: ("crates", (1.7, None, None), 1800, [], ("snap", 0.6)), 4: ("flower-box", (1.4, None, None), 3000, [], ("snap", 0.6)), 5: ("sacks", (1.3, None, None), 1400, [], ("snap", 0.6)),
+        6: ("flower-barrel", (None, 1.45, None), 2600, []), 7: ("draw-well", (None, 2.7, None), 3600, [], ("snap", 0.6)), 8: ("laundry", (3.0, None, None), 1800, [], ("snap", 0.8))}),
     # People and the wolf get their skeletons afterwards (people.py)
     "people-1": (2048, {0: ("kol", (None, 1.94, None), 13000, []), 1: ("maja", (None, 1.66, None), 13000, []), 2: ("jory", (None, 1.74, None), 12000, [])}),
     "people-2": (2048, {0: ("halvard", (None, 1.86, None), 14000, []), 1: ("berta", (None, 1.32, None), 12000, []), 2: ("baker", (None, 1.72, None), 12000, [])}),
@@ -45,7 +65,7 @@ SHEETS = {
 HEAD = {"kol": 0.2, "maja": 0.24, "jory": 0.22, "halvard": 0.24, "berta": 0.31, "baker": 0.24, "farmer": 0.22, "girl": 0.32, "boy": 0.33, "korbi": 0.2, "ferenc": 0.24}  # its part of the height
 # Cut out of a finished piece, in its metres: the lamp comes off its post, and hangs from its own origin
 CUT = {"lantern": ("lamp", lambda c: (c[:, 0] > 0.15) & (c[:, 1] < 2.3), (0.47, 2.3, 0.34))}
-GLOW = {"wall-window", "crystal", "hearth", "lantern"}
+GLOW = {"inn", "tower", "hall", "forge", "mill", "cottage", "hang-lantern", "wall-window", "crystal", "hearth", "lantern"}
 SIZE, PIECES = SHEETS[sheet]
 
 
@@ -63,8 +83,36 @@ def turn(P):
     return out
 
 
-def fit(P, size, how="foot"):
+def face(P, a, snap=False):
+    """Turns a piece that stands at an angle on the sheet. snap: exactly along its longest edges, whichever way is nearest to a."""
+    if snap:
+        from scipy.spatial import ConvexHull
+        q = P[:, [0, 2]][ConvexHull(P[:, [0, 2]]).vertices]
+        area = lambda t: np.prod(np.ptp(np.stack([q[:, 0] * np.cos(t) - q[:, 1] * np.sin(t), q[:, 0] * np.sin(t) + q[:, 1] * np.cos(t)], 1), axis=0))
+        a = min(np.linspace(a - 0.4, a + 0.4, 161), key=area)
+    out = P.copy()
+    out[:, 0] = P[:, 0] * np.cos(a) - P[:, 2] * np.sin(a)
+    out[:, 2] = P[:, 0] * np.sin(a) + P[:, 2] * np.cos(a)
+    return out
+
+
+def tread(P, F):
+    """How high the ground on top of a piece lies, tufts and kerbs left out: where most of what looks up is."""
+    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    y = P[F].mean(1)[:, 1]
+    up = (n[:, 1] > 0.85 * np.linalg.norm(n, axis=1)) & (y > P[:, 1].min() + 0.35 * np.ptp(P[:, 1]))
+    o = np.argsort(y[up])
+    w = np.cumsum(n[up][o, 1])
+    return y[up][o][np.searchsorted(w, w[-1] / 2)]
+
+
+def fit(P, size, how="foot", F=None):
     """Meshy's units -> metres, origin where the game wants it. Front to +z, up +y."""
+    if isinstance(how, tuple):
+        how, a = how
+        P = face(P, a, how == "snap")
+    if how == "cliff":
+        P = face(P, 0, True)
     if how == "flat":
         P = turn(P)
     lo, hi = P.min(0), P.max(0)
@@ -76,6 +124,10 @@ def fit(P, size, how="foot"):
         k[1] = 2.5
     middle = (lo + hi) / 2
     P = (P - [middle[0], lo[1], middle[2]]) * k
+    if how in ("top", "cliff"):
+        P[:, 1] -= tread(P, F)
+    if how == "cliff":  # its upper edge is where it begins
+        P[:, 2] -= np.percentile(P[P[:, 1] > -0.25 * np.ptp(P[:, 1]), 2], 98)
     if how == "hinge":
         P[:, 0] -= P[:, 0].min()
     if how == "back":
@@ -118,7 +170,7 @@ for n, spec in PIECES.items():
     high.append((P, F, z["UV"]))
     p, f = few(P, F, tris)
     # The metres follow from the reduced shape; the pictures are moved while everything still lies on Meshy's sheet
-    real[name] = (fit(p, size, *how), further)
+    real[name] = (fit(p, size, *(how or ["foot"]), F=f), further)
     low.append((p, f)); spans[name] = (at, len(f)); at += len(f)
     print(name, len(F), "->", len(f), "size", np.ptp(real[name][0], axis=0).round(2), flush=True)
 add = lambda parts: (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + o for p, o in zip(parts, np.cumsum([0] + [len(p[0]) for p in parts]))]))
@@ -161,6 +213,7 @@ def node_material(kind, file):
 
 S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.use_denoising = False; S.render.threads_mode = "FIXED"; S.render.threads = 2
 bk = S.render.bake; bk.use_selected_to_active = True; bk.margin = 8
+gorge = sheet.startswith("gorge-")  # a phone has to hold all of them at once
 leafy = sheet in ("plants", "woods", "ferenc")  # thin and far from the smaller shape: leaves, curls
 bk.cage_extrusion = 0.02 if leafy else 0.008; bk.max_ray_distance = 0.05 if leafy else 0.02
 lm = bpy.data.materials.new("lo"); lm.use_nodes = True; lo.data.materials.append(lm)
@@ -170,7 +223,7 @@ hi.select_set(True); lo.select_set(True); bpy.context.view_layer.objects.active 
 os.makedirs("out", exist_ok=True)
 files = {}
 for kind, source in (("color", "base"), ("orm", "meta"), ("normal", "norm")):
-    size = SIZE if kind != "orm" else SIZE // 2
+    size = SIZE if kind == "color" or (kind == "normal" and not gorge) else SIZE // 2
     hi.data.materials[0] = node_material(kind, f"{sheet}_{source}.png")
     i = bpy.data.images.new(kind, size, size); i.colorspace_settings.name = "sRGB" if kind == "color" else "Non-Color"
     target.image = i; S.cycles.samples = 4

@@ -1,13 +1,16 @@
-// The ground: one flat field that carries Meshy's meadow and earth. The plan says where which of them lies; the stones of the square
-// and of the paths are pieces of their own (stones.js).
+// The ground below everything: the ledges, the slopes and the bed of the stream as one surface that carries Meshy's meadow and earth.
+// The cliffs, stairs, cobbles and turf that make it are pieces of their own (gorge.js).
 import * as THREE from "three";
-import { CLEARING, GATE, HOUSES, PATH, SQUARE } from "./plan.js";
+import { landAt, LEDGES, offGround, offLedge, STAIRS } from "./levels.js";
+import { CRYSTAL, GATE, HOUSES } from "./plan.js";
 
-const SIZE = 190; // m, square
-const MIDDLE = { x: 0, z: 38 };
+const SIZE = 120; // m, what the marks cover
+const MIDDLE = { x: 0, z: 0 };
 const PIXELS = 1024;
+const GRID = 250; // pieces to each side
+const REACH = 150; // m from the middle to the edge
 
-/** Red: trodden earth. Green: paving. Blue: free of grass. */
+/** Where people walk: trodden earth. */
 function paintMask() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = PIXELS;
@@ -16,33 +19,28 @@ function paintMask() {
   ctx.setTransform(k, 0, 0, k, PIXELS / 2 - MIDDLE.x * k, PIXELS / 2 - MIDDLE.z * k);
   ctx.fillStyle = "#000";
   ctx.fillRect(-500, -500, 1000, 1000);
-  ctx.globalCompositeOperation = "lighter";
   ctx.lineCap = ctx.lineJoin = "round";
   const line = (points, wide, color, soft = 0.8) => {
     for (let i = 0; i < 4; i++) {
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.3;
-      ctx.lineWidth = wide + soft * (i - 1.5);
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = wide + soft * (1.5 - i);
       ctx.beginPath();
       points.forEach(([x, z], j) => (j ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
   };
-  line(PATH, 2.3, "#f00");
-  line([[GATE.x, GATE.z + 2], [0, 8]], 4.6, "#f00", 1.4);
-  line([[SQUARE.x, SQUARE.z], [SQUARE.x, SQUARE.z + 0.01]], SQUARE.r * 1.9, "#0f0", 0.5);
-  for (const { at, turn, bodies } of HOUSES) {
+  for (const { x, z, half: [hx, hz], turn, door = 0 } of HOUSES.map((h) => ({ ...h, x: h.at[0], z: h.at[1] }))) {
     const a = (turn * Math.PI) / 180;
-    const out = (d, s = 0) => [at[0] + Math.sin(a) * d + Math.cos(a) * s, at[1] + Math.cos(a) * d - Math.sin(a) * s];
-    const half = bodies[0].front.length * 1.25;
-    line([out(0, -half), out(0, half)], 7.4, "#a00", 1.6); // worn all around the house
-    const door = bodies[0].front.indexOf("d");
-    const side = door < 0 ? 0 : (door + 0.5) * 2.5 - half;
-    const far = Math.abs(at[0]) > 18 ? [Math.sign(at[0]) * 8, at[1] - 3] : [at[0] * 0.3, at[1] < -10 ? -10 : at[1]];
-    line([out(3, side), out(5, side), far], 1.7, "#c00");
+    const out = (d, s = 0) => [x + Math.sin(a) * d + Math.cos(a) * s, z + Math.cos(a) * d - Math.sin(a) * s];
+    line([out(0, -hx + hz), out(0, hx - hz)], hz * 2 + 1, "#a00", 1.2); // worn all around the house
+    // From its door to the stairs of its ledge
+    const near = STAIRS.flatMap(({ from, to }) => [from, to]).filter(([sx, sz]) => LEDGES.some((l) => offLedge(l, x, z) < 0 && offLedge(l, sx, sz) < 0.8));
+    for (const end of near) line([out(hz, door), out(hz + 1.6, door), end], 1.7, "#c00");
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  line([[GATE.x, 46], [GATE.x, 15], STAIRS[0].from], 2.2, "#f00", 1.2);
+  line([[CRYSTAL.x, CRYSTAL.z], [CRYSTAL.x, CRYSTAL.z + 0.01]], 13, "#f00", 0.5);
   return canvas;
 }
 
@@ -57,38 +55,45 @@ export function createGround(scene, { meadow, earth }) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { snow, mask: { value: mask }, earth: { value: earth } });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;");
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nvarying float vFlat;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;\nvFlat = normal.y;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nuniform sampler2D mask, earth;\nuniform float snow;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nvarying float vFlat;\nuniform sampler2D mask, earth;\nuniform float snow;")
       .replace("#include <map_fragment>", /* glsl */ `
-        vec3 marks = texture2D(mask, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).rgb;
+        float marks = texture2D(mask, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).r;
+        marks = max(marks, smoothstep(0.86, 0.6, vFlat)); // where it is steep, nothing grows
         vec3 meadow = texture2D(map, vPlace / 4.2).rgb;
         float broad = texture2D(map, vPlace / 31.0).g; // so that the picture does not repeat like a carpet
         meadow *= 0.72 + broad * 0.75;
         vec3 soil = texture2D(earth, vPlace / 3.6).rgb;
         float rough = dot(soil, vec3(0.5)) - 0.25;
-        soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.78);
-        float worn = smoothstep(0.3, 0.7, max(marks.r, marks.g) + (rough - 0.2) * 0.8);
-        float paved = marks.g;
-        diffuseColor.rgb = mix(meadow, soil * mix(1.0, 0.72, paved), worn); // darker between the slabs
+        soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.6) * vec3(0.66, 0.6, 0.5); // the brown of the earth between the cobbles
+        float worn = smoothstep(0.3, 0.7, marks + (rough - 0.2) * 0.8);
+        diffuseColor.rgb = mix(meadow, soil, worn);
         // It lies on the grass first, less where people walk, and ash is in it
-        float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 + paved * 0.22 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
+        float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);`);
   };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2), material);
+  // Fine near the middle, coarse far away
+  const geometry = new THREE.PlaneGeometry(2, 2, GRID, GRID).rotateX(-Math.PI / 2);
+  const at = geometry.attributes.position;
+  const spread = (u) => Math.sign(u) * (Math.abs(u) * 44 + Math.abs(u) ** 4 * (REACH - 44));
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [spread(at.getX(i)), spread(at.getZ(i))];
+    at.setXYZ(i, x, landAt(x, z), z);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   scene.add(mesh);
   return {
     snow, // uniform, 0 to 1
     /** How free of grass a place is, 0 to 1. */
     bare(x, z) {
+      if (offGround(x, z) > 0.4 && landAt(x, z) < -1) return 1;
       const u = Math.floor(((x - MIDDLE.x) / SIZE + 0.5) * PIXELS);
       const v = Math.floor(((z - MIDDLE.z) / SIZE + 0.5) * PIXELS);
-      if (u < 0 || v < 0 || u >= PIXELS || v >= PIXELS) return 0;
-      const i = (v * PIXELS + u) * 4;
-      return Math.max(data[i], data[i + 1]) / 255;
+      return u < 0 || v < 0 || u >= PIXELS || v >= PIXELS ? 0 : data[(v * PIXELS + u) * 4] / 255;
     },
-    clearing: CLEARING,
   };
 }

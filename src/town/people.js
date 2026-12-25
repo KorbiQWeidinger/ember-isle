@@ -28,7 +28,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
   const people = PEOPLE.filter((plan) => models[plan.model ?? plan.id]).map((plan, i) => {
     const house = plan.house && houses.find(plan.house);
     const pos = house ? house.toWorld(plan.x, plan.z) : new THREE.Vector3(plan.x, plan.y ?? 0, plan.z);
-    const rest = degToRad(plan.turn) + (house?.turn ?? 0);
+    const rest = degToRad(plan.turn);
     const root = new THREE.Group();
     const person = { ...plan, pos, root, rest, heading: rest, lines: scenes[plan.talk] ?? [], again: plan.again && { ...said.get(plan.again) }, next: 0, mixer: null };
     const gltf = models[plan.model ?? plan.id];
@@ -63,12 +63,12 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
     return person;
   });
 
-  const roomOf = (p) => (p.house && houses.find(p.house).gap !== undefined ? p.house : null); // the forge is open
+  const roomOf = (p) => p.house ?? null;
   let partner = null; // whom she talks to
   let pause = 0; // s until the next line
   let speaking = null; // the line
 
-  /** Sends someone somewhere, in a straight line that slides along walls. then: at the end. */
+  /** Sends someone somewhere, over the stairs if need be, sliding along walls. then: at the end. */
   function send(person, x, z, pace = 1.6, then = null) {
     person.goal = { x, z, pace, then, time: 0 };
     person.play(pace > 2.5 ? "run" : "walk", { pace });
@@ -116,7 +116,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
       }
     },
     update(dt, her, { inside }, place = null) {
-      const far = (p) => Math.hypot(p.pos.x - her.pos.x, p.pos.z - her.pos.z);
+      const far = (p) => Math.hypot(p.pos.x - her.pos.x, p.pos.z - her.pos.z, place ? (place.floor(p.pos.x, p.pos.z) - place.floor(her.pos.x, her.pos.z)) * 2 : 0); // nobody talks up to another ledge
       if (partner && (far(partner) > LOSE || roomOf(partner) !== (inside?.id ?? null))) {
         if (speaking && speaking !== partner.again) partner.next = partner.lines.indexOf(speaking); // said again when she comes back
         stop();
@@ -151,18 +151,19 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
       for (const p of people) {
         if (p.goal) {
           const { goal } = p;
-          const [dx, dz] = [goal.x - p.pos.x, goal.z - p.pos.z];
+          const way = place ? place.next(p.pos, goal) : goal;
+          const [dx, dz] = [way.x - p.pos.x, way.z - p.pos.z];
           const left = Math.hypot(dx, dz);
           p.rest = Math.atan2(dx, dz);
           goal.time += dt;
-          if (left < 0.4 || goal.time > 20) {
+          if (Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z) < 0.4 || goal.time > 45) {
             p.goal = null;
             p.play("stand");
             goal.then?.(p);
           } else {
-            const go = Math.min(left, goal.pace * dt);
-            p.pos.x += (dx / left) * go;
-            p.pos.z += (dz / left) * go;
+            const go = Math.min(left, goal.pace * dt) || 0;
+            p.pos.x += (dx / (left || 1)) * go;
+            p.pos.z += (dz / (left || 1)) * go;
             place?.keepInside(p.pos, 0.25);
           }
         }
@@ -171,12 +172,13 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
         const want = !p.lying && p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         p.root.position.copy(p.pos);
+        p.root.position.y += place?.floor(p.pos.x, p.pos.z) ?? 0;
         if (p.lying && !p.fallen) {
           p.fallen = true;
           p.play("fall", { fade: 0.12, once: true });
         }
         p.root.rotation.y = p.heading;
-        p.root.visible = !p.gone && (inside ? p.house === inside.id : d < (roomOf(p) ? 9 : 45)); // behind a door only from near
+        p.root.visible = !p.gone && (inside ? p.house === inside.id : d < (roomOf(p) ? 0 : 60));
         if (!p.root.visible) continue;
         p.mixer.update(dt);
         if (p.pole) { // stands upright on the ground wherever her hand is

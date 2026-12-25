@@ -17,13 +17,12 @@ function bot() {
   const inside = (id, x, z) => { const p = house(id).toWorld(x, z); return [p.x, p.z]; };
   const step = (id) => [house(id).step.x, house(id).step.z];
   const listened = (id) => () => { const p = crowd.find(id); return p.next >= p.lines.length && !crowd.partner && !story.watching; };
+  const beside = (id) => { const { pos, rest } = crowd.find(id); return [[pos.x + Math.sin(rest) * 1.8, pos.z + Math.cos(rest) * 1.8], listened(id)]; };
   // [where, until]: until is what must have happened before she walks on
   const legs = [
-    [inside("home", 0.2, 0.9), listened("halvard")], [step("home")], [[4.5, -9]], [[6.5, 1]], [[2, 14]], [[0, 24]],
-    [[0.8, 28.6], listened("jory")], [[0, 24]], [[1.5, 8]], [[3.4, 3.4], listened("child-1")], [[-3, 4]],
+    [inside("home", 0.2, 0.9), listened("halvard")], [step("home")], beside("kol"), beside("berta"), beside("jory"), beside("child-1"),
     [step("inn")], [inside("inn", 1.25, 1.4)], [inside("inn", 1.2, 0.5), listened("ferenc")], [inside("inn", -2.6, 1.3), () => crowd.find("korbi").gone && window.remembered && !story.watching && !crowd.partner],
-    [inside("inn", 1.25, 1.4)], [step("inn")], [[-6, -6]], [[-2.4, -9], listened("berta")],
-    ...["workshop"].flatMap((id) => [[step(id)], [inside(id, 0.2, 0.7), listened("maja")], [step(id)], [[0, -9]]]),
+    [inside("inn", 1.25, 1.4)], [step("inn")], [step("workshop")], [inside("workshop", 0.2, 0.7), listened("maja")], [step("workshop")],
   ];
   const goals = {
     town: () => {
@@ -34,10 +33,10 @@ function bot() {
         if (!near || (until && !until())) return near ? null : p;
         leg++;
       }
-      return [0, -8];
+      return [2.6, -2.6];
     },
-    feast: () => [-1.2, -12.3], attack: () => [9.6, 1], doors: () => step("inn"),
-    morning: () => (place.gate > 0.9 ? [0, 40] : [0, 24]),
+    feast: () => [1.4, -5.2], attack: () => [9.9, -5.6], doors: () => step("inn"),
+    morning: () => (place.gate > 0.9 ? [-5, 42] : [-6.2, 15.6]),
   };
   goals.wake = goals.town;
   window.play = async (seconds) => {
@@ -49,7 +48,15 @@ function bot() {
       const wolf = town.can.sword && wolves.nearest();
       const goal = story.watching ? null : wolf ? [wolf.pos.x, wolf.pos.z] : goals[story.chapter]?.();
       if (goal) {
-        const [dx, dz] = [goal[0] - player.pos.x, goal[1] - player.pos.z];
+        // Out of a room through its door, else over the stairs
+        const room = place.houses.inside;
+        const there = place.houses.at(...goal);
+        let way = { x: goal[0], z: goal[1] };
+        if (room && room !== there) way = room.toWorld(room.gap, 3);
+        else if (!room && there) way = Math.hypot(there.step.x - player.pos.x, there.step.z - player.pos.z) < 0.8 || window.entering ? there.door : there.step;
+        window.entering = way === there?.door;
+        way = place.next(player.pos, way);
+        const [dx, dz] = [way.x - player.pos.x, way.z - player.pos.z];
         const d = Math.hypot(dx, dz);
         if (wolf && d < 1.7) wish.strike = i % 7 === 0;
         else if (d > 0.4) {
@@ -90,7 +97,7 @@ function bot() {
   let n = 0, reached = false;
   const started = Date.now();
   while (!reached && Date.now() - started < 400000) {
-    const part = await page.evaluate(() => window.play(12)).catch((e) => (/navigat|destroyed|not a function/i.test(e.message) ? null : Promise.reject(e)));
+    const part = await page.evaluate(() => window.play(12)).catch((e) => (/navigat|destroyed|window.play is not a function/i.test(e.message) ? (console.log(e.message.slice(0, 300)), null) : Promise.reject(e)));
     if (!part) { reached = true; break; }
     console.log(part.log.join("\n") || "...", ` she ${part.at} peak ${part.peak.toFixed(2)} MiB`);
     fs.writeFileSync(path.join(out, `${String(n++).padStart(2, "0")}-${part.chapter}.jpg`), Buffer.from(part.picture.split(",")[1], "base64"));
