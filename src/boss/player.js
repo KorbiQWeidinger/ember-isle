@@ -286,7 +286,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       shield = draw = -1;
       speed = 0;
     },
-    rest: null, // where she lies or gets up, if the story holds her there: { x, y, z }
+    rest: null, // where she lies or sits, if the story holds her there: { x, y, z, flat: on her back, rad her head lies higher }
     /** A move without a purpose in the fight, for the story. how: see actor.js. */
     pose: (clip, how) => (form === "hero" ? hero.actor.play(clip, how) : 0),
     cheer: () => form === "hero" && hero.actor.play("cheer"),
@@ -515,7 +515,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
         actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
         actor.root.scale.setScalar(1 - 0.6 * skin.gone.value);
         actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y + ground, pos.z);
-        actor.root.rotation.y = heading;
+        actor.root.rotation.set(this.rest?.flat ? this.rest.flat - Math.PI / 2 : 0, heading, 0, "YXZ");
         skin.frost.value = chill < 0.004 ? 0 : chill;
         skin.solid.value = solid < 0.01 ? 0 : solid;
         skin.flash.value *= Math.exp(-dt * 9);
