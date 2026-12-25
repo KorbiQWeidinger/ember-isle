@@ -91,15 +91,15 @@ export function createSound(camera, ctx = new AudioContext()) {
 
   return {
     ctx,
-    /** Reads what there is and loads the short sounds. */
-    async start() {
+    /** Reads what there is and loads the short sounds, or only those named. */
+    async start(only = null) {
       try {
         const r = await fetch(address("audio/audio.json"));
         if (r.ok) list = { ...list, ...(await r.json()) };
       } catch (error) {
         console.warn("No list of sounds", error);
       }
-      await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).flatMap(files)).map((file) => load(file)));
+      await Promise.allSettled([list.sounds, list.lines, list.loops].flatMap((part) => Object.keys(part).filter((name) => !only || only.includes(name)).flatMap(files)).map((file) => load(file)));
     },
     /** Town dialogue is bundled separately so the fight never fetches it. */
     async loadLine(id, url) {

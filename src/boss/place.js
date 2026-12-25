@@ -113,7 +113,7 @@ export function createPlace(renderer, scene, { pieces, layout, textures }) {
 
   // ---- Floors
   const floor = (geometry, name, scale, y = 0) => {
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.92, map: textures[name], normalMap: textures[`${name}-normal`] ?? null });
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.92, map: textures[name] ?? null, normalMap: textures[`${name}-normal`] ?? null });
     // Laid out in metres, so that the slabs are equally large everywhere
     const { position, uv } = geometry.attributes;
     for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / scale, position.getZ(i) / scale);

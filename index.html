@@ -4,16 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Ember Isle</title>
-    <meta name="description" content="The beginning of Ember Isle: a small mountain town on the Night of Lanterns." />
+    <meta name="description" content="Fire against ice: a small mountain town, a frozen temple, and a friend who turned to the cold." />
     <meta name="theme-color" content="#0d1118" />
     <link rel="icon" type="image/png" sizes="48x48" href="/icons/icon-48.png" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="manifest" href="/icons/app.webmanifest" />
+    <script>
+      // Links from before there was a start screen lead into the town
+      if (/[?&](at|inspect)\b/.test(location.search)) location.replace("town/" + location.search + location.hash);
+    </script>
     <link rel="stylesheet" href="/src/boss/loading.css" />
     <style>html, body { margin: 0; height: 100%; background: #0d1118; }</style>
   </head>
   <body>
-    <canvas id="view" tabindex="0" aria-label="The town. Move with W, A, S and D or the left stick; Escape or Menu shows the controls."></canvas>
+    <canvas id="view" aria-hidden="true"></canvas>
+    <main id="title" inert>
+      <h1>Ember Isle</h1>
+      <nav aria-label="Start">
+        <button type="button" data-do="continue" hidden>Continue</button>
+        <button type="button" data-do="start">Start</button>
+      </nav>
+    </main>
     <div id="veil"></div>
     <div id="loading" class="loading" role="img" aria-label="Loading">
       <div class="warmth"></div>
@@ -32,7 +43,7 @@
         </div>
       </div>
     </div>
-    <p id="trouble" role="alert" hidden>The town could not be loaded. Please reload the page.</p>
-    <script type="module" src="/src/town/main.js"></script>
+    <p id="trouble" role="alert" hidden>The start screen could not be loaded. <a href="town/">Go straight to the town</a></p>
+    <script type="module" src="/src/title/main.js"></script>
   </body>
 </html>

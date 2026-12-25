@@ -1,7 +1,7 @@
 # Ember Isle
 
-A free browser game. Start at `/` for the [woods and town](docs/town.md). The town gate leads to the
-[final boss fight](docs/final-boss.md) at `/fight/`. The old `/town/` link still works.
+A free browser game. `/` is the [start screen](docs/start-screen.md). Start leads to the [town](docs/town.md) at `/town/`,
+whose gate leads to the [final boss fight](docs/final-boss.md) at `/fight/`. Continue goes back to the last chapter.
 
 Visit the dressing room at `/wardrobe/` ([how the heroine is made](tools/heroine/README.md)).
 
