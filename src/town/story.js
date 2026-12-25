@@ -1,6 +1,7 @@
 // What happens in the town, from the evening she wakes up to the morning after. Written like the final fight: one routine
 // per chapter, each `yield` waits for the next frame. The scenes and lines are described in docs/town.md.
 import * as THREE from "three";
+import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { BASE, BED, CRYSTAL, GATE, HOOKS, RIDGE } from "./plan.js";
 
@@ -20,23 +21,13 @@ export function createStory(game, leave) {
   /** The same before a house: m to its side and ahead of its front, y from its foot. */
   const before = (house, side, ahead, y = 0) => house.front(side, house.half[1] + ahead).setY(house.y + y);
   const { stock } = game;
-  let routine = null;
-  let dt = 0;
-  let input = {};
-  let watching = false;
+  const tell = createTelling(player, () => CHAPTERS.lost());
+  const { wait, lookOn } = tell;
   let chapter = "wake";
-  let losing = false;
   const byId = Object.fromEntries(lines.map((l) => [l.id, l]));
   const side = []; // routines that run beside the chapter
   const speech = []; // The chapter and its side routines share one voice.
 
-  function* wait(seconds, each) {
-    for (let t = 0; t < seconds; t += dt) {
-      each?.(clamp(t / seconds, 0, 1), t);
-      yield;
-    }
-    each?.(1, seconds);
-  }
   /** One line. In a scene a press of A goes on to what follows. */
   function* say(id, by = null) {
     const line = byId[id];
@@ -45,8 +36,8 @@ export function createStory(game, leave) {
     while (speech[0] !== line || voice.speaking) yield;
     by?.play("talkhands");
     voice.say(line);
-    for (let t = 0; voice.speaking; t += dt) {
-      if (watching && t > 0.5 && input.accept) voice.stop();
+    for (let t = 0; voice.speaking; t += tell.dt) {
+      if (tell.watching && t > 0.5 && tell.input.accept) voice.stop();
       yield;
     }
     by?.play("stand");
@@ -54,10 +45,6 @@ export function createStory(game, leave) {
     speech.shift();
   }
   const beside = (what) => side.push(what);
-  const lookOn = (on) => {
-    watching = on;
-    if (on) player.calm();
-  };
   const far = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
   const who = (id) => crowd.find(id);
   function* knock() {
@@ -116,7 +103,7 @@ export function createStory(game, leave) {
     crowd.send(p, inn.step.x, inn.step.z, pace, () => (p.gone = true));
   }
   function setUpAttack() {
-    game.lamp = false;
+    game.lent = null;
     houses.shut = true;
     crowd.stop();
     crowd.quiet = true;
@@ -188,12 +175,12 @@ export function createStory(game, leave) {
       crowd.greets = true;
       let patience = 90; // s until it goes on without her having been at the inn
       while (crowd.heard < ENOUGH || crowd.partner || far(HOOK.x, HOOK.z) > 4.5 || houses.inside || !(remembered || patience < 0)) {
-        if (crowd.heard >= ENOUGH) patience -= dt;
+        if (crowd.heard >= ENOUGH) patience -= tell.dt;
         if (!remembered && keeper.next >= keeper.lines.length && !crowd.partner && far(table.x, table.z) < 2.6) {
           remembered = true;
           yield* CHAPTERS.memory();
         }
-        place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, dt * 0.25);
+        place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, tell.dt * 0.25);
         yield;
       }
       crowd.greets = false;
@@ -283,7 +270,7 @@ export function createStory(game, leave) {
       const berta = who("berta");
       cam.show({ from: W(HOOK.x + 4, 1.9, HOOK.z + 3.9), at: W(HOOK.x, 1.1, HOOK.z + 1.2), rate: 1.4 });
       yield* say("feast-1", berta);
-      game.lamp = true; // carried as in the final fight
+      game.lent = "lantern"; // carried as in the final fight
       cam.show(null);
       lookOn(false);
       while (far(HOOK.x, HOOK.z) > 1.1) yield;
@@ -298,7 +285,7 @@ export function createStory(game, leave) {
       const turned = inHand.getWorldQuaternion(new THREE.Quaternion());
       const hung = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), HOME.turn);
       const small = inHand.scale.x;
-      game.lamp = false;
+      game.lent = null;
       last.visible = true;
       last.userData.cold(false);
       yield* wait(1, (k) => {
@@ -366,9 +353,9 @@ export function createStory(game, leave) {
         for (const wolf of eyes) {
           const [x, z] = [GATE.x + (wolf.pos.x - GATE.x) * 1.5, GATE.z - 8];
           wolf.run((function* () {
-            for (let t = 0; t < 4 && wolf.pos.z > z; t += dt) {
+            for (let t = 0; t < 4 && wolf.pos.z > z; t += tell.dt) {
               wolf.turn(6, Math.atan2(x - wolf.pos.x, z - wolf.pos.z));
-              wolf.speed += (8 - wolf.speed) * Math.min(1, dt * 3);
+              wolf.speed += (8 - wolf.speed) * Math.min(1, tell.dt * 3);
               yield;
             }
           })());
@@ -565,7 +552,7 @@ export function createStory(game, leave) {
       wolves.clear();
       wolves.come([[5.6, 2.6], [-5.2, 3.2], [-6, -1.4], [4.8, -4], [0.6, 6], [-1.6, -6]]);
       // Whoever fights well holds out longer, but there are too many
-      for (let t = 0; t < 26 && player.cold < 5; t += dt) {
+      for (let t = 0; t < 26 && player.cold < 5; t += tell.dt) {
         if (wolves.alive.length < 5) wolves.come([[-5.6, 6.4]]);
         yield;
       }
@@ -613,7 +600,7 @@ export function createStory(game, leave) {
         for (;;) {
           const up = place.next(leader.pos, { x: -6.5, z: -12.6 });
           leader.turn(5, looksAt(leader.pos.x, leader.pos.z, up.x, up.z));
-          leader.speed += (7 - leader.speed) * Math.min(1, dt * 3);
+          leader.speed += (7 - leader.speed) * Math.min(1, tell.dt * 3);
           yield;
         }
       })());
@@ -697,7 +684,7 @@ export function createStory(game, leave) {
       hazards.clear();
       player.reset();
       yield* wait(0.3);
-      routine = CHAPTERS[chapter]({ again: true });
+      tell.routine = CHAPTERS[chapter]({ again: true });
       yield;
     },
   };
@@ -708,7 +695,7 @@ export function createStory(game, leave) {
       return chapter;
     },
     get watching() {
-      return watching;
+      return tell.watching;
     },
     /** at: a chapter to begin with. */
     begin(at = "wake") {
@@ -720,19 +707,13 @@ export function createStory(game, leave) {
       }
       if (["attack", "doors", "ember"].includes(at)) {
         veil.dark = 1;
-        routine = CHAPTERS[at]({ again: true });
-      } else routine = CHAPTERS[at]();
+        tell.routine = CHAPTERS[at]({ again: true });
+      } else tell.routine = CHAPTERS[at]();
     },
     update(seconds, wishes) {
-      dt = seconds;
-      input = wishes;
-      if (player.frozen && !losing) {
-        losing = true;
-        routine = CHAPTERS.lost();
-      }
-      if (!player.frozen) losing = false;
+      tell.tick(seconds, wishes);
       for (let i = side.length - 1; i >= 0; i--) if (side[i].next().done) side.splice(i, 1);
-      routine?.next();
+      tell.routine?.next();
     },
   };
 }

@@ -1,38 +1,13 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Ember Isle</title>
+    <!-- src/core/page/head.html -->
     <meta name="description" content="The last fight for Ember Isle: a frozen golem, a gate of ice, and the rival who becomes a dragon." />
-    <meta name="theme-color" content="#0d1118" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/icons/icon-48.png" />
-    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
-    <link rel="manifest" href="/icons/app.webmanifest" />
     <link rel="preload" href="/loading/loading.mp3" as="fetch" crossorigin />
-    <link rel="stylesheet" href="/src/boss/loading.css" />
-    <style>html, body { margin: 0; height: 100%; background: #0d1118; }</style>
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="The ice temple. Move with W, A, S and D or the left stick; Escape or Menu shows the controls."></canvas>
-    <div id="veil"></div>
-    <div id="loading" class="loading" role="img" aria-label="Loading">
-      <div class="warmth"></div>
-      <div class="stone">
-        <img src="/loading/crystal-cold.webp" alt="" />
-        <img class="lit" src="/loading/crystal-lit.webp" alt="" />
-        <div class="embers">
-          <i style="--x:-46px;animation-delay:-0.2s;animation-duration:4.2s"></i>
-          <i style="--x:31px;animation-delay:-1.1s;animation-duration:3.7s"></i>
-          <i style="--x:-12px;animation-delay:-1.9s;animation-duration:4.9s"></i>
-          <i style="--x:58px;animation-delay:-2.6s;animation-duration:4.4s"></i>
-          <i style="--x:-70px;animation-delay:-3.1s;animation-duration:5.2s"></i>
-          <i style="--x:12px;animation-delay:-3.6s;animation-duration:4.0s"></i>
-          <i style="--x:-30px;animation-delay:-2.2s;animation-duration:5.6s"></i>
-          <i style="--x:44px;animation-delay:-0.7s;animation-duration:5.0s"></i>
-        </div>
-      </div>
-    </div>
+    <!-- src/core/page/loading.html -->
     <p id="trouble" role="alert" hidden>The temple could not be loaded. Please reload the page.</p>
     <script type="module" src="/src/boss/main.js"></script>
   </body>
