@@ -44,12 +44,13 @@ export function createHouses(scene, kit) {
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
   const wall = (house, at, turn, hx, hz, tall = true) => walls.push({ x: at.x, z: at.z, turn, sin: Math.sin(turn), cos: Math.cos(turn), hx, hz, tall, house });
 
-  const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door }, i) => {
+  const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door, chimney }, i) => {
     const angle = THREE.MathUtils.degToRad(turn);
     const y = floorAt(x, z);
     const world = compose(x, 0, z, angle);
     const front = (side, ahead) => new THREE.Vector3(side, 0, ahead).applyMatrix4(world);
     const house = { id, x, z, y, turn: angle, half: [hx, hz], door: front(door ?? 0, hz), front };
+    if (chimney) house.chimney = front(chimney[0], chimney[2]).setY(y + chimney[1]);
     house.step = front(door ?? 0, hz + 1.3); // where one stands in front of it
     house.out = front(door ?? 0, hz + 2.2); // where one stands after coming out, with room for the camera
     const { geometry, material } = kit[model][0];

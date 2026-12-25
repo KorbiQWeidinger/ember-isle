@@ -213,6 +213,37 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   let time = 0;
   const flakes = createSnow(flake);
   scene.add(flakes.mesh);
+
+  // Reuse the snow's Meshy frost puff, without its reflective ice material.
+  const chimneys = houses.houses.filter((house) => house.chimney && house.id === "inn");
+  const puffs = 32;
+  const smoke = new THREE.InstancedMesh(flakes.mesh.geometry, new THREE.MeshBasicMaterial({
+    color: 0xded8d2, transparent: true, opacity: 0.061, depthWrite: false,
+  }), chimneys.length * puffs);
+  smoke.frustumCulled = false;
+  const puff = new THREE.Object3D();
+  scene.add(smoke);
+
+  function drift() {
+    let count = 0;
+    for (const { chimney, x } of chimneys) {
+      for (let i = 0; i < puffs; i++) {
+        const age = (time / 5 + i / puffs) % 1;
+        const sway = Math.sin(time * 1.5 - age * 8 + x);
+        const size = (0.32 + 0.85 * age) * (1 + 0.21 * Math.sin(i * 5))
+          * (1 - THREE.MathUtils.smoothstep(age, 0.55, 1));
+        puff.position.copy(chimney);
+        puff.position.y += age * 3.45 - 0.1;
+        puff.position.x += age * (age * 1.1 + 0.24 * sway);
+        puff.position.z += age * (age * 2.4 + 0.28 * sway + 0.21 * Math.sin(i * 4));
+        puff.scale.set(size, size * 1.25, size);
+        puff.rotation.set(age, time * 0.42 + i, sway * 0.35);
+        puff.updateMatrix();
+        smoke.setMatrixAt(count++, puff.matrix);
+      }
+    }
+    smoke.instanceMatrix.needsUpdate = true;
+  }
   // The ridge above the town
   const crag = (x, z, top, turn) => {
     const foot = landAt(x, z) - 1.5;
@@ -314,7 +345,10 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       crystal.material.emissiveIntensity = 1.6 * place.ember;
       const room = houses.inside;
       if (room) camera.layers.disable(OUT);
-      else camera.layers.enable(OUT);
+      else {
+        camera.layers.enable(OUT);
+        drift();
+      }
       scene.background.copy(room ? DARK : SKY);
       // In a room the crystal's light is the daylight that comes in at the door
       glow.position.copy(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
