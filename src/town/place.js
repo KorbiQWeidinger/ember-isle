@@ -179,7 +179,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   scene.add(glow);
   for (const [piece, x, z, turn, y = 0] of OUTDOORS) {
     many(piece, [[x, floorAt(x, z) + y, z, THREE.MathUtils.degToRad(turn)]]);
-    solids.push({ x, z, r: BROAD[piece] ?? 0.6 });
+    solids.push({ x, z, r: BROAD[piece] ?? 0.6, tall: measures[piece].y > 1.6 }); // the camera stays out of what is tall
   }
 
   // ---- Lanterns: a post on every hook, its lamp burning or dark

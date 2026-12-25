@@ -22,6 +22,25 @@ export function openPeople({ scene, animations }) {
   return people;
 }
 
+/** Lets a body fade out in a fine pattern, without a second shader. Returns the uniform, 1: all of it is there. */
+function fading(body) {
+  const shown = { value: 1 };
+  body.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    o.material.onBeforeCompile = (shader) => {
+      shader.uniforms.shown = shown;
+      shader.fragmentShader = `uniform float shown;\n${shader.fragmentShader}`.replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+        if (shown < 0.999 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= shown) discard;`,
+      );
+    };
+    o.material.customProgramCacheKey = () => "fading";
+  });
+  return shown;
+}
+
 /** models: id -> loaded glTF. scenes: talk -> [{ id, who, text }]. voice: from talk.js. pole: Berta's, to light the lamps with. */
 export function createPeople(scene, { models, scenes, houses, voice, pole }) {
   const said = new Map(Object.values(scenes).flat().map((line) => [line.id, line]));
@@ -44,6 +63,7 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
       person.pole = new THREE.Group().add(pole.clone());
       root.add(person.pole);
     }
+    person.shown = fading(root);
     person.mixer = new THREE.AnimationMixer(body);
     person.moves = Object.fromEntries(gltf.animations.map((clip) => [clip.name, person.mixer.clipAction(clip)]));
     const tall = new THREE.Box3().setFromObject(body).max.y;
@@ -113,6 +133,19 @@ export function createPeople(scene, { models, scenes, houses, voice, pole }) {
           pos.x = p.pos.x + (dx / d) * (0.3 + room);
           pos.z = p.pos.z + (dz / d) * (0.3 + room);
         }
+      }
+    },
+    /** Who stands between the camera and her fades out, a little further than 0 so that no dots stay. off: a scene shows them, so all are there. */
+    clear(dt, camera, her, off) {
+      const [sx, sz] = [her.pos.x - camera.position.x, her.pos.z - camera.position.z];
+      const long = Math.hypot(sx, sz) || 1;
+      for (const p of people) {
+        if (!p.root.visible) continue;
+        const [dx, dz] = [p.pos.x - camera.position.x, p.pos.z - camera.position.z];
+        const along = (dx * sx + dz * sz) / long;
+        const eye = THREE.MathUtils.lerp(camera.position.y, her.ground + 0.8, clamp(along / long, 0, 1)); // height of the line of sight there
+        const hides = !off && p !== partner && !p.lying && along > -0.3 && along < long - 0.25 && Math.abs(dx * sz - dz * sx) / long < 0.55 && eye < p.root.position.y + 2;
+        p.shown.value += ((hides ? -0.05 : 1) - p.shown.value) * Math.min(1, dt * 9);
       }
     },
     update(dt, her, { inside }, place = null) {

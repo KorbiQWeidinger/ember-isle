@@ -303,7 +303,8 @@ async function start() {
     crowd.update(dt, player, place.houses, place);
     if (sabri.visible) sabriMoves.update(dt);
     fx.update(dt);
-    cam.update(real, { player, input: wishes, partner: crowd.partner });
+    cam.update(real, { player, input: wishes, partner: crowd.partner, wolves: can.sword && !watching ? wolves.alive : [] });
+    crowd.clear(real, camera, player, watching);
     place.update(dt, camera, player.pos, fx.pieces);
     fx.pieces.flush(dt);
     const veiled = Math.max(veil.dark, door);
