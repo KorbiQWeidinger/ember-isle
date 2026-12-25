@@ -13,7 +13,12 @@ concurrency: pages
 env:
   GITHUB_TOKEN: ${{ github.token }}
 jobs:
+  same:
+    uses: ./.github/workflows/same.yml
+    with:
+      ref: main # always the newest main, also when an old run is started again
   deploy:
+    needs: same
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -21,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main # always the newest main, also when an old run is started again
+          ref: ${{ needs.same.outputs.commit }} # exactly what was checked
       - uses: actions/setup-node@v7
         with:
           node-version: 24
