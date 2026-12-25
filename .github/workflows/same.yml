@@ -1,0 +1,45 @@
+name: One heroine
+# She does the same moves in the town and in the fight (tools/check/same.cjs). When they differ, nothing goes live.
+on:
+  pull_request:
+    paths: [src/**, public/**, tools/check/**, package*.json, vite.config.js, "*/index.html", .github/workflows/same.yml]
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+    outputs:
+      commit:
+        description: What was checked
+        value: ${{ jobs.same.outputs.commit }}
+permissions:
+  contents: read
+jobs:
+  same:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Every new preview puts the site online again. What has passed once does not have to pass again.
+      - uses: actions/cache@v4
+        id: passed
+        with:
+          path: .passed
+          key: same-${{ steps.commit.outputs.sha }}
+      - uses: actions/setup-node@v7
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false playwright@1.66.1
+          npx playwright install --with-deps chromium
+          node tools/check/same.cjs
+          touch .passed
