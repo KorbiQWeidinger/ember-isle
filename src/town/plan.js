@@ -23,14 +23,14 @@ export const BED = { x: -1.55, z: -1.2, high: 0.68 };
 /** What stands in the rooms: [piece, x, z, turn in degrees, y], from the middle of the floor, front to +z. */
 export const FURNITURE = {
   inn: [
-    ["hearth", -2.4, -1.95, 0], ["shelf", 1.9, -2.2, 0, 0.95], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80], ["counter", 1.8, -0.75, 0],
+    ["hearth", -0.9, -1.95, 0], ["shelf", 1.9, -2.2, 0, 0.95], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80], ["counter", 1.8, -0.75, 0],
     ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
   ],
   // Two beds: the one at the wall belongs to the friend who is gone
   home: [["hearth", 0.6, -1.95, 0], ["bed", -3.05, -1.2, 0], ["bed", BED.x, BED.z, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["chair", 2.3, -1.6, -25], ["chest", -3.25, 1.3, 90]],
   workshop: [["workbench", -2.4, -1.6, 0], ["lantern-rack", 0.2, -1.95, 0], ["barrel", 1.7, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
-  mill: [["millstones", 0.1, -1.4, 0], ["sacks", 2.6, -1.6, -20], ["crates", -2.6, -1.6, 12], ["barrel", -3.2, 0.2, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
-  cottage: [["hearth", -1.2, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
+  mill: [["hearth", -1.6, -1.95, 0], ["millstones", 1.1, -1.5, 0], ["sacks", 2.95, -1.7, -20], ["crates", -2.9, 0.7, 80], ["barrel", -3.2, -1.95, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
+  cottage: [["hearth", -0.15, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
 };
 /** What stands about: [piece, x, z, turn in degrees, y]. */
 export const OUTDOORS = [
@@ -44,10 +44,11 @@ export const KIT = { wide: 2.5, high: 2.7, thick: 0.24, rise: 2.75, eave: 0.55 }
 /**
  * Behind every door lies a room of its own, far away, two pieces deep with its front to +z.
  * front, back: pieces from left to right as seen from the front. left, right: from the back to the front. w wall, W window, d door.
+ * A wall with a hearth has no windows.
  */
 export const ROOMS = {
-  inn: { front: "WWdW", back: "wWWw", left: "wW", right: "Ww" },
-  home: { front: "WdW", back: "wWw", left: "wW", right: "Ww" },
+  inn: { front: "WWdW", back: "wwww", left: "WW", right: "WW" },
+  home: { front: "WdW", back: "www", left: "WW", right: "WW" },
   workshop: { front: "wdW", back: "WwW", left: "Ww", right: "wW" },
   mill: { front: "Wdw", back: "www", left: "wW", right: "Ww" },
   cottage: { front: "Wd", back: "ww", left: "Ww", right: "wW" },
