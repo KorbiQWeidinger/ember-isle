@@ -64,7 +64,7 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   for (const material of new Set([...GROUND, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
 
-  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: kind === "tree" || kind === "conifer" }));
+  const solids = woods.items.filter((item) => item.r).map(({ x, z, r, size, kind }) => ({ x, z, r: r * size, tall: ["maple", "golden", "conifer"].includes(kind) }));
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
   const many = (piece, spots, level = 0) => {
     const { geometry, material } = kit[piece][Math.min(level, kit[piece].length - 1)];
@@ -185,9 +185,9 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   // The ridge above the town
   const crag = (x, z, top, turn) => {
     const foot = landAt(x, z) - 1.5;
-    return [x, foot, z, turn, (top - foot) / measures.rock.y];
+    return [x, foot, z, turn, (top - foot) / measures.boulders.y];
   };
-  many("rock", [crag(RIDGE.x, RIDGE.z, RIDGE.y, 0.2), crag(RIDGE.x - 15, RIDGE.z - 3, RIDGE.y - 2, 2.1), crag(RIDGE.x + 15, RIDGE.z + 1, RIDGE.y - 1, 4)]);
+  many("boulders", [crag(RIDGE.x, RIDGE.z, RIDGE.y, 0.2), crag(RIDGE.x - 15, RIDGE.z - 3, RIDGE.y - 2, 2.1), crag(RIDGE.x + 15, RIDGE.z + 1, RIDGE.y - 1, 4)]);
 
   // ---- Walking
   function outOfBox(pos, room, box) {

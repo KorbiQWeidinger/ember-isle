@@ -54,6 +54,10 @@ SHEETS = {
         0: ("stall", (2.7, None, None), 4500, [], ("snap", 0.6)), 1: ("firewood", (2.3, None, None), 2600, [], ("snap", 0.6)), 2: ("hang-lantern", (None, 1.0, None), 1200, [], ("snap", 0.6)),
         3: ("crates", (1.7, None, None), 1800, [], ("snap", 0.6)), 4: ("flower-box", (1.4, None, None), 3000, [], ("snap", 0.6)), 5: ("sacks", (1.3, None, None), 1400, [], ("snap", 0.6)),
         6: ("flower-barrel", (None, 1.45, None), 2600, []), 7: ("draw-well", (None, 2.7, None), 3600, [], ("snap", 0.6)), 8: ("laundry", (3.0, None, None), 1800, [], ("snap", 0.8))}),
+    # Takes the place of "woods", whose leaves were too coarse from near
+    "trees": (2048, {
+        0: ("maple", (None, 8.4, None), 14000, [3400, 900]), 2: ("golden", (None, 7.2, None), 13000, [3200, 850]), 4: ("conifer", (None, 9.4, None), 7000, [1700, 420]),
+        1: ("bush", (None, 1.35, None), 3600, [1000]), 3: ("bush-green", (None, 1.25, None), 4000, [1100])}),
     # Furniture that belongs to one room each
     "rooms": (2048, {
         0: ("workbench", (2.3, None, None), 6500, [], ("snap", 0.45)), 1: ("chair", (None, 1.6, None), 2600, [], ("snap", 0.45)), 2: ("counter", (2.5, None, None), 4500, [], ("snap", -0.45)),
@@ -217,8 +221,8 @@ def node_material(kind, file):
 
 S.render.engine = "CYCLES"; S.cycles.device = "CPU"; S.cycles.use_denoising = False; S.render.threads_mode = "FIXED"; S.render.threads = 2
 bk = S.render.bake; bk.use_selected_to_active = True; bk.margin = 8
-gorge = sheet.startswith("gorge-") or sheet == "rooms"  # a phone has to hold all of them at once
-leafy = sheet in ("plants", "woods", "ferenc")  # thin and far from the smaller shape: leaves, curls
+gorge = sheet.startswith("gorge-") or sheet in ("rooms", "trees")  # a phone has to hold all of them at once
+leafy = sheet in ("plants", "woods", "trees", "ferenc")  # thin and far from the smaller shape: leaves, curls
 bk.cage_extrusion = 0.02 if leafy else 0.008; bk.max_ray_distance = 0.05 if leafy else 0.02
 lm = bpy.data.materials.new("lo"); lm.use_nodes = True; lo.data.materials.append(lm)
 target = lm.node_tree.nodes.new("ShaderNodeTexImage"); lm.node_tree.nodes.active = target

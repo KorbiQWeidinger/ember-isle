@@ -35,15 +35,15 @@ export function planWoods() {
     const golden = rnd() < 0.4 + z * 0.006;
     const space = golden ? 3.8 : 2.7;
     if (items.some((p) => hypot(p.x - x, p.z - z) < space)) continue;
-    put(golden ? "tree" : "conifer", x, z, golden ? 0.8 + rnd() * 0.45 : 0.75 + rnd() * 0.65, 0.6);
+    put(golden ? (rnd() < 0.35 ? "maple" : "golden") : "conifer", x, z, golden ? 0.8 + rnd() * 0.45 : 0.75 + rnd() * 0.65, 0.6);
     n++;
   }
   for (let tries = 0, n = 0; n < 80 && tries < 4000; tries++) {
     const [x, z] = [(rnd() - 0.5) * 60, -30 + rnd() * 74];
     const off = offGround(x, z);
     if (off < 0.9 || off > 7 || offStream(x, z) < 3.4 || items.some((p) => hypot(p.x - x, p.z - z) < 1.7)) continue;
-    const kind = pick(["rock", "bush", "bush", "log", "bush"]);
-    put(kind, x, z, 0.6 + rnd() * 0.6, kind === "log" ? 1 : 0.7);
+    const kind = pick(["boulders", "bush", "bush-green", "bush-green", "bush"]);
+    put(kind, x, z, 0.6 + rnd() * 0.6, 0.7);
     n++;
   }
   return items;
@@ -70,8 +70,8 @@ function plants(ground, trees, houses) {
     else if (kind < 0.965) put("fern", x, z, 0.8 + rnd() * 0.7);
     else put("leaves", x, z, 0.7 + rnd() * 0.7);
   }
-  // Under the golden trees, and blown over the ledges
-  for (const tree of trees) if (tree.kind === "tree" && offGround(tree.x, tree.z) < 8) for (let i = 0; i < 4; i++) put("leaves", tree.x + (rnd() - 0.5) * 5, tree.z + (rnd() - 0.5) * 5, 0.8 + rnd() * 0.8);
+  // Under the maples and golden trees, and blown over the ledges
+  for (const tree of trees) if (["maple", "golden"].includes(tree.kind) && offGround(tree.x, tree.z) < 8) for (let i = 0; i < 4; i++) put("leaves", tree.x + (rnd() - 0.5) * 5, tree.z + (rnd() - 0.5) * 5, 0.8 + rnd() * 0.8);
   for (let i = 0; i < 46; i++) {
     const [x, z] = [(rnd() - 0.5) * 40, -24 + rnd() * 44];
     if (offGround(x, z) < -0.3 && !houses.covers(x, z, 0.3)) put("leaves", x, z, 0.5 + rnd() * 0.4);
@@ -92,7 +92,7 @@ export function outdoors(material, time, snow) {
         float gust = sin(wind * 0.7 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.13) + 0.5 * sin(wind * 1.7 + instanceMatrix[3].z);
         transformed.x += min(rooted.y * rooted.y, 60.0) * WINDY * gust / length(instanceMatrix[1].xyz);
       #endif
-      #include <project_vertex>`).replace("WINDY", (material.name.includes("plants") ? 0.05 : material.name.includes("woods") ? 0.0007 : 0).toFixed(4));
+      #include <project_vertex>`).replace("WINDY", (material.name.includes("plants") ? 0.05 : material.name.includes("trees") ? 0.0007 : 0).toFixed(4));
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float snow;")
       .replace("#include <emissivemap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.62), snow * 0.85 * smoothstep(0.25, 0.75, dot(normal, normalize(viewMatrix[1].xyz))));\n#include <emissivemap_fragment>");
@@ -104,7 +104,7 @@ export function outdoors(material, time, snow) {
 export function createWoods(scene, kit, ground, houses) {
   const time = { value: 0 };
   const items = planWoods();
-  const tints = { tree: [0xffffff, 0xffc9a0, 0xff9d78, 0xfff0b0], conifer: [0xffffff, 0xd8e8d0, 0xc4dcea], bush: [0xffffff, 0xffb890] };
+  const tints = { maple: [0xffffff, 0xffe0c8, 0xf0d0d0], golden: [0xffffff, 0xffd8a8, 0xffc498], conifer: [0xffffff, 0xd8e8d0, 0xc4dcea], bush: [0xffffff, 0xffe0c0] };
   const kinds = new Map();
   for (const item of [...items, ...plants(ground, items, houses)]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
 
