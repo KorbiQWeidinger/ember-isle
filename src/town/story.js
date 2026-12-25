@@ -83,7 +83,7 @@ export function createStory(game, leave) {
   const HOME = place.last.userData.home; // where the last lantern belongs
   function hangLast() {
     place.last.position.copy(W(HOME.x, HOME.y, HOME.z));
-    place.last.rotation.y = HOME.turn;
+    place.last.rotation.set(0, HOME.turn, 0);
     place.last.scale.setScalar(1);
   }
 
@@ -116,6 +116,7 @@ export function createStory(game, leave) {
     crowd.send(p, inn.step.x, inn.step.z, pace, () => (p.gone = true));
   }
   function setUpAttack() {
+    game.lamp = false;
     houses.shut = true;
     crowd.stop();
     crowd.quiet = true;
@@ -282,16 +283,7 @@ export function createStory(game, leave) {
       const berta = who("berta");
       cam.show({ from: W(HOOK.x + 4, 1.9, HOOK.z + 3.9), at: W(HOOK.x, 1.1, HOOK.z + 1.2), rate: 1.4 });
       yield* say("feast-1", berta);
-      place.last.visible = true;
-      place.last.userData.cold(false);
-      place.last.scale.setScalar(0.42);
-      let carried = true;
-      beside((function* () {
-        while (carried) {
-          place.last.position.set(player.pos.x + Math.sin(player.heading) * 0.34, player.ground + player.pos.y + 1.05, player.pos.z + Math.cos(player.heading) * 0.34);
-          yield;
-        }
-      })());
+      game.lamp = true; // carried as in the final fight
       cam.show(null);
       lookOn(false);
       while (far(HOOK.x, HOOK.z) > 1.1) yield;
@@ -299,12 +291,21 @@ export function createStory(game, leave) {
       // She hangs it up
       lookOn(true);
       player.heading = looksAt(player.pos.x, player.pos.z, HOOK.x, HOOK.z);
-      carried = false;
-      yield;
-      const from = place.last.position.clone();
+      player.pose("lantern-hold", { fade: 0.3, out: 0.4 });
+      yield* wait(0.5);
+      const { last, inHand } = place;
+      const from = inHand.getWorldPosition(V());
+      const turned = inHand.getWorldQuaternion(new THREE.Quaternion());
+      const hung = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), HOME.turn);
+      const small = inHand.scale.x;
+      game.lamp = false;
+      last.visible = true;
+      last.userData.cold(false);
       yield* wait(1, (k) => {
-        place.last.position.lerpVectors(from, W(HOME.x, HOME.y, HOME.z), smoothstep(k, 0, 1));
-        place.last.scale.setScalar(lerp(0.42, 1, k));
+        const s = smoothstep(k, 0, 1);
+        last.position.lerpVectors(from, W(HOME.x, HOME.y, HOME.z), s);
+        last.quaternion.slerpQuaternions(turned, hung, s);
+        last.scale.setScalar(lerp(small, 1, s));
       });
       hangLast();
       cam.show({ from: W(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: W(HOOK.x, 1.9, HOOK.z), rate: 1.3 });
@@ -418,7 +419,6 @@ export function createStory(game, leave) {
       cam.show({ from: V(mid.x + 1.2, FLOOR + 1.7, mid.z + 3), at: V(mid.x, FLOOR + 1.15, mid.z), rate: 2 });
       yield* say("att-1", kol);
       can.sword = true;
-      fx.flash(V(player.pos.x, 1, player.pos.z), FIRE, 10);
       sound.play("shield-up");
       yield* say("att-2");
       yield* say("att-3", kol);
