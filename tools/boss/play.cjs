@@ -1,23 +1,14 @@
 // Plays the boss fight without a graphics card: the clock is turned by hand and only the pictures asked for are drawn.
 // usage: node tools/boss/play.cjs <scenario> <folder> [width height]     scenarios: tools/boss/scenarios.cjs
-const { chromium } = require("playwright");
+const { inspect } = require("../check/inspect.cjs");
 const fs = require("fs");
 const path = require("path");
 const [, , name, out, width = "960", height = "540"] = process.argv;
 const scenario = require("./scenarios.cjs")[name];
-const root = path.resolve(__dirname, "../..");
 
 (async () => {
-  const { createServer } = await import(path.join(root, "node_modules/vite/dist/node/index.js"));
-  const server = await createServer({ root, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
-  await server.listen();
-  const port = server.httpServer.address().port;
-  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: { width: +width, height: +height }, deviceScaleFactor: scenario.sharp ?? 1 });
-  page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && console.log("!", m.text().slice(0, 1200)));
-  page.on("pageerror", (e) => console.log("ERROR", e.stack.slice(0, 1200)));
-  await page.goto(`http://localhost:${port}/fight/?inspect&${scenario.query ?? ""}${process.env.AS ? `&${process.env.AS}` : ""}`);
-  await page.waitForFunction(() => window.boss, null, { timeout: 180000, polling: 300 });
+  const query = (scenario.query ?? "") + (process.env.AS ? `&${process.env.AS}` : "");
+  const { page, browser, server } = await inspect({ query, width, height, sharp: scenario.sharp });
   fs.mkdirSync(out, { recursive: true });
   const fps = scenario.fps ?? 30;
   await page.evaluate(`window.pilot = ${scenario.pilot ?? "() => ({})"}; window.setup = ${scenario.setup ?? "() => {}"}; setup(boss)`);
