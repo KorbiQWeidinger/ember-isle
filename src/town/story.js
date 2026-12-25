@@ -137,14 +137,13 @@ export function createStory(game, leave) {
     *wake() {
       const home = houses.find("home");
       const at = (x, z, y = 0) => home.toWorld(x, z, y);
-      const [bed, floor] = [at(BED.x, BED.z, BED.high), at(BED.x, 0.7)];
+      const [under, bed, floor] = [at(BED.x, -0.53, 0.26), at(BED.x, BED.z, BED.high), at(-2.3, 0.75)];
       crowd.quiet = true;
       lookOn(true);
-      player.place(bed.x, bed.z, 0);
-      player.rest = bed.clone();
-      player.pose("knockdown", { from: 1.05, hold: true, fade: 0 });
+      player.place(under.x, under.z, 0);
+      player.rest = Object.assign(under, { flat: 0.4 }); // on her back, the blanket over her
       cam.place(player, 0);
-      cam.show({ from: at(0.5, 1.5, 1.9), at: at(-1.9, -1.2, 0.6), rate: 0.4 }, true);
+      cam.show({ from: at(-0.8, -1.05, 1.42), at: at(-1.6, -1.7, 0.88), rate: 0.25 }, true);
       if (voice.hasOpening) {
         veil.dark = 1;
         yield* wait(0.65); // Let the browser resume audio before the first knock.
@@ -154,18 +153,20 @@ export function createStory(game, leave) {
         yield* knock();
         yield* dark(0, 0.5);
       }
-      yield* wait(0.3);
+      // Awake at once: her face, then she sits up, then she stands at the foot of the bed that was made for somebody else.
+      // Cuts between them, no body has to slide over the edge of the bed
+      yield* wait(1.5);
+      player.rest = bed;
+      player.place(bed.x, bed.z, 0);
+      player.pose("getup", { from: 0.2, to: 0.42, rate: 0.3, hold: true, fade: 0 });
+      cam.show({ from: at(-0.15, 0.75, 1.5), at: at(-1.6, -1, 0.98), rate: 0.25 }, true);
       beside(say("wake-1"));
-      yield* wait(player.pose("getup", { rate: 0.75, fade: 0.25 }), (t) => player.rest.lerpVectors(bed, floor, smoothstep(t, 0.15, 0.85)));
+      yield* wait(2.3);
       player.rest = null;
-      yield* wait(0.2);
-      // She looks at the other bed
-      cam.show({ from: at(0.2, 1.7, 1.7), at: at(-2.9, -1.2, 0.7), rate: 0.9 });
       const other = at(-3.05, -1.2);
-      const from = player.heading;
-      const turn = looksAt(floor.x, floor.z, other.x, other.z) - from;
-      const by = Math.atan2(Math.sin(turn), Math.cos(turn));
-      yield* wait(0.6, (t) => player.place(floor.x, floor.z, from + by * t));
+      player.place(floor.x, floor.z, looksAt(floor.x, floor.z, other.x, other.z));
+      player.pose("getup", { from: 0.85, rate: 0.6, fade: 0 });
+      cam.show({ from: at(0.2, 1.7, 1.7), at: at(-2.9, -1.2, 0.7), rate: 0.9 }, true);
       while (voice.speaking) yield;
       yield* wait(1);
       cam.show(null);
