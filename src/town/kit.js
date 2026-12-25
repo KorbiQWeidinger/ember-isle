@@ -44,12 +44,13 @@ export function createHouses(scene, kit) {
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
   const wall = (house, at, turn, hx, hz, tall = true) => walls.push({ x: at.x, z: at.z, turn, sin: Math.sin(turn), cos: Math.cos(turn), hx, hz, tall, house });
 
-  const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door }, i) => {
+  const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door, chimney }, i) => {
     const angle = THREE.MathUtils.degToRad(turn);
     const y = floorAt(x, z);
     const world = compose(x, 0, z, angle);
     const front = (side, ahead) => new THREE.Vector3(side, 0, ahead).applyMatrix4(world);
     const house = { id, x, z, y, turn: angle, half: [hx, hz], door: front(door ?? 0, hz), front };
+    if (chimney) house.chimney = front(chimney[0], chimney[2]).setY(y + chimney[1]);
     house.step = front(door ?? 0, hz + 1.3); // where one stands in front of it
     house.out = front(door ?? 0, hz + 2.2); // where one stands after coming out, with room for the camera
     const { geometry, material } = kit[model][0];
@@ -96,6 +97,8 @@ export function createHouses(scene, kit) {
     for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
       const angle = THREE.MathUtils.degToRad(way);
       put(piece, compose(x, y, z, angle));
+      // Centre of the logs just behind the stone lip.
+      if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
       if (!y) wall(house, house.toWorld(x, z), angle, ...(SOLID[piece] ?? [0.4, 0.4]), false);
     }
     return house;
@@ -131,6 +134,7 @@ export function createHouses(scene, kit) {
     shut: false, // nobody gets in
     /** Blackens a house, 0 to 1. */
     char(house, k) {
+      house.charred = k > 0;
       house.mesh.material.color.setRGB(1 - k * 0.72, 1 - k * 0.74, 1 - k * 0.76);
       house.mesh.material.emissiveIntensity = 1 - k; // nobody is at home
     },

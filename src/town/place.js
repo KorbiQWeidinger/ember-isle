@@ -12,7 +12,26 @@ import { createWoods, outdoors } from "./woods.js";
 const { clamp, lerp } = THREE.MathUtils;
 
 const UP = new THREE.Vector3(0, 1, 0);
-const FLAMES = 16; // on each burning roof
+// Find the actual tiles once per burning house. Roof heights vary across each mesh.
+function roofSites(house) {
+  const [hx, hz] = house.half;
+  const ray = new THREE.Raycaster();
+  ray.layers.set(OUT);
+  ray.ray.direction.set(0, -1, 0);
+  house.mesh.updateWorldMatrix(true, false);
+  const sites = [];
+  for (let i = 0; i < 20; i++) {
+    const side = ((i * 0.618) % 1 - 0.5) * 1.48;
+    const depth = ((i * 0.414) % 1 - 0.5) * 1.8;
+    ray.ray.origin.copy(house.front(side * hx, depth * hz)).setY(house.y + house.high + 1);
+    const hit = ray.intersectObject(house.mesh, false)[0];
+    if (!hit || hit.point.y < house.y + house.high * 0.45) continue;
+    if (house.chimney && hit.point.distanceTo(house.chimney) < 0.8) continue;
+    const ridge = (hit.point.y - house.y) / house.high;
+    sites.push({ point: hit.point, height: 0.55 + 3.1 * ridge ** 3, phase: i * 2.4 + house.x });
+  }
+  return sites;
+}
 const GROUND = ["cliff-long", "stairs", "bridge", "plaza"]; // one piece of each sheet of the gorge
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
@@ -57,6 +76,37 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   scene.background = new THREE.Color(0x4d58b0);
 
   const ground = createGround(scene, textures);
+  const hearthTime = { value: 0 };
+  // The furniture shares an atlas. Only the stove gets animated emission.
+  const stove = kit.hearth[0];
+  stove.material = stove.material.clone();
+  stove.material.onBeforeCompile = (shader) => {
+    shader.uniforms.hearthTime = hearthTime;
+    shader.vertexShader = "varying vec3 stovePoint;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\n stovePoint = position;");
+    shader.fragmentShader = "varying vec3 stovePoint; uniform float hearthTime;\n" + shader.fragmentShader
+      .replace("#include <map_fragment>", /* glsl */ `
+        // Move only the bright tips in the original atlas. Convert a small
+        // sideways and upward motion in stove space to this triangle's UVs.
+        vec2 p = stovePoint.xy;
+        float t = hearthTime;
+        float rise = t * 9.0 - p.y * 16.0;
+        float flicker = sin(rise + 14.0 * p.x) + 0.55 * sin(rise * 1.57 - 21.0 * p.x);
+        float tips = smoothstep(0.58, 0.79, p.y) * (1.0 - smoothstep(0.89, 0.98, p.y))
+                   * (1.0 - smoothstep(0.16, 0.28, abs(p.x)));
+        vec2 dx = dFdx(p), dy = dFdy(p);
+        float det = dx.x * dy.y - dx.y * dy.x;
+        vec2 shift = tips * vec2(0.022 * flicker, 0.034 * sin(t * 6.7 + p.x * 23.0));
+        vec2 uvShift = mat2(dFdx(vMapUv), dFdy(vMapUv)) * mat2(dy.y, -dx.y, -dy.x, dx.x)
+                     * shift * sign(det) / max(abs(det), 0.0000001);
+        uvShift = clamp(uvShift, vec2(-0.004), vec2(0.004));
+        diffuseColor *= texture2D(map, vMapUv + uvShift);
+      `)
+      .replace("#include <emissivemap_fragment>", /* glsl */ `
+        float heat = 1.25 + 0.55 * flicker + 0.2 * sin(t * 11.0) + 0.12 * sin(t * 23.0);
+        totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv + uvShift).rgb * heat;
+      `);
+  };
   const houses = createHouses(scene, kit);
   const woods = createWoods(scene, kit, ground, houses);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
@@ -182,6 +232,50 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
   let time = 0;
   const flakes = createSnow(flake);
   scene.add(flakes.mesh);
+
+  // Reuse the snow's Meshy frost puff, without its reflective ice material.
+  const plumeSize = { inn: 1, forge: 0.9, mill: 0.78, cottage: 0.64 };
+  const puffs = 32;
+  function plume(color, opacity) {
+    const mesh = new THREE.InstancedMesh(flakes.mesh.geometry, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, depthWrite: false,
+    }), houses.houses.length * puffs);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  const steam = plume(0xded8d2, 0.061);
+  const ash = plume(0x191528, 0.16);
+  const puff = new THREE.Object3D();
+
+  function drift() {
+    steam.count = ash.count = 0;
+    for (const house of houses.houses) {
+      const burn = fires.get(house) ?? 0;
+      if (!burn && (house.charred || !house.chimney)) continue;
+      const { chimney, id, x } = house;
+      const smoke = burn ? ash : steam;
+      const scale = burn ? 3.2 * burn : (plumeSize[id] ?? 0.8);
+      for (let i = 0; i < puffs; i++) {
+        const age = (time / 5 + Math.abs(x) * 0.37 + i / puffs) % 1;
+        const sway = Math.sin(time * 1.5 - age * 8 + x);
+        const size = scale * (0.32 + 0.85 * age) * (1 + 0.21 * Math.sin(i * 5))
+          * (1 - THREE.MathUtils.smoothstep(age, 0.55, 1));
+        if (burn) puff.position.set(x + 0.55 * Math.sin(i * 3.7), house.y + house.high * 0.81, house.z);
+        else puff.position.copy(chimney);
+        puff.position.y += age * (burn ? 2.1 : 3.45) * scale - 0.1;
+        puff.position.x += age * (age * 1.1 + 0.24 * sway);
+        puff.position.z += age * (age * 2.4 + 0.28 * sway + 0.21 * Math.sin(i * 4));
+        puff.scale.set(size, size * 1.25, size);
+        puff.rotation.set(age, time * 0.42 + i, sway * 0.35);
+        puff.updateMatrix();
+        smoke.setMatrixAt(smoke.count++, puff.matrix);
+      }
+    }
+    if (steam.count) steam.instanceMatrix.needsUpdate = true;
+    if (ash.count) ash.instanceMatrix.needsUpdate = true;
+  }
   // The ridge above the town
   const crag = (x, z, top, turn) => {
     const foot = landAt(x, z) - 1.5;
@@ -283,7 +377,10 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       crystal.material.emissiveIntensity = 1.6 * place.ember;
       const room = houses.inside;
       if (room) camera.layers.disable(OUT);
-      else camera.layers.enable(OUT);
+      else {
+        camera.layers.enable(OUT);
+        drift();
+      }
       scene.background.copy(room ? DARK : SKY);
       // In a room the crystal's light is the daylight that comes in at the door
       glow.position.copy(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
@@ -292,18 +389,25 @@ export function createPlace(renderer, scene, { kit, flake, textures }) {
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: Math.hypot(house.x - her.x, house.z - her.z) })).sort((a, b) => a.d - b.d);
       fireLights.forEach((l, i) => {
         const f = near[i];
-        l.intensity = f ? f.k * (75 + 10 * Math.sin(time * 11 + i) + 9 * Math.sin(time * 23 + i)) : 0;
-        if (f) l.position.set(lerp(f.house.x, her.x, 0.3), f.house.y + 4.5, lerp(f.house.z, her.z, 0.3));
+        l.intensity = f ? f.k * (32 + 4 * Math.sin(time * 11 + i) + 3 * Math.sin(time * 23 + i)) : 0;
+        if (f) l.position.copy(f.house.front(0, f.house.half[1] + 1.7)).setY(f.house.y + f.house.high * 0.84);
       });
+      // In a room the outdoor lights are free. Use one in the stove mouth.
+      if (room?.hearth) {
+        const { x, y, z } = room.hearth;
+        const light = fireLights[0];
+        light.position.set(x, y + 0.24, z + 0.5);
+        light.intensity = 1.65 + 0.27 * Math.sin(time * 11) + 0.16 * Math.sin(time * 23);
+        hearthTime.value = time;
+      }
       if (pieces && !room) for (const { house, k } of near.slice(0, 5)) {
-        // On both sides of the roof, from the ridge down
-        const { half: [hx, hz], high: top } = house;
-        for (let i = 0; i < FLAMES; i++) {
-          const s = ((i * 0.618) % 1) * 2 - 1;
-          const down = ((i * 0.38) % 1) * 0.85 * (i % 2 ? 1 : -1);
-          const p = house.front(s * hx * 0.85, down * hz);
-          const high = 2.2 + 1.1 * Math.sin(i * 5.1) + 0.35 * Math.sin(time * 5 + i * 1.7);
-          pieces.put("flame-tall", p.x, house.y + top * (0.86 - Math.abs(down) * 0.4), p.z, k * high, { turn: time * 0.7 + i, wide: 1.15, fixed: true });
+        house.roofSites ??= roofSites(house);
+        for (const { point, height, phase } of house.roofSites) {
+          const pulse = Math.sin(time * (3.4 + Math.cos(phase)) + phase);
+          const high = k * height * (0.88 + 0.41 * pulse + 0.09 * Math.sin(time * 12 + phase));
+          pieces.put(height > 1.55 ? "flame-tall" : "flame-small", point.x, point.y - 0.23 * high, point.z, high, {
+            turn: phase + 0.35 * pulse, lean: 0.14 + 0.08 * Math.sin(time * 3 + phase), wide: 1.08, fixed: true,
+          });
         }
       }
       ground.snow.value = place.snow;
