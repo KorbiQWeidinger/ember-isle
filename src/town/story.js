@@ -1,12 +1,14 @@
 // What happens in the town, from the evening she wakes up to the morning after. Written like the final fight: one routine
 // per chapter, each `yield` waits for the next frame. The scenes and lines are described in docs/town.md.
-import * as THREE from "three";
+import { Quaternion, Vector3 } from "../core/babylon.js";
+import { clamp, lerp, smoothstep } from "../core/numbers.js";
+import { show, turnOf, whereIs } from "../core/space.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
+import { floorAt } from "./levels.js";
 import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const { clamp, smoothstep, lerp } = THREE.MathUtils;
+const V = (x, y, z) => new Vector3(x, y, z);
 const HOOK = HOOKS.find((h) => h.empty);
 const ENOUGH = 5; // conversations until the feast can begin
 const BURN = ["mill", "workshop"]; // houses that burn in the attack
@@ -17,9 +19,9 @@ export function createStory(game, leave) {
   const { player, cam, place, fx, sound, hazards, crowd, wolves, voice, lines, sabri, shake, veil, can } = game;
   const { houses } = place;
   /** A place for the camera: y from the ground there. */
-  const W = (x, y, z) => V(x, y + place.floor(x, z), z);
+  const W = (x, y, z) => V(x, y + floorAt(x, z), z);
   /** The same before a house: m to its side and ahead of its front, y from its foot. */
-  const before = (house, side, ahead, y = 0) => house.front(side, house.half[1] + ahead).setY(house.y + y);
+  const before = (house, side, ahead, y = 0) => house.front(side, house.half[1] + ahead, house.y + y);
   const { stock } = game;
   const tell = createTelling(player, () => CHAPTERS.lost());
   const { wait, lookOn } = tell;
@@ -67,12 +69,7 @@ export function createStory(game, leave) {
   const flat = ({ x, z }) => [x, z];
   const looksAt = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 
-  const HOME = place.last.userData.home; // where the last lantern belongs
-  function hangLast() {
-    place.last.position.copy(W(HOME.x, HOME.y, HOME.z));
-    place.last.rotation.set(0, HOME.turn, 0);
-    place.last.scale.setScalar(POST);
-  }
+  const HOME = place.last.home; // where the last lantern belongs
 
   /** The town on the square, waiting for the last lantern. */
   function gather() {
@@ -109,9 +106,9 @@ export function createStory(game, leave) {
     crowd.quiet = true;
     place.hour = 1;
     place.gate = 1;
-    place.last.visible = true;
-    hangLast();
-    place.last.userData.cold(true);
+    show(place.last.mesh, true);
+    place.last.hang();
+    place.last.cold(true);
     lampsOut();
     for (const p of crowd.people) p.gone = true;
     Object.assign(crowd.put("jory", GATE.x + 0.9, GATE.z - 4.6, 0), { lying: 1 });
@@ -281,24 +278,24 @@ export function createStory(game, leave) {
       player.pose("lantern-hold", { fade: 0.3, out: 0.4 });
       yield* wait(0.5);
       const { last, inHand } = place;
-      const from = inHand.getWorldPosition(V());
-      const turned = inHand.getWorldQuaternion(new THREE.Quaternion());
-      const hung = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), HOME.turn);
-      const small = inHand.scale.x;
+      const from = whereIs(inHand, V());
+      const turned = turnOf(inHand, new Quaternion());
+      const hung = Quaternion.RotationAxis(Vector3.Up(), HOME.turn);
+      const small = inHand.scaling.x;
       game.lent = null;
-      last.visible = true;
-      last.userData.cold(false);
+      show(last.mesh, true);
+      last.cold(false);
       yield* wait(1, (k) => {
         const s = smoothstep(k, 0, 1);
-        last.position.lerpVectors(from, W(HOME.x, HOME.y, HOME.z), s);
-        last.quaternion.slerpQuaternions(turned, hung, s);
-        last.scale.setScalar(lerp(small, POST, s));
+        Vector3.LerpToRef(from, W(HOME.x, HOME.y, HOME.z), s, last.mesh.position);
+        last.mesh.rotationQuaternion = Quaternion.Slerp(turned, hung, s);
+        last.mesh.scaling.setAll(lerp(small, POST, s));
       });
-      hangLast();
+      place.last.hang();
       cam.show({ from: W(HOOK.x + 1.9, 1.5, HOOK.z + 2.6), at: W(HOOK.x, 1.9, HOOK.z), rate: 1.3 });
       yield* say("feast-2");
       yield* wait(1);
-      place.last.userData.cold(true);
+      place.last.cold(true);
       sound.play("transform-ice", { volume: 0.5 });
       fx.burst(V(HOME.x, HOME.y - 0.7, HOME.z), 14, 1.4, ICE);
       yield* wait(0.6);
@@ -401,7 +398,7 @@ export function createStory(game, leave) {
       const kol = who("kol");
       kol.rest = looksAt(kol.pos.x, kol.pos.z, player.pos.x, player.pos.z);
       player.heading = kol.rest + Math.PI;
-      const mid = player.pos.clone().lerp(kol.pos, 0.5);
+      const mid = Vector3.Lerp(player.pos, kol.pos, 0.5);
       const FLOOR = place.floor(kol.pos.x, kol.pos.z);
       cam.show({ from: V(mid.x + 1.2, FLOOR + 1.7, mid.z + 3), at: V(mid.x, FLOOR + 1.15, mid.z), rate: 2 });
       yield* say("att-1", kol);
@@ -441,7 +438,7 @@ export function createStory(game, leave) {
       for (const [i, [id, people]] of doors.entries()) {
         const house = houses.find(id);
         const out = (s, d) => {
-          const p = house.step.clone().lerp(house.door, -d);
+          const p = Vector3.Lerp(house.step, house.door, -d);
           const a = house.turn;
           return [p.x + Math.cos(a) * s, p.z - Math.sin(a) * s];
         };
@@ -524,8 +521,8 @@ export function createStory(game, leave) {
       while (!kol.lying) yield;
       yield* wait(0.8);
       other.halt();
-      other.actor.root.visible = false;
-      leader.actor.root.visible = false;
+      other.actor.seen = false;
+      leader.actor.seen = false;
       player.place(kol.pos.x - 0.9, kol.pos.z + 0.5, 1.9);
       cam.show({ from: W(kol.pos.x + 1.4, 1.4, kol.pos.z + 2.6), at: W(kol.pos.x, 0.5, kol.pos.z), rate: 0.6 }, true);
       sound.music = "music-court";
@@ -564,10 +561,10 @@ export function createStory(game, leave) {
       const start = place.crystal.position.clone();
       yield* wait(1.3, (k) => {
         place.ember = 0.3 + k;
-        place.crystal.position.lerpVectors(start, W(player.pos.x, 0.9, player.pos.z), k * k);
+        Vector3.LerpToRef(start, W(player.pos.x, 0.9, player.pos.z), k * k, place.crystal.position);
         fx.swirl(player.pos, 1.4, 0.8, 2, FIRE);
       });
-      place.crystal.visible = false;
+      show(place.crystal, false);
       place.ember = 0.15;
       player.thaw(9);
       can.fox = true;
@@ -610,7 +607,7 @@ export function createStory(game, leave) {
       cam.show({ from: W(player.pos.x - 1, 1, player.pos.z + 3), at: V(RIDGE.x, RIDGE.y, RIDGE.z), rate: 1.6 });
       yield* wait(1);
       leader.halt();
-      leader.actor.root.visible = false;
+      leader.actor.seen = false;
       yield* say("fox-3");
       cam.show({ from: V(RIDGE.x - 2.4, RIDGE.y + 0.9, RIDGE.z + 4.6), at: V(RIDGE.x, RIDGE.y + 1, RIDGE.z), rate: 0.5 }, true);
       yield* say("fox-4");
@@ -638,8 +635,8 @@ export function createStory(game, leave) {
       place.gate = 0;
       place.snow = 1;
       place.ember = 0.15;
-      place.crystal.visible = false;
-      place.last.visible = false;
+      show(place.crystal, false);
+      show(place.last.mesh, false);
       lampsOut();
       // Three lanterns for the dead
       const near = place.lamps.map((l, i) => ({ i, d: Math.hypot(l.x - CRYSTAL.x, l.z - CRYSTAL.z) })).sort((a, b) => a.d - b.d);

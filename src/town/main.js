@@ -1,25 +1,29 @@
 // The opening: the woods, the town, its people. What is its own; the game itself is in src/core/. How it is meant: docs/town.md.
-import * as THREE from "three";
-import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { createActor } from "../boss/actor.js";
 import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { PIECES } from "../boss/pieces.js";
 import { createSound } from "../boss/sound.js";
+import { CreateGround } from "../core/babylon.js";
+import { clamp, colour } from "../core/numbers.js";
 import { createPlay } from "../core/play.js";
+import { surface, twin } from "../core/shade.js";
+import { find } from "../core/space.js";
 import { createStage, open } from "../core/stage.js";
+import { loadSolids } from "../core/walk.js";
 import { createBelt } from "../items/belt.js";
 import { firstOf } from "../progress.js";
 import "./town.css";
-import { openKit } from "./kit.js";
+import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
-import { createPeople, openPeople } from "./people.js";
+import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
 import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
 
-const stage = createStage({ script: import.meta.url, sees: 600, bloom: [0.3, 0.5, 0.9] });
+const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035 }, sees: 600, bloom: [1.1, 0.9] });
 const { scene, camera, stock, step } = stage;
 const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
 const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
@@ -58,7 +62,7 @@ async function firstTouch(sound) {
   await Promise.race([sound.ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 750))]);
   loading.classList.remove("ready");
   loading.tabIndex = -1;
-  stage.renderer.domElement.focus({ preventScroll: true });
+  stage.canvas.focus({ preventScroll: true });
   loading.setAttribute("aria-hidden", "true");
 }
 
@@ -68,75 +72,66 @@ async function start() {
   const audio = Promise.all([sound.start(), voice.load()]);
   const times = await stage.json("characters/clips.json");
   stage.expect(7 + PIECES.length + Object.keys(SHEETS).length + CROWD.length + 8 + 40);
-  const glb = (url, set) => stage.loader.loadAsync(url).then((gltf) => (set && stock.sort(gltf.scene, set), step(gltf)));
-  const surface = (url) => stage.surface(url).then(step);
+  const glb = (url, set) => stage.load(url, set).then(step);
   const skin = (url, set) => stage.skin(url, set).then(step);
   const loaded = {}; // what the menu shows, by file
-  const show = async (file, set) => {
-    const gltf = await stage.loader.loadAsync(address(`${file}.glb`));
-    loaded[file] = gltf.scene;
-    if (set) stock.sort(gltf.scene, set);
-    return gltf;
-  };
+  const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
   const setOf = (path) => (/-frozen/.test(path) ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always");
   const pieces = {};
-  const people = {};
+  const people = {}; // name -> the sheet they are on
   let pole; // Berta's
-  const [cast, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
-    loadCast({ scene, loader: stage.loader, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, ready: step, who: ["hero", "fox"] }),
+  const [cast, solids, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
+    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, ready: step, who: ["hero", "fox"] }),
+    loadSolids(scene),
     glb(address("characters/rival.glb"), "sabri"),
     glb(town("wolf.glb"), "wolves"),
     Promise.all(Object.entries(SHEETS).map(([name, set]) => glb(town(`${name}.glb`), set))),
-    ...["meadow", "earth", "planks"].map((name) => surface(town(`${name}.webp`))),
-    surface(address("temple/backdrop.webp")),
+    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url).then(step)),
     skin(town("wolf-white.webp"), "wolves"),
     skin(address("characters/rival-ember.webp"), "memory"),
-    ...PIECES.map(async (name) => (pieces[name] = (await glb(address(`effects/${name}.glb`))).scene)),
+    ...PIECES.map(async (name) => (pieces[name] = await glb(address(`effects/${name}.glb`)))),
     ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu").then(step)),
-    ...["spike", "icicle"].map(async (name) => (pieces[name] = (await glb(address(`temple/${name}.glb`))).scene)),
+    ...["spike", "icicle"].map(async (name) => (pieces[name] = await glb(address(`temple/${name}.glb`)))),
     ...CROWD.map(async (name) => {
       const sheet = await glb(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
-      Object.assign(people, openPeople(sheet));
-      pole ??= sheet.scene.getObjectByName("pole_0");
+      for (const move of sheet.moves) people[move.name.split("|")[0]] = sheet;
+      pole ??= find(sheet.root, "pole_0");
     }),
   ]);
   loaded["effects/ice-cluster"] = pieces["ice-cluster"];
   stock.keep("town");
   stock.keep("gorge"); // away only while the memory at the inn table plays
-  // Sabri as she was before the ice, for the memory
-  const red = clone(rival.scene);
-  red.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material = o.material.clone();
-    o.material.map = ember;
-  });
-  people.sabri = { scene: red, animations: rival.animations };
-  sky.wrapT = THREE.ClampToEdgeWrapping;
+  /** One more body. Sabri as she was before the ice, for the memory, is the rival in other colours. */
+  function make(id) {
+    if (id !== "sabri") return people[id].copy(id);
+    const red = rival.copy();
+    for (const mesh of red.meshes) (mesh.material = twin(mesh.material, "sabri")).albedoTexture = ember;
+    return red;
+  }
 
-  const kit = openKit(sheets.map((s) => s.scene));
-  kit.floor = [{ geometry: new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2), material: new THREE.MeshStandardMaterial({ map: planks, roughness: 0.85 }) }];
-  for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissive.set(0xffb070); // firelight
-  const place = createPlace(stage.renderer, scene, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, planks, sky } });
+  const kit = openKit(sheets);
+  const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
+  boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
+  kit.floor = [pattern(boards)];
+  for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight
+  const place = createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
   // The belt of the final fight, still empty: in the menu what she has not been given yet lies in ice
   const belt = createBelt({ key: null, found: {} });
   const game = createPlay(stage, { name: "town", cast, place, pieces, sound, belt, models: (file) => loaded[file] });
   const { player, cam, input, part } = game;
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
   cast.hero.lend(place.inHand);
-  const crowd = createPeople(scene, { models: people, scenes, houses: place.houses, voice, pole });
-  const walk = place.keepInside;
-  place.keepInside = (pos, room) => (crowd.keepApart(pos, room), walk(pos, room));
-  const wolves = createWolves(game, scene, wolf, white);
-  const sabri = rival.scene;
-  const sabriMoves = new THREE.AnimationMixer(sabri);
-  sabriMoves.clipAction(THREE.AnimationClip.findByName(rival.animations, "stand") ?? rival.animations[0]).play();
-  sabri.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
-  sabri.visible = false;
-  scene.add(sabri);
+  const crowd = createPeople(stage, { make, scenes, place, voice, pole });
+  const wolves = createWolves(game, stage, () => wolf.copy(), white);
+  const { root, meshes, moves } = rival.copy();
+  const sabri = createActor(root, moves);
+  stage.light.shade(meshes);
+  sabri.root.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
+  sabri.seen = false;
   const can = { sword: false, fox: false }; // both come in the course of the story
   Object.assign(game, {
     crowd, wolves, voice, lines, can,
-    sabri: { show: (on) => (sabri.visible = on) },
+    sabri: { show: (on) => (sabri.seen = on) },
     become: false, // she turns into the fox without being asked
   });
   const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
@@ -168,7 +163,7 @@ async function start() {
     }
     const dark = passage.there ? 1 - (passage.time - DOOR * 1.4) / DOOR : passage.time / DOOR;
     if (passage.there && dark <= 0) passage = null;
-    return THREE.MathUtils.clamp(dark, 0, 1);
+    return clamp(dark, 0, 1);
   }
 
   let door = 0; // how dark it is on the way through one
@@ -176,6 +171,7 @@ async function start() {
     story,
     foe: () => wolves.nearest(),
     foes: () => (can.sword && !story.watching ? wolves.alive : []),
+    solid: () => crowd.solid,
     partner: () => crowd.partner,
     before(real) {
       if (can.sword && !belt.strength("sword")) belt.find("sword", 2);
@@ -206,8 +202,8 @@ async function start() {
       game.become = false;
       door = pass(real);
       wolves.update(dt);
-      crowd.update(dt, player, place.houses, place);
-      if (sabri.visible) sabriMoves.update(dt);
+      crowd.update(dt, player);
+      if (sabri.seen) sabri.update(dt, 0);
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
     shade: () => door,

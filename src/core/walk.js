@@ -3,8 +3,8 @@
 import HavokPhysics from "@babylonjs/havok";
 import HAVOK from "@babylonjs/havok/lib/esm/HavokPhysics.wasm?url";
 import {
-  HavokPlugin, PhysicsBody, PhysicsCharacterController, PhysicsMotionType, PhysicsRaycastResult, PhysicsShapeBox, PhysicsShapeContainer, PhysicsShapeCylinder,
-  PhysicsShapeMesh, Quaternion, TransformNode, Vector3,
+  HavokPlugin, PhysicsBody, PhysicsCharacterController, PhysicsMotionType, PhysicsRaycastResult, PhysicsShapeBox, PhysicsShapeCapsule, PhysicsShapeContainer, PhysicsShapeCylinder,
+  PhysicsShapeMesh, ProximityCastResult, Quaternion, TransformNode, Vector3,
 } from "./babylon.js";
 import { clamp } from "./numbers.js";
 
@@ -76,10 +76,35 @@ export function createSolids(scene, havok) {
       engine.raycastToRef(from.set(a.x, a.y, a.z), to.set(b.x, b.y, b.z), hit, { membership: ~0, collideWith: what });
       return hit.hasHit ? clamp(hit.hitDistance / Math.max(Vector3.Distance(from, to), 1e-6), 0, 1) : 1;
     },
-    /** How high the ground is below a point, or null. deep: m it may be further down. */
-    below(x, y, z, deep = 60) {
-      engine.raycastToRef(from.set(x, y, z), to.set(x, y - deep, z), hit, { membership: ~0, collideWith: GROUND });
+    /** How high the ground, or something else, is below a point, or null. deep: m it may be further down. */
+    below(x, y, z, deep = 60, what = GROUND) {
+      engine.raycastToRef(from.set(x, y, z), to.set(x, y - deep, z), hit, { membership: ~0, collideWith: what });
       return hit.hasHit ? hit.hitPointWorld.y : null;
+    },
+
+    /** The place nearest to this one where somebody can stand without anything in them. r: m, how broad. */
+    room(x, z, r, feet, high = TALL) {
+      const shape = new PhysicsShapeCapsule(new Vector3(0, STEP + r, 0), new Vector3(0, high - r, 0), r, scene);
+      shape.filterMembershipMask = ~0;
+      shape.filterCollideMask = WALL;
+      const query = { shape, position: at, rotation: Quaternion.Identity(), maxDistance: 0.02, shouldHitTriggers: false };
+      const [touched, unused] = [new ProximityCastResult(), new ProximityCastResult()];
+      const fits = (px, pz) => {
+        const ground = solids.below(px, feet + 0.6, pz, 1.2);
+        if (ground === null) return false;
+        at.set(px, ground, pz);
+        engine.getPhysicsPlugin().shapeProximity(query, touched, unused);
+        return !touched.hasHit;
+      };
+      let found = { x, z };
+      search: for (let d = 0; d < 2; d += 0.1) for (let i = 0; i < Math.max(1, d * 40); i++) {
+        const a = (i / Math.max(1, d * 40)) * 2 * Math.PI;
+        if (!fits(x + Math.sin(a) * d, z + Math.cos(a) * d)) continue;
+        found = { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d };
+        break search;
+      }
+      shape.dispose();
+      return found;
     },
 
     /**
@@ -91,7 +116,7 @@ export function createSolids(scene, havok) {
       // Its foot hangs a step above the ground: what is lower does not stop it
       const middle = STEP + Math.max(high - STEP, 2 * r) / 2;
       const controller = new PhysicsCharacterController(new Vector3(0, middle, 0), { capsuleHeight: Math.max(high - STEP, 2 * r), capsuleRadius: r }, scene);
-      controller.maxSlopeCosine = 0.6;
+      Object.assign(controller, { maxSlopeCosine: 0.6, dynamicFriction: 0, staticFriction: 0 }); // they slide along walls
       const [last, way] = [new Vector3(NaN, NaN, NaN), new Vector3()];
       const walker = {
         ground: 0, // m, how high it is below them

@@ -120,14 +120,24 @@ export function landAt(x, z) {
   const ramp = rampAt(x, z);
   return ramp ? floorAt(x, z) - 0.5 : ledgeAt(x, z).y - 0.02;
 }
+/** Points around a ledge, `out` m beyond its edge, for the angle a. */
+const rim = (ledge, a, out = 0) => {
+  let d = 0;
+  for (let i = 0; i < 40; i++) d -= (offLedge(ledge, ledge.x + sin(a) * d, ledge.z + cos(a) * d) - out) * 0.8;
+  return [ledge.x + sin(a) * d, ledge.z + cos(a) * d];
+};
+/** What one walks on where people have built, as flat pieces: [[x, y, z], ...], each round its first point. The slopes beyond are landAt. */
+export const walks = (lift = 0) => [
+  ...LEDGES.map((ledge) => [[ledge.x, ledge.y + lift, ledge.z], ...Array.from({ length: 73 }, (_, i) => rim(ledge, (i / 72) * 2 * PI, 0.25)).map(([x, z]) => [x, ledge.y + lift, z])]),
+  ...RAMPS.map(({ from: [ax, az], to: [bx, bz], dx, dz, low, high, wide }) => {
+    const s = wide / 2 + 0.3;
+    return [[ax + dz * s, low + lift, az - dx * s], [bx + dz * s, high + lift, bz - dx * s], [bx - dz * s, high + lift, bz + dx * s], [ax - dz * s, low + lift, az + dx * s]];
+  }),
+];
 /** Points along the edge of a ledge, every `every` metres and at least `clear` from any other ground: { x, z, turn: outwards, y, drop: m down to what lies beyond, less than 0 where it rises }. */
 export function edgesOf(ledge, every, clear = 0.4) {
   const out = [];
-  const point = (a) => {
-    let d = 0;
-    for (let i = 0; i < 40; i++) d -= offLedge(ledge, ledge.x + sin(a) * d, ledge.z + cos(a) * d) * 0.8;
-    return [ledge.x + sin(a) * d, ledge.z + cos(a) * d];
-  };
+  const point = (a) => rim(ledge, a);
   let last = point(0);
   let left = 0;
   const steps = 720;

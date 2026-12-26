@@ -34,6 +34,7 @@ export { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder.js";
 export { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder.js";
 export { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder.js";
 export { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder.js";
+export { Geometry } from "@babylonjs/core/Meshes/geometry.js";
 export { Mesh } from "@babylonjs/core/Meshes/mesh.js";
 export { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData.js";
 export { TransformNode } from "@babylonjs/core/Meshes/transformNode.js";
@@ -45,5 +46,6 @@ export { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResu
 export { PhysicsCharacterController } from "@babylonjs/core/Physics/v2/characterController.js";
 export { PhysicsMotionType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin.js";
 export { PhysicsBody } from "@babylonjs/core/Physics/v2/physicsBody.js";
-export { PhysicsShapeBox, PhysicsShapeContainer, PhysicsShapeCylinder, PhysicsShapeMesh } from "@babylonjs/core/Physics/v2/physicsShape.js";
+export { ProximityCastResult } from "@babylonjs/core/Physics/proximityCastResult.js";
+export { PhysicsShapeBox, PhysicsShapeCapsule, PhysicsShapeContainer, PhysicsShapeCylinder, PhysicsShapeMesh } from "@babylonjs/core/Physics/v2/physicsShape.js";
 export { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin.js";

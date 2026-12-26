@@ -1,145 +1,122 @@
 // The six houses. From outside each is one model of Meshy's. Behind its door lies a room, far away, put together from one kit of
 // walls, windows and furniture, each one model and drawn many times. The front of a room is left out, so that one can look in.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { flat, rad } from "../core/numbers.js";
+import { twin } from "../core/shade.js";
+import { crowd, matrixOf, settle, sibling } from "../core/space.js";
+import { GROUND, WALL } from "../core/walk.js";
 import { floorAt, ROOMS as FAR } from "./levels.js";
 import { FURNITURE, HOUSES, KIT, ROOMS } from "./plan.js";
 
 const { wide: W, thick: T } = KIT;
 const NAMES = { w: "wall", W: "wall-window", d: "wall-door" };
-const SOLID = { hearth: [0.95, 0.45], table: [0.85, 0.45], bench: [0.8, 0.2], bed: [0.65, 1], barrel: [0.35, 0.35],
-  workbench: [1.1, 0.6], "lantern-rack": [0.8, 0.4], counter: [1.2, 0.4], chair: [0.4, 0.35], chest: [0.5, 0.33], millstones: [0.9, 0.5], sacks: [0.6, 0.45], crates: [0.8, 0.5] }; // half of what one cannot walk through
 const SNUG = [1.045, 1.01, 1]; // walls go a little into each other, so that no gap is left
-const UP = new THREE.Vector3(0, 1, 0);
+const HANGS = 0.5; // m from the floor: what hangs higher is in nobody's way
 
-/** The sheets as the loader gives them -> piece -> its levels of detail, [{ geometry, material }], the finest first, in metres. */
+/** The sheets as the loader gives them -> piece -> its levels of detail, the finest first: patterns in metres, see pattern(). */
 export function openKit(sheets) {
   const kit = {};
   for (const sheet of sheets) {
-    sheet.updateMatrixWorld(true);
-    sheet.traverse((o) => {
-      if (!o.isMesh) return;
-      const [, piece, level] = o.name.match(/^(.+)_(\d)$/);
-      const geometry = o.geometry.clone();
-      // The file holds small whole numbers and a matrix; many copies need plain metres
-      for (const name of ["position", "normal"]) {
-        const from = o.geometry.attributes[name];
-        const to = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
-        for (let i = 0; i < from.count; i++) to.setXYZ(i, from.getX(i), from.getY(i), from.getZ(i));
-        geometry.setAttribute(name, to);
-      }
-      geometry.applyMatrix4(o.matrixWorld);
-      kit[piece] ??= [];
-      kit[piece][+level] = { geometry, material: o.material };
-    });
+    settle(sheet.root);
+    for (const mesh of sheet.meshes) {
+      const [, piece, level] = mesh.name.match(/^(.+)_(\d)$/);
+      (kit[piece] ??= [])[+level] = pattern(mesh);
+    }
   }
   return kit;
 }
+/** Takes a mesh out of the world and keeps it as the pattern for others, see sibling(). */
+export function pattern(mesh) {
+  const place = mesh.computeWorldMatrix(true).clone();
+  mesh.parent = mesh.rotationQuaternion = null;
+  for (const [key, value] of [["position", 0], ["rotation", 0], ["scaling", 1]]) mesh[key].setAll(value);
+  mesh.bakeTransformIntoVertices(place);
+  mesh.computeWorldMatrix(true);
+  mesh.getScene().removeMesh(mesh);
+  return mesh;
+}
 
-const compose = (x, y, z, turn = 0, size = [1, 1, 1]) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(...size));
-
-/** kit: piece -> its levels of detail, [{ geometry, material }], the finest first. */
-export function createHouses(scene, kit) {
-  const walls = []; // { x, z, turn, hx, hz, tall } boxes nobody walks through
+/** kit: from openKit(). light: from the stage. solids: see walk.js. Everything of a house is as solid as it looks. */
+export function createHouses(light, kit, solids) {
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
-  const wall = (house, at, turn, hx, hz, tall = true) => walls.push({ x: at.x, z: at.z, turn, sin: Math.sin(turn), cos: Math.cos(turn), hx, hz, tall, house });
 
   const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door, chimney }, i) => {
-    const angle = THREE.MathUtils.degToRad(turn);
+    const angle = rad(turn);
     const y = floorAt(x, z);
-    const world = compose(x, 0, z, angle);
-    const front = (side, ahead) => new THREE.Vector3(side, 0, ahead).applyMatrix4(world);
+    const world = matrixOf(x, 0, z, angle);
+    const front = (side, ahead, y = 0) => Vector3.TransformCoordinates(new Vector3(side, y, ahead), world);
     const house = { id, x, z, y, turn: angle, half: [hx, hz], door: front(door ?? 0, hz), front };
-    if (chimney) house.chimney = front(chimney[0], chimney[2]).setY(y + chimney[1]);
+    if (chimney) house.chimney = front(chimney[0], chimney[2], y + chimney[1]);
     house.step = front(door ?? 0, hz + 1.3); // where one stands in front of it
     house.out = front(door ?? 0, hz + 2.2); // where one stands after coming out, with room for the camera
-    const { geometry, material } = kit[model][0];
-    house.mesh = new THREE.Mesh(geometry, material.clone());
+    house.mesh = sibling(kit[model][0]);
+    house.mesh.material = twin(house.mesh.material, "house");
     house.mesh.position.set(x, y, z);
     house.mesh.rotation.y = angle;
-    house.mesh.castShadow = house.mesh.receiveShadow = true;
-    geometry.computeBoundingBox();
-    house.high = geometry.boundingBox.max.y;
-    scene.add(house.mesh);
-    if (door === undefined) {
-      // Open in front: only its back and its sides stop her
-      wall(house, front(0, -hz + 0.4), angle, hx, 0.4);
-      for (const s of [-1, 1]) wall(house, front(s * (hx - 0.3), -0.3), angle, 0.3, hz - 0.3);
-    } else wall(house, { x, z }, angle, hx, hz);
+    house.high = house.mesh.getBoundingInfo().maximum.y;
+    light.shade([house.mesh]);
+    solids.model(kit[model][0], [matrixOf(x, y, z, angle)]);
     const plan = ROOMS[id];
     if (!plan) return house;
 
     // ---- Its room
-    const room = compose(FAR + 40 + i * 40, 0, 0);
-    const inverse = room.clone().invert();
-    const local = new THREE.Vector3();
-    house.toWorld = (x, z, y = 0) => new THREE.Vector3(x, y, z).applyMatrix4(room);
-    house.toLocal = (x, z) => local.set(x, 0, z).applyMatrix4(inverse);
+    const middle = FAR + 40 + i * 40;
+    house.toWorld = (x, z, y = 0) => new Vector3(middle + x, y, z);
+    house.toLocal = (x, z) => ({ x: x - middle, z });
     const n = plan.front.length;
     house.wide = (n * W) / 2;
     house.gap = (plan.front.indexOf("d") + 0.5) * W - house.wide;
     house.hall = house.toWorld(house.gap, W - 1.1); // where one stands after coming in
-    const put = (piece, matrix) => lists.set(piece, [...(lists.get(piece) ?? []), { house, matrix: room.clone().multiply(matrix) }]);
+    const put = (piece, x, y, z, turn = 0, size = 1) => lists.set(piece, [...(lists.get(piece) ?? []), { house, matrix: matrixOf(middle + x, y, z, turn, size) }]);
     for (let k = 0; k < n; k++) {
       const x = -house.wide + (k + 0.5) * W;
-      put(NAMES[plan.back[k]], compose(x, 0, -W, Math.PI, SNUG));
-      for (const z of [-W / 2, W / 2]) put("floor", compose(x, 0.02, z));
+      put(NAMES[plan.back[k]], x, 0, -W, Math.PI, SNUG);
+      for (const z of [-W / 2, W / 2]) put("floor", x, 0.02, z);
     }
     for (let k = 0; k < 2; k++) {
       const z = -W + (k + 0.5) * W;
-      put(NAMES[plan.left[k]], compose(-house.wide, 0, z, -Math.PI / 2, SNUG));
-      put(NAMES[plan.right[k]], compose(house.wide, 0, z, Math.PI / 2, SNUG));
+      put(NAMES[plan.left[k]], -house.wide, 0, z, -Math.PI / 2, SNUG);
+      put(NAMES[plan.right[k]], house.wide, 0, z, Math.PI / 2, SNUG);
     }
-    for (const s of [-1, 1]) {
-      wall(house, house.toWorld(0, s * W), 0, house.wide, T / 2 + 0.05);
-      wall(house, house.toWorld(s * house.wide, 0), 0, T / 2 + 0.05, W);
-    }
+    solids.walls([{ x: middle, z: 0, hx: house.wide, hz: W, y: -0.98, high: 1 }], GROUND);
+    solids.walls([-1, 1].flatMap((s) => [
+      { x: middle, z: s * W, hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
+    ]), WALL);
     for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
-      const angle = THREE.MathUtils.degToRad(way);
-      put(piece, compose(x, y, z, angle));
+      const angle = rad(way);
+      put(piece, x, y, z, angle);
       // Centre of the logs just behind the stone lip.
       if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
-      if (!y) wall(house, house.toWorld(x, z), angle, ...(SOLID[piece] ?? [0.4, 0.4]), false);
+      if (y < HANGS) solids.model(kit[piece][0], [matrixOf(middle + x, y, z, angle)], WALL);
     }
     return house;
   });
 
-  // ---- Drawing the room she is in: one instanced mesh for each piece
-  const meshes = new Map();
-  for (const [piece, entries] of lists) {
-    const { geometry, material } = kit[piece][0];
-    const most = Math.max(...houses.map((house) => entries.filter((e) => e.house === house).length));
-    const mesh = new THREE.InstancedMesh(geometry, material, most);
-    mesh.castShadow = piece !== "floor";
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    scene.add(mesh);
-    meshes.set(piece, mesh);
-  }
+  // ---- Drawing the room she is in: one mesh for each piece
+  const drawn = new Map([...lists].map(([piece, entries]) => {
+    const all = crowd(sibling(kit[piece][0]), Math.max(...houses.map((house) => entries.filter((e) => e.house === house).length)));
+    light.shade([all.mesh], { throws: piece !== "floor" });
+    return [piece, all];
+  }));
   let inside = null;
   function furnish() {
-    for (const [piece, mesh] of meshes) {
-      const here = lists.get(piece).filter(({ house }) => house === inside);
-      here.forEach(({ matrix }, i) => mesh.setMatrixAt(i, matrix));
-      mesh.count = here.length;
-      mesh.visible = here.length > 0;
-      mesh.instanceMatrix.needsUpdate = true;
+    for (const [piece, all] of drawn) {
+      for (const { house, matrix } of lists.get(piece)) if (house === inside) all.put(matrix);
+      all.flush();
     }
   }
 
-  const was = new THREE.Vector3(NaN);
+  const was = new Vector3(NaN, 0, 0);
   return {
-    drawn: new Set(meshes.values()),
+    furniture: new Set([...drawn.values()].map(({ mesh }) => mesh)),
     shut: false, // nobody gets in
     /** Blackens a house, 0 to 1. */
     char(house, k) {
       house.charred = k > 0;
-      house.mesh.material.color.setRGB(1 - k * 0.72, 1 - k * 0.74, 1 - k * 0.76);
+      house.mesh.material.albedoColor.set(1 - k * 0.72, 1 - k * 0.74, 1 - k * 0.76);
       house.mesh.material.emissiveIntensity = 1 - k; // nobody is at home
     },
     houses,
-    walls,
     find: (id) => houses.find((h) => h.id === id),
     /** The house in whose room she is, or null. */
     get inside() {
@@ -164,7 +141,7 @@ export function createHouses(scene, kit) {
     },
     /** She has come through a door. */
     arrive(pos) {
-      was.copy(pos);
+      was.copyFrom(pos);
     },
     /** The door she is walking through right now: { house, to: the house or null }. heading: where she looks. */
     crossing(her, heading) {
@@ -177,8 +154,8 @@ export function createHouses(scene, kit) {
     },
     update(her) {
       // The story has put her somewhere else: no way through a door
-      if (!(was.distanceTo(her) < 1.2)) this.enter(this.at(her.x, her.z));
-      was.copy(her);
+      if (!(flat(was, her) < 1.2)) this.enter(this.at(her.x, her.z));
+      was.copyFrom(her);
     },
   };
 }

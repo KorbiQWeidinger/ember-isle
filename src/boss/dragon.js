@@ -335,7 +335,7 @@ export function createDragon(game, cast, { onDown }) {
     },
   });
   // A long body: three rounds in a row, none while it is in the air.
-  foe.solid = () => (foe.flying || !foe.actor.seen ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
+  foe.solid = () => (foe.flying || !foe.actor.seen ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => Object.assign(foe.point(0, ahead), { r })));
   // For the bow
   foe.aloft = false; // out of the sword's reach
   foe.hunted = () => Boolean(player.bow); // it only flies its rounds if she can shoot

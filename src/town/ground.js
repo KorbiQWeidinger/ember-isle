@@ -1,6 +1,7 @@
 // The ground below everything: the ledges, the slopes and the bed of the stream as one surface that carries Meshy's meadow and earth.
 // The cliffs, stairs, cobbles and turf that make it are pieces of their own (gorge.js).
-import * as THREE from "three";
+import { CreateGround, RawTexture, Texture } from "../core/babylon.js";
+import { shade, surface, uniform } from "../core/shade.js";
 import { landAt, LEDGES, offGround, offLedge, STAIRS } from "./levels.js";
 import { CRYSTAL, GATE, HOUSES } from "./plan.js";
 
@@ -45,51 +46,49 @@ function paintMask() {
 }
 
 export function createGround(scene, { meadow, earth }) {
-  const canvas = paintMask();
-  const data = canvas.getContext("2d").getImageData(0, 0, PIXELS, PIXELS).data;
-  const mask = new THREE.CanvasTexture(canvas);
-  mask.flipY = false;
-  mask.colorSpace = THREE.NoColorSpace;
-  const snow = { value: 0 };
-  const material = new THREE.MeshStandardMaterial({ roughness: 1, map: meadow });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { snow, mask: { value: mask }, earth: { value: earth } });
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nvarying float vFlat;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;\nvFlat = normal.y;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vPlace;\nvarying float vFlat;\nuniform sampler2D mask, earth;\nuniform float snow;")
-      .replace("#include <map_fragment>", /* glsl */ `
-        float marks = texture2D(mask, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).r;
+  const data = paintMask().getContext("2d").getImageData(0, 0, PIXELS, PIXELS).data;
+  const marks = RawTexture.CreateRGBATexture(data, PIXELS, PIXELS, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+  marks.wrapU = marks.wrapV = Texture.CLAMP_ADDRESSMODE;
+  const snow = uniform(0);
+  // Fine near the middle, coarse far away
+  const mesh = CreateGround("ground", { width: 2, height: 2, subdivisions: GRID, updatable: true }, scene);
+  const at = mesh.getVerticesData("position");
+  const spread = (u) => Math.sign(u) * (Math.abs(u) * 44 + Math.abs(u) ** 4 * (REACH - 44));
+  for (let i = 0; i < at.length; i += 3) {
+    const [x, z] = [spread(at[i]), spread(at[i + 2])];
+    [at[i], at[i + 1], at[i + 2]] = [x, landAt(x, z), z];
+  }
+  mesh.setVerticesData("position", at);
+  mesh.createNormals(false);
+  mesh.receiveShadows = true;
+  mesh.material = shade(surface("ground", scene, { picture: meadow }), "ground", {
+    uniforms: { snow },
+    pictures: { marksMap: { value: marks }, earth: { value: earth } },
+    vertex: { pars: "varying vec2 vPlace; varying float vFlat;", end: "vPlace = position.xz; vFlat = normal.y;" },
+    fragment: {
+      pars: "varying vec2 vPlace; varying float vFlat; uniform sampler2D marksMap, earth;",
+      albedo: /* glsl */ `{
+        float marks = texture2D(marksMap, (vPlace - vec2(${MIDDLE.x.toFixed(1)}, ${MIDDLE.z.toFixed(1)})) / ${SIZE.toFixed(1)} + 0.5).r;
         marks = max(marks, smoothstep(0.86, 0.6, vFlat)); // where it is steep, nothing grows
-        vec3 meadow = texture2D(map, vPlace / 4.2).rgb;
-        float broad = texture2D(map, vPlace / 31.0).g; // so that the picture does not repeat like a carpet
+        vec3 meadow = texture2D(albedoSampler, vPlace / 4.2).rgb;
+        float broad = texture2D(albedoSampler, vPlace / 31.0).g; // so that the picture does not repeat like a carpet
         meadow *= 0.72 + broad * 0.75;
         // Autumn: the grass is tired, most of all away from where people live, and leaves lie on it in patches
-        float litter = texture2D(map, vPlace.yx / 19.0).g;
+        float litter = texture2D(albedoSampler, vPlace.yx / 19.0).g;
         meadow = mix(vec3(dot(meadow, vec3(0.3, 0.55, 0.15))), meadow, 0.72) * mix(vec3(0.98, 0.84, 0.62), vec3(1.3, 0.82, 0.42), smoothstep(0.34, 0.6, litter));
         vec3 soil = texture2D(earth, vPlace / 3.6).rgb;
         float rough = dot(soil, vec3(0.5)) - 0.25;
         soil = mix(vec3(dot(soil, vec3(0.4))), soil, 0.6) * vec3(0.66, 0.6, 0.5); // the brown of the earth between the cobbles
         float worn = smoothstep(0.3, 0.7, marks + (rough - 0.2) * 0.8);
-        diffuseColor.rgb = mix(meadow, soil, worn);
+        surfaceAlbedo = mix(meadow, soil, worn);
         // It lies on the grass first, less where people walk, and ash is in it
         float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);`);
-  };
-  // Fine near the middle, coarse far away
-  const geometry = new THREE.PlaneGeometry(2, 2, GRID, GRID).rotateX(-Math.PI / 2);
-  const at = geometry.attributes.position;
-  const spread = (u) => Math.sign(u) * (Math.abs(u) * 44 + Math.abs(u) ** 4 * (REACH - 44));
-  for (let i = 0; i < at.count; i++) {
-    const [x, z] = [spread(at.getX(i)), spread(at.getZ(i))];
-    at.setXYZ(i, x, landAt(x, z), z);
-  }
-  geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  scene.add(mesh);
+        surfaceAlbedo = mix(surfaceAlbedo, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);
+      }`,
+    },
+  });
   return {
+    mesh,
     snow, // uniform, 0 to 1
     /** How free of grass a place is, 0 to 1. */
     bare(x, z) {

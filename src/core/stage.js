@@ -29,6 +29,18 @@ MeshoptCompression._Default = {
   },
 };
 
+/** What of a file with several people belongs to one of them. */
+function belongs({ rootNodes, meshes }, who) {
+  const mine = new Set(rootNodes);
+  for (const root of rootNodes) for (const node of root.getDescendants(false)) if (node.name === who || mine.has(node.parent) && node.parent !== root) mine.add(node);
+  for (const mesh of meshes) {
+    if (!mesh.skeleton || !mine.has(mesh.skeleton.bones[0].getTransformNode())) continue;
+    for (let node = mesh; node; node = node.parent) mine.add(node);
+    mine.add(mesh.skeleton);
+  }
+  return (thing) => mine.has(thing) || Boolean(thing.targetedAnimations && thing.name.startsWith(`${who}|`));
+}
+
 /** The view upwards, in rad, on a wide and on an upright screen. */
 export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) < 1 ? 58 : 46);
 
@@ -48,7 +60,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
   scene.detachControl();
   keepApart(scene);
   const camera = new TargetCamera("eye", new Vector3(0, 1, 5), scene);
-  Object.assign(camera, { minZ: 0.1, maxZ: sees, layerMask: WORLD | RING });
+  Object.assign(camera, { minZ: 0.1, maxZ: sees, layerMask: WORLD | RING, updateUpVectorFromRotation: true });
 
   const finish = new DefaultRenderingPipeline("finish", true, scene, [camera]);
   finish.samples = 4;
@@ -104,6 +116,12 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
           container.addAllToScene();
           return root;
         },
+        /** One more of it, with joints and moves of its own. who: only the one of this name, whose moves are called "who|move". */
+        copy(who = null) {
+          const { rootNodes: [root], animationGroups: moves } = container.instantiateModelsToScene((name) => name, false, { predicate: who && belongs(container, who) });
+          for (const move of moves) move.name = move.name.replace(`${who}|`, "");
+          return { root, meshes: meshesOf(root), moves };
+        },
       };
     },
 
@@ -146,7 +164,6 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
       };
       await first();
       const undo = all();
-      if (location.hash === "#why") window.scene = scene;
       await scene.whenReadyAsync(true);
       draw();
       undo();

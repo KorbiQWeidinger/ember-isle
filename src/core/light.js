@@ -19,6 +19,21 @@ export function createLight(scene, { half, far, soft }) {
   shadow.bias = 0.0008;
   shadow.normalBias = soft;
   shadow.enableSoftTransparentShadow = false;
+  // What is far from her throws no shadow she could see
+  const [near, middle, aside] = [[], new Vector3(), new Vector3()];
+  shadow.getShadowMap().getCustomRenderList = (_, list) => {
+    near.length = 0;
+    for (const mesh of list) {
+      const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+      if (!mesh.alwaysSelectAsActiveMesh) {
+        centerWorld.subtractToRef(middle, aside);
+        const ahead = Vector3.Dot(aside, sun.direction);
+        if (aside.lengthSquared() - ahead * ahead > (radiusWorld + half * Math.SQRT2) ** 2) continue;
+      }
+      near.push(mesh);
+    }
+    return near;
+  };
   return {
     sun, rim, heaven, shadow,
     /** From now on these meshes throw and catch shadows. */
@@ -35,6 +50,7 @@ export function createLight(scene, { half, far, soft }) {
     },
     /** her: where it goes. from: where the sun stands, seen from her. */
     follow({ x, y, z }, from) {
+      middle.set(x, y, z);
       sun.position.set(x + from[0], y + from[1], z + from[2]);
       sun.direction.set(-from[0], -from[1], -from[2]).normalize();
       rim.direction.set(-7, -7, 10).normalize();

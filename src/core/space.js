@@ -1,5 +1,5 @@
 // Things in the world: finding them in a model, copying them, and saying where they are.
-import { Axis, Matrix, Quaternion, TransformNode, Vector3 } from "./babylon.js";
+import { Axis, Geometry, Matrix, Mesh, Quaternion, TransformNode, Vector3 } from "./babylon.js";
 
 const ONE = Vector3.One();
 const [parentTurn, unused] = [new Quaternion(), new Vector3()];
@@ -19,6 +19,19 @@ export function copyOf(model, parent = null) {
   const copy = model.clone(model.name, parent);
   copy.setEnabled(true);
   return copy;
+}
+/** One more mesh with the same shape on the graphics card, to be drawn in places of its own. */
+export function sibling(mesh, name = mesh.name) {
+  const scene = mesh.getScene();
+  const shape = new Geometry(Geometry.RandomId(), scene);
+  for (const kind of mesh.getVerticesDataKinds()) shape.setVerticesBuffer(mesh.getVertexBuffer(kind), null, false);
+  const corners = mesh.geometry.getIndexBuffer();
+  corners.references++;
+  shape.setIndexBuffer(corners, mesh.getTotalVertices(), mesh.getTotalIndices(), corners.is32Bits);
+  const one = new Mesh(name, scene);
+  shape.applyToMesh(one);
+  one.material = mesh.material;
+  return one;
 }
 /** Where a node is in the world, now. */
 export function whereIs(node, into) {
@@ -83,21 +96,28 @@ export function matrixOf(x, y, z, turn = 0, size = 1) {
   const [a, b, c] = Array.isArray(size) ? size : [size, size, size];
   return Matrix.Compose(new Vector3(a, b, c), Quaternion.RotationAxis(Axis.Y, turn), new Vector3(x, y, z));
 }
-/** A mesh that is drawn at other places in every picture. most: how many at once. put(matrix): one more in the next picture. flush(): that was all. */
-export function crowd(mesh, most) {
+/** A mesh that is drawn at other places in every picture. most: how many at once. put(matrix, tint): one more in the next picture. flush(): that was all. */
+export function crowd(mesh, most, tinted = false) {
   const places = new Float32Array(most * 16);
+  const tints = tinted && new Float32Array(most * 4).fill(1);
+  if (tinted) mesh.thinInstanceSetBuffer("color", tints, 4, false);
   mesh.thinInstanceSetBuffer("matrix", places, 16, false);
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isVisible = false;
   let n = 0;
   return {
     mesh,
-    put: (matrix) => n < most && matrix.copyToArray(places, 16 * n++),
+    put(matrix, tint) {
+      if (n === most) return;
+      if (tint) tint.toArray(tints, 4 * n);
+      matrix.copyToArray(places, 16 * n++);
+    },
     flush() {
       mesh.isVisible = n > 0;
       if (n) {
         mesh.thinInstanceCount = n; // never 0: Babylon would take it for a single mesh and make another shader
         mesh.thinInstanceBufferUpdated("matrix");
+        if (tinted) mesh.thinInstanceBufferUpdated("color");
       }
       n = 0;
     },
