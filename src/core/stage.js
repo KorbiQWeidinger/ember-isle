@@ -36,7 +36,7 @@ export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) 
  * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
  * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, light, sees = 320, bloom = [0.42, 0.86], onLoad = () => {} }) {
+export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], onLoad = () => {} }) {
   takeNewest(script);
   const canvas = $("view");
   startOver(canvas);
@@ -54,7 +54,6 @@ export function createStage({ script, light, sees = 320, bloom = [0.42, 0.86], o
   finish.samples = 4;
   finish.bloomEnabled = true;
   finish.bloomScale = 0.5;
-  finish.bloomKernel = 96;
   [finish.bloomWeight, finish.bloomThreshold] = bloom;
   finish.imageProcessing.toneMappingEnabled = true;
   finish.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL; // keeps the painted colours as they are and only bends the brightest
@@ -67,6 +66,7 @@ export function createStage({ script, light, sees = 320, bloom = [0.42, 0.86], o
     engine.setHardwareScalingLevel(1 / ratio);
     engine.resize(true);
     camera.fov = viewOf(camera);
+    finish.bloomKernel = engine.getRenderHeight() * 0.2;
     for (const fn of arranged) fn();
   }
   addEventListener("resize", resize);

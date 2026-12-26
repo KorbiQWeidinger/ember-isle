@@ -194,6 +194,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
   if (textures.emblem) {
     const shine = textures["emblem-glow"] ?? null;
     textures.emblem.hasAlpha = true;
+    for (const picture of [textures.emblem, shine]) if (picture) picture.vScale = -1; // read from the south, where she comes from
     emblem = surface("emblem", scene, { picture: textures.emblem, rough: 0.85, emissiveTexture: shine, useAlphaFromAlbedoTexture: true, transparencyMode: Material.MATERIAL_ALPHABLEND, zOffset: -2, disableDepthWrite: true });
     // Its colours are painted, ice blue: they turn to embers in the morning
     shade(emblem, "emblem", {

@@ -49,7 +49,7 @@ export function createPieces(scene, models, light) {
     const material = (mesh.material = twin(mesh.material, name));
     if (fire && !still) {
       // A flame is its own light. The lamp of a fire bowl stands in the middle of its flames and would burn their tips white
-      Object.assign(material, { unlit: true, emissiveTexture: null, albedoColor: new Color3(1.4, 1.4, 1.4) });
+      Object.assign(material, { unlit: true, emissiveTexture: null, emissiveColor: Color3.Black(), albedoColor: new Color3(1.4, 1.4, 1.4) });
       shade(material, "flame", {
         uniforms: { pieceTime: time },
         vertex: {

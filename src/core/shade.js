@@ -20,6 +20,7 @@ class Shade extends MaterialPluginBase {
   constructor(material, name, { uniforms = {}, pictures = {}, attributes = [], defines = {}, vertex = {}, fragment = {} }) {
     super(material, name, 200, Object.fromEntries(Object.keys(defines).map((key) => [key, false])), false, false, true);
     Object.assign(this, { uniforms, pictures, attributes, flags: defines, code: { vertex, fragment } });
+    this.registerForExtraEvents = true; // to hand over its numbers in every picture
     this._pluginManager._addPlugin(this); // not before it knows its own lines
     this._enable(true);
   }
