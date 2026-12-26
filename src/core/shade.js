@@ -36,8 +36,11 @@ class Shade extends MaterialPluginBase {
   getSamplers(list) {
     list.push(...Object.keys(this.pictures));
   }
+  /** In Chrome on a Mac Babylon.js sends numbers one by one instead of in a block, and then the shaders have to name them themselves. */
   getUniforms() {
-    return { ubo: Object.entries(this.uniforms).map(([name, { type, count }]) => ({ name, size: SIZE[type], type, arraySize: count ?? 0 })) };
+    const all = Object.entries(this.uniforms);
+    const plain = all.map(([name, { type, count }]) => `uniform ${type} ${name}${count ? `[${count}]` : ""};`).join("\n");
+    return { ubo: all.map(([name, { type, count }]) => ({ name, size: SIZE[type], type, arraySize: count ?? 0 })), vertex: plain, fragment: plain };
   }
   hardBindForSubMesh(buffer) {
     for (const [name, { type, value, count }] of Object.entries(this.uniforms)) {
