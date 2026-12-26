@@ -3,6 +3,7 @@
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
 import { between, clamp, colour, lerp, smoothstep } from "../core/numbers.js";
 import { shade, twin, uniform } from "../core/shade.js";
+import { crowd } from "../core/space.js";
 
 const rand = (a = 1, b) => (b === undefined ? between(0, a) : between(a, b));
 
@@ -70,12 +71,7 @@ export function createPieces(scene, models, light) {
     else if (puff) material.emissiveColor = colour(0x9fc4e0, 0.3); // stays the white of snow in violet light
     else if (!material.emissiveTexture) material.emissiveColor = colour(0x0c4a66);
     if (!fire && !puff) light.shadow.addShadowCaster(mesh);
-    mesh.alwaysSelectAsActiveMesh = true;
-    const places = new Float32Array(most * 16);
-    mesh.thinInstanceSetBuffer("matrix", places, 16, false);
-    mesh.thinInstanceCount = 0;
-    mesh.isVisible = false;
-    sets[name] = { mesh, most, places, n: 0 };
+    sets[name] = crowd(mesh, most);
   }
 
   const [matrix, at, size, turned] = [new Matrix(), new Vector3(), new Vector3(), new Quaternion()];
@@ -85,21 +81,15 @@ export function createPieces(scene, models, light) {
     floor: () => 0,
     /** Shows one in this frame. turn: round its own height, lean: then forwards, roll: to its side. wide: how much broader than high. fixed: y is not counted from the ground. */
     put(name, x, y, z, high, { turn = 0, lean = 0, roll = 0, wide = 1, fixed = false } = {}) {
-      const set = sets[name];
-      if (set.n >= set.most || high <= 0.002) return;
+      if (high <= 0.002) return;
       Quaternion.RotationYawPitchRollToRef(turn, lean, roll, turned);
       Matrix.ComposeToRef(size.set(high * wide, high, high * wide), turned, at.set(x, fixed ? y : y + pieces.floor(x, z), z), matrix);
-      matrix.copyToArray(set.places, 16 * set.n++);
+      sets[name].put(matrix);
     },
     /** Everything that was put since the last time goes on the screen. */
     flush(dt) {
       time.value += dt;
-      for (const set of Object.values(sets)) {
-        set.mesh.isVisible = set.n > 0;
-        set.mesh.thinInstanceCount = set.n;
-        if (set.n) set.mesh.thinInstancePartialBufferUpdate("matrix", set.n, 0);
-        set.n = 0;
-      }
+      for (const set of Object.values(sets)) set.flush();
     },
   };
   return pieces;

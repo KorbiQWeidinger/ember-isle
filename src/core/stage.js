@@ -146,6 +146,7 @@ export function createStage({ script, light, sees = 320, bloom = [0.42, 0.86], o
       };
       await first();
       const undo = all();
+      if (location.hash === "#why") window.scene = scene;
       await scene.whenReadyAsync(true);
       draw();
       undo();

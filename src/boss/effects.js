@@ -2,6 +2,7 @@
 import { Color3, Matrix, PointLight, Quaternion, Vector3 } from "../core/babylon.js";
 import { between, clamp, colour, lerp, smoothstep } from "../core/numbers.js";
 import { twin } from "../core/shade.js";
+import { crowd } from "../core/space.js";
 import { bake, createChanges, createFlying, createPieces } from "./pieces.js";
 
 const rand = (a = 1, b) => (b === undefined ? between(0, a) : between(a, b));
@@ -127,22 +128,8 @@ function crystals(scene, model, light, most, shine) {
   const mesh = bake(scene, model);
   mesh.material = twin(mesh.material, "crystals");
   mesh.material.emissiveColor = colour(shine);
-  mesh.alwaysSelectAsActiveMesh = true;
   light.shadow.addShadowCaster(mesh);
-  const places = new Float32Array(most * 16);
-  mesh.thinInstanceSetBuffer("matrix", places, 16, false);
-  let n = 0;
-  return {
-    mesh,
-    /** One more in this picture. */
-    put: () => n < most && matrix.copyToArray(places, 16 * n++),
-    flush() {
-      mesh.isVisible = n > 0;
-      mesh.thinInstanceCount = n;
-      if (n) mesh.thinInstancePartialBufferUpdate("matrix", n, 0);
-      n = 0;
-    },
-  };
+  return crowd(mesh, most);
 }
 
 const matrix = new Matrix();
@@ -175,7 +162,7 @@ function createSpikes(scene, model, light) {
         const w = s.high * s.wide;
         Quaternion.RotationYawPitchRollToRef(s.turn, s.lean, 0, turnQ);
         Matrix.ComposeToRef(size.set(w, s.high, w), turnQ, at.set(s.x, -0.05 - s.high * (1 - k), s.z), matrix); // pushed up from below
-        crystal.put();
+        crystal.put(matrix);
       }
       crystal.flush();
     },
@@ -203,7 +190,7 @@ function createShards(scene, model, light) {
         const k = s.long * s.grown;
         Quaternion.FromUnitVectorsToRef(down, s.dir, turnQ);
         Matrix.ComposeToRef(size.setAll(k), turnQ, s.pos, matrix);
-        crystal.put();
+        crystal.put(matrix);
       }
       crystal.flush();
     },

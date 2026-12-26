@@ -2,7 +2,7 @@
 // its pictures packed, as they came from the server. They are unpacked one at a time, handed to the graphics card and
 // let go, and only those of the chapters that are near are there. Their quality stays as it is.
 import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
-import { Texture } from "../core/babylon.js";
+import { RawTexture, Texture } from "../core/babylon.js";
 
 const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
 const PLAIN = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
@@ -39,11 +39,20 @@ export function createStock(scene) {
   let carried = []; // the sets of what she holds or looks at
   let working = null;
 
+  // Babylon does not draw a thing at all while one of its pictures is away. So each has a single dot until its own is there
+  const dot = RawTexture.CreateRGBATexture(Uint8Array.of(128, 128, 255, 255), 1, 1, scene, false).getInternalTexture();
+  function empty(texture) {
+    texture.releaseInternalTexture();
+    dot.incrementReferences();
+    texture._texture = dot;
+  }
+
   /** A texture whose picture is still packed. turned: it is upside down, as pictures are that belong to no model. */
   function keep(blob, { set = "always", turned = false, colour = true, wrap = [] } = {}) {
     const texture = new Texture(null, scene, { invertY: turned, useSRGBBuffer: colour });
     texture.gammaSpace = false; // the graphics card itself turns colours into light
     texture.isBlocking = false;
+    empty(texture);
     [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
     all.set(texture, { blob, set, here: false });
     return texture;
@@ -81,7 +90,7 @@ export function createStock(scene) {
   function clear() {
     for (const [texture, one] of all) {
       if (!one.here || wanted(one)) continue;
-      texture.releaseInternalTexture();
+      empty(texture);
       one.here = false;
     }
   }

@@ -83,3 +83,23 @@ export function matrixOf(x, y, z, turn = 0, size = 1) {
   const [a, b, c] = Array.isArray(size) ? size : [size, size, size];
   return Matrix.Compose(new Vector3(a, b, c), Quaternion.RotationAxis(Axis.Y, turn), new Vector3(x, y, z));
 }
+/** A mesh that is drawn at other places in every picture. most: how many at once. put(matrix): one more in the next picture. flush(): that was all. */
+export function crowd(mesh, most) {
+  const places = new Float32Array(most * 16);
+  mesh.thinInstanceSetBuffer("matrix", places, 16, false);
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.isVisible = false;
+  let n = 0;
+  return {
+    mesh,
+    put: (matrix) => n < most && matrix.copyToArray(places, 16 * n++),
+    flush() {
+      mesh.isVisible = n > 0;
+      if (n) {
+        mesh.thinInstanceCount = n; // never 0: Babylon would take it for a single mesh and make another shader
+        mesh.thinInstanceBufferUpdated("matrix");
+      }
+      n = 0;
+    },
+  };
+}
