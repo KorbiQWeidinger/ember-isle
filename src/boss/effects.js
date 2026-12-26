@@ -1,12 +1,13 @@
 // Fire and frost in the fight: sparks, dust, the warnings on the floor, ice that breaks out of it and the trail of a weapon. The things themselves: pieces.js.
-import * as THREE from "three";
+import { Color3, Matrix, PointLight, Quaternion, Vector3 } from "../core/babylon.js";
+import { between, clamp, colour, lerp, smoothstep } from "../core/numbers.js";
+import { twin } from "../core/shade.js";
 import { bake, createChanges, createFlying, createPieces } from "./pieces.js";
 
-const { clamp, lerp, smoothstep } = THREE.MathUtils;
-const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const rand = (a = 1, b) => (b === undefined ? between(0, a) : between(a, b));
 
-export const FIRE = new THREE.Color(1.0, 0.33, 0.05);
-export const ICE = new THREE.Color(0.22, 0.72, 1.0);
+export const FIRE = new Color3(1.0, 0.33, 0.05);
+export const ICE = new Color3(0.22, 0.72, 1.0);
 
 // ---- Sparks (0), flames (1) and lumps of snow dust (2), each a small model
 const SPARKS = { fire: ["ember-shard-a", "ember-shard-b"], ice: ["ice-shard-a", "ice-shard-b", "ice-shard-c"] };
@@ -122,28 +123,36 @@ function createZones(pieces, flying) {
 }
 
 // ---- Ice out of the floor and through the air: many copies of one crystal model
-function crystals(scene, model, count) {
-  const { geometry, material } = bake(model);
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.castShadow = true;
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  scene.add(mesh);
-  return mesh;
+function crystals(scene, model, light, most, shine) {
+  const mesh = bake(scene, model);
+  mesh.material = twin(mesh.material, "crystals");
+  mesh.material.emissiveColor = colour(shine);
+  mesh.alwaysSelectAsActiveMesh = true;
+  light.shadow.addShadowCaster(mesh);
+  const places = new Float32Array(most * 16);
+  mesh.thinInstanceSetBuffer("matrix", places, 16, false);
+  let n = 0;
+  return {
+    mesh,
+    /** One more in this picture. */
+    put: () => n < most && matrix.copyToArray(places, 16 * n++),
+    flush() {
+      mesh.isVisible = n > 0;
+      mesh.thinInstanceCount = n;
+      if (n) mesh.thinInstancePartialBufferUpdate("matrix", n, 0);
+      n = 0;
+    },
+  };
 }
 
-const matrix = new THREE.Matrix4();
-const turnQ = new THREE.Quaternion();
-const euler = new THREE.Euler(0, 0, 0, "YXZ");
-const at = new THREE.Vector3();
-const size = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
+const matrix = new Matrix();
+const turnQ = new Quaternion();
+const at = new Vector3();
+const size = new Vector3();
 
 const SPIKES = 160;
-function createSpikes(scene, model) {
-  const mesh = crystals(scene, model, SPIKES);
-  mesh.material.emissive = new THREE.Color(0x0a4a66);
+function createSpikes(scene, model, light) {
+  const crystal = crystals(scene, model, light, SPIKES, 0x0a4a66);
   const list = [];
   return {
     /** Breaks out of the floor after `wait` seconds and melts `stays` seconds later. */
@@ -153,7 +162,6 @@ function createSpikes(scene, model) {
     },
     clear: () => (list.length = 0),
     update(dt) {
-      let n = 0;
       for (let i = list.length - 1; i >= 0; i--) {
         const s = list[i];
         s.age += dt;
@@ -165,57 +173,55 @@ function createSpikes(scene, model) {
           continue;
         }
         const w = s.high * s.wide;
-        matrix.compose(at.set(s.x, -0.05 - s.high * (1 - k), s.z), turnQ.setFromEuler(euler.set(s.lean, s.turn, 0)), size.set(w, s.high, w)); // pushed up from below
-        mesh.setMatrixAt(n++, matrix);
+        Quaternion.RotationYawPitchRollToRef(s.turn, s.lean, 0, turnQ);
+        Matrix.ComposeToRef(size.set(w, s.high, w), turnQ, at.set(s.x, -0.05 - s.high * (1 - k), s.z), matrix); // pushed up from below
+        crystal.put();
       }
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
+      crystal.flush();
     },
   };
 }
 
-function createShards(scene, model) {
-  const mesh = crystals(scene, model, 40);
-  mesh.material.emissive = new THREE.Color(0x0c5a7a);
-  mesh.geometry.computeBoundingBox();
-  mesh.geometry.translate(0, -mesh.geometry.boundingBox.min.y - 0.5, 0); // middle on the origin, the tip points down
+function createShards(scene, model, light) {
+  const crystal = crystals(scene, model, light, 40, 0x0c5a7a);
+  const middle = -crystal.mesh.getBoundingInfo().minimum.y - 0.5; // on the origin, the tip points down
+  crystal.mesh.bakeTransformIntoVertices(Matrix.Translation(0, middle, 0));
   const list = [];
-  const down = new THREE.Vector3(0, -1, 0);
+  const down = Vector3.Down();
   return {
     list,
     /** dir: the way its tip points. The owner moves and removes it. */
     add(shard) {
-      list.push(Object.assign({ pos: new THREE.Vector3(), dir: new THREE.Vector3(0, -1, 0), long: 0.7, grown: 0 }, shard));
+      list.push(Object.assign({ pos: new Vector3(), dir: Vector3.Down(), long: 0.7, grown: 0 }, shard));
       return list.at(-1);
     },
     remove: (shard) => list.splice(list.indexOf(shard), 1),
     clear: () => (list.length = 0),
     update(dt) {
-      let n = 0;
-      for (const s of list.slice(0, 40)) {
+      for (const s of list) {
         s.grown = Math.min(1, s.grown + dt * 4);
         const k = s.long * s.grown;
-        matrix.compose(s.pos, turnQ.setFromUnitVectors(down, s.dir), size.set(k, k, k));
-        mesh.setMatrixAt(n++, matrix);
+        Quaternion.FromUnitVectorsToRef(down, s.dir, turnQ);
+        Matrix.ComposeToRef(size.setAll(k), turnQ, s.pos, matrix);
+        crystal.put();
       }
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
+      crystal.flush();
     },
   };
 }
 
-/** models: spike, icicle and those named in PIECES, loaded scenes. */
-export function createEffects(scene, models) {
-  const pieces = createPieces(scene, models);
+/** models: spike, icicle and those named in PIECES, loaded. sky: the light of the place, from createLight(). */
+export function createEffects(scene, models, sky) {
+  const pieces = createPieces(scene, models, sky);
   const flying = createFlying(pieces);
   const changes = createChanges(pieces, flying);
   const particles = createParticles(flying);
   const zones = createZones(pieces, flying);
-  const spikes = createSpikes(scene, models.spike);
-  const shards = createShards(scene, models.icicle);
+  const spikes = createSpikes(scene, models.spike, sky);
+  const shards = createShards(scene, models.icicle, sky);
   // One light for blows and changes of form. It stays in the scene, because adding a light compiles every shader again.
-  const light = new THREE.PointLight(0xffffff, 0, 9, 1.6);
-  scene.add(light);
+  const light = new PointLight("blow", Vector3.Zero(), scene);
+  light.range = 9;
   let lit = 0;
 
   const fx = {
@@ -226,7 +232,7 @@ export function createEffects(scene, models) {
     spikes,
     shards,
     flash(p, color, power = 12) {
-      light.color.copy(color);
+      light.diffuse.copyFrom(color);
       light.position.set(p.x, p.y + 0.3 + pieces.floor(p.x, p.z), p.z);
       lit = power;
     },
@@ -242,18 +248,18 @@ export function createEffects(scene, models) {
     trail(edge) {
       const last = (edge.last ??= { base: edge.base.clone(), tip: edge.tip.clone(), on: false });
       if (edge.on && last.on) {
-        const n = Math.min(12, Math.ceil(last.tip.distanceTo(edge.tip) / 0.11));
+        const n = Math.min(12, Math.ceil(Vector3.Distance(last.tip, edge.tip) / 0.11));
         for (let i = 0; i < n; i++) {
           const k = (i + rand()) / n;
-          at.lerpVectors(last.base, last.tip, 0.35 + 0.65 * Math.sqrt(rand()));
-          size.lerpVectors(edge.base, edge.tip, 0.35 + 0.65 * Math.sqrt(rand()));
-          at.lerp(size, k);
+          Vector3.LerpToRef(last.base, last.tip, 0.35 + 0.65 * Math.sqrt(rand()), at);
+          Vector3.LerpToRef(edge.base, edge.tip, 0.35 + 0.65 * Math.sqrt(rand()), size);
+          Vector3.LerpToRef(at, size, k, at);
           if (edge.color === ICE) flying.emit(i % 3 ? SPARKS.ice[i % 2] : "frost-puff", at.x, at.y, at.z, rand(-0.5, 0.5), rand(-0.2, 0.6), rand(-0.5, 0.5), i % 3 ? rand(0.07, 0.15) : rand(0.14, 0.24), rand(0.25, 0.5), { drag: 2, fall: i % 3 ? 3 : 0, swell: i % 3 === 0, fixed: true });
           else flying.emit("flame-small", at.x, at.y - 0.08, at.z, rand(-0.3, 0.3), rand(0.2, 0.9), rand(-0.3, 0.3), rand(0.17, 0.3), rand(0.2, 0.36), { drag: 2, spin: 2, swell: true, upright: true, fixed: true });
         }
       }
-      last.base.copy(edge.base);
-      last.tip.copy(edge.tip);
+      last.base.copyFrom(edge.base);
+      last.tip.copyFrom(edge.tip);
       last.on = edge.on;
     },
     /** Where her blade lands: a few tiny flames and embers and a breath of smoke. away: { x, z } from the enemy to her, length 1. power 0..1 */

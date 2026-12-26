@@ -1,0 +1,134 @@
+// What is solid in the world, and how somebody walks through it. Babylon's physics (Havok) finds every wall, rock and step.
+// Nobody is pushed about by it: it is only asked, so nothing has to be reckoned while everybody stands still.
+import {
+  HavokPlugin, PhysicsBody, PhysicsCharacterController, PhysicsMotionType, PhysicsRaycastResult, PhysicsShapeBox, PhysicsShapeContainer, PhysicsShapeCylinder,
+  PhysicsShapeMesh, Quaternion, TransformNode, Vector3,
+} from "./babylon.js";
+import { clamp } from "./numbers.js";
+
+const STEP = 0.42; // m, what one simply steps onto
+const JUMPED = 1.3; // m in one moment: somebody was put there and did not walk
+const TALL = 1.5; // m
+/** What a thing stops. */
+export const GROUND = 1; // it is walked on
+export const WALL = 2; // it stops people
+export const VIEW = 4; // it stops the camera
+const FREE = { supportedState: 0, isSurfaceDynamic: false, averageSurfaceNormal: Vector3.Zero(), averageSurfaceVelocity: Vector3.Zero(), averageAngularSurfaceVelocity: Vector3.Zero() };
+
+/** havok: the loaded engine, from HavokPhysics(). */
+export function createSolids(scene, havok) {
+  scene.enablePhysics(Vector3.Zero(), new HavokPlugin(true, havok));
+  scene.physicsEnabled = false;
+  const engine = scene.getPhysicsEngine();
+  const hit = new PhysicsRaycastResult();
+  const [from, to, at, size, turned] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Quaternion()];
+
+  function body(shape, stops) {
+    shape.filterMembershipMask = stops;
+    shape.filterCollideMask = ~0;
+    const it = new PhysicsBody(new TransformNode("solid", scene), PhysicsMotionType.STATIC, false, scene);
+    it.shape = shape;
+    let there = true;
+    return {
+      /** Is it there? A gate that opens is not. */
+      set there(on) {
+        if (on === there) return;
+        there = on;
+        shape.filterMembershipMask = on ? stops : 0;
+      },
+    };
+  }
+
+  const solids = {
+    /** An upright, round thing: a post, a trunk, a column. */
+    post(x, z, r, { y = -1, high = 9, stops = WALL | VIEW } = {}) {
+      return body(new PhysicsShapeCylinder(new Vector3(x, y, z), new Vector3(x, y + high, z), r, scene), stops);
+    },
+    /** Walls: [{ x, z, turn, hx, hz, y, high }], hx to the sides and hz to the front from the middle. */
+    walls(list, stops = WALL | VIEW) {
+      const all = new PhysicsShapeContainer(scene);
+      for (const { x, z, turn = 0, hx, hz, y = -1, high = 9 } of list) all.addChild(new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), new Vector3(hx * 2, high, hz * 2), scene), new Vector3(x, y + high / 2, z), Quaternion.RotationAxis(Vector3.Up(), turn));
+      return body(all, stops);
+    },
+    /** A model as it is, in one or many places: [Matrix]. */
+    model(mesh, places = [mesh.computeWorldMatrix(true)], stops = WALL | VIEW) {
+      const all = new PhysicsShapeContainer(scene);
+      const plain = mesh.clone("solid", null, true);
+      plain.position.setAll(0);
+      plain.scaling.setAll(1);
+      plain.rotationQuaternion = Quaternion.Identity();
+      if (plain.hasThinInstances) plain.thinInstanceSetBuffer("matrix", null);
+      const shape = new PhysicsShapeMesh(plain, scene);
+      plain.dispose();
+      for (const place of places) {
+        place.decompose(size, turned, at);
+        all.addChild(shape, at, turned, size);
+      }
+      return body(all, stops);
+    },
+    /** How much of a way is free, 0 to 1. what: which things count. */
+    free(a, b, what = VIEW) {
+      engine.raycastToRef(from.set(a.x, a.y, a.z), to.set(b.x, b.y, b.z), hit, { membership: ~0, collideWith: what });
+      return hit.hasHit ? clamp(hit.hitDistance / Math.max(Vector3.Distance(from, to), 1e-6), 0, 1) : 1;
+    },
+    /** How high the ground is below a point, or null. deep: m it may be further down. */
+    below(x, y, z, deep = 60) {
+      engine.raycastToRef(from.set(x, y, z), to.set(x, y - deep, z), hit, { membership: ~0, collideWith: GROUND });
+      return hit.hasHit ? hit.hitPointWorld.y : null;
+    },
+
+    /**
+     * Somebody who walks. r: m, how broad. Returns { ground, move }:
+     * move(pos, dt): pos is where they want to be, y counted from the ground. They get as far as the things around them allow, slide along walls,
+     * go up steps and slopes, and stand in the air when the ground ends. Returns pos.
+     */
+    walker(r, high = TALL) {
+      // Its foot hangs a step above the ground: what is lower does not stop it
+      const middle = STEP + Math.max(high - STEP, 2 * r) / 2;
+      const controller = new PhysicsCharacterController(new Vector3(0, middle, 0), { capsuleHeight: Math.max(high - STEP, 2 * r), capsuleRadius: r }, scene);
+      controller.maxSlopeCosine = 0.6;
+      const [last, way] = [new Vector3(NaN, NaN, NaN), new Vector3()];
+      const walker = {
+        ground: 0, // m, how high it is below them
+        move(pos, dt) {
+          const { x, z } = pos;
+          let feet = walker.ground + pos.y;
+          if (!(Math.hypot(x - last.x, z - last.z) < JUMPED)) {
+            // Put there: on the ground nearest to where they were told to stand
+            walker.ground = solids.below(x, feet + STEP + 1, z) ?? solids.below(x, 60, z, 200) ?? 0;
+            last.set(x, 0, z);
+            return pos;
+          }
+          if (dt <= 0) return pos;
+          way.set((x - last.x) / dt, 0, (z - last.z) / dt);
+          if (way.lengthSquared() > 1e-8) {
+            controller.setPosition(at.set(last.x, feet + middle, last.z));
+            controller.setVelocity(way);
+            controller.integrate(dt, FREE, Vector3.ZeroReadOnly);
+            const there = controller.getPosition();
+            [pos.x, pos.z] = [there.x, there.z];
+          }
+          const ground = solids.below(pos.x, feet + STEP + 0.05, pos.z);
+          if (ground === null) {
+            // Nothing there at all: the world ends here
+            [pos.x, pos.z] = [last.x, last.z];
+            return pos;
+          }
+          // On the ground they follow it up and down; in the air, or beyond an edge, it falls away under them
+          const stays = pos.y <= 1e-3 && feet - ground < STEP;
+          if (ground > feet) feet = ground;
+          pos.y = stays ? 0 : feet - ground;
+          walker.ground = ground;
+          last.set(pos.x, 0, pos.z);
+          return pos;
+        },
+        /** They are somewhere else from now on, and nothing was in between. */
+        put() {
+          last.x = NaN;
+        },
+      };
+      return walker;
+    },
+  };
+  return solids;
+}

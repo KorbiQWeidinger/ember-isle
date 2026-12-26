@@ -1,5 +1,5 @@
 // Adds a few lines of GLSL to one of Babylon's own materials, which keeps its light, shadows, haze and bones.
-import { MaterialPluginBase } from "./babylon.js";
+import { MaterialPluginBase, PBRMaterial, SerializationHelper } from "./babylon.js";
 
 const SIZE = { float: 1, vec2: 2, vec3: 3, vec4: 4 };
 
@@ -8,7 +8,8 @@ const PLACES = {
   vertex: { pars: "CUSTOM_VERTEX_DEFINITIONS", position: "CUSTOM_VERTEX_UPDATE_POSITION", normal: "CUSTOM_VERTEX_UPDATE_NORMAL", world: "CUSTOM_VERTEX_UPDATE_WORLDPOS", end: "CUSTOM_VERTEX_MAIN_END" },
   fragment: {
     pars: "CUSTOM_FRAGMENT_DEFINITIONS", begin: "CUSTOM_FRAGMENT_MAIN_BEGIN",
-    albedo: "CUSTOM_FRAGMENT_BEFORE_LIGHTS", // may change surfaceAlbedo; normalW and viewDirectionW are there
+    albedo: "CUSTOM_FRAGMENT_UPDATE_ALBEDO", // may change surfaceAlbedo; with a picture, albedoTexture and vAlbedoUV are there
+    facing: "CUSTOM_FRAGMENT_BEFORE_LIGHTS", // the same, a little later: normalW and viewDirectionW are there too
     rough: "CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS", // may change metallicRoughness.g; sees only what pars declares
     light: "CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION", // may change finalEmissive
   },
@@ -21,7 +22,7 @@ class Shade extends MaterialPluginBase {
     this._enable(true);
   }
   getClassName() {
-    return "Shade";
+    return `Shade ${this.name}`; // Babylon keeps one shader for each class and set of defines
   }
   prepareDefines(defines) {
     Object.assign(defines, this.flags);
@@ -57,9 +58,18 @@ export const uniform = (value, type = typeof value === "number" ? "float" : "vec
 
 /**
  * how: { uniforms: { name: uniform() }, pictures: { name: { value: texture } }, attributes: names, defines: { NAME: true },
- *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, rough, light } }
+ *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, facing, rough, light } }
+ * Materials that get the same name have to get the same lines.
  */
 export function shade(material, name, how) {
   new Shade(material, name, how);
   return material;
+}
+
+/** One more material like this one, with the same pictures but without what shade() has added. */
+export function twin(material, name) {
+  const copy = SerializationHelper.Instanciate(() => new PBRMaterial(name, material.getScene()), material);
+  copy.name = copy.id = name;
+  for (const key of ["albedoColor", "emissiveColor"]) copy[key] = material[key].clone();
+  return copy;
 }

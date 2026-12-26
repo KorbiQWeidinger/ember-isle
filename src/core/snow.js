@@ -2,7 +2,7 @@
 import { bake } from "../boss/pieces.js";
 import { Color3, Matrix, Vector3 } from "./babylon.js";
 import { colour } from "./numbers.js";
-import { shade, uniform } from "./shade.js";
+import { shade, twin, uniform } from "./shade.js";
 
 const FLAKE = { white: new Color3(1, 1, 1), ember: new Color3(0.9, 0.35, 0.1), shine: colour(0x5b7486), glow: new Color3(1.3, 0.42, 0.08) };
 /** Falling snow: small lumps of Meshy's snow puff, moved by the graphics card. They turn to embers in the morning. */
@@ -10,7 +10,7 @@ export function createSnow(scene, model) {
   const COUNT = 520;
   const uniforms = { snowTime: uniform(0), middle: uniform(new Vector3()), much: uniform(1), eye: uniform(new Vector3()) };
   const mesh = bake(scene, model);
-  const material = (mesh.material = mesh.material.clone("snow"));
+  const material = (mesh.material = twin(mesh.material, "snow"));
   shade(material, "snow", {
     uniforms,
     attributes: ["flake"],

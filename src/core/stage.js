@@ -12,6 +12,7 @@ import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
 import { clamp, rad } from "./numbers.js";
+import { meshesOf } from "./space.js";
 import "../boss/boss.css";
 
 const $ = (id) => document.getElementById(id);
@@ -85,10 +86,15 @@ export function createStage({ script, sees = 320, bloom = [0.42, 0.86], onLoad =
       const [root] = container.rootNodes;
       root.rotationQuaternion = null;
       if (set) stock.sort(container, set);
-      for (const material of container.materials) material.maxSimultaneousLights = 6;
+      // Babylon tells only the materials of the world when a light or the sky's glow comes or goes
+      for (const material of [...container.materials]) {
+        material.maxSimultaneousLights = 8;
+        container.materials.splice(container.materials.indexOf(material), 1);
+        scene.addMaterial(material);
+      }
       return {
         root, container,
-        meshes: root.getChildMeshes().filter((mesh) => mesh.getTotalVertices()),
+        meshes: meshesOf(root),
         moves: container.animationGroups,
         put() {
           container.addAllToScene();

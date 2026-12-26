@@ -1,0 +1,73 @@
+// Things in the world: finding them in a model, copying them, and saying where they are.
+import { Quaternion, TransformNode, Vector3 } from "./babylon.js";
+
+const ONE = Vector3.One();
+const [parentTurn, unused] = [new Quaternion(), new Vector3()];
+
+/** An empty thing that holds others. */
+export function holder(name, scene, ...inside) {
+  const node = new TransformNode(name, scene);
+  for (const one of inside) one.parent = node;
+  return node;
+}
+/** The first node with this name in a model, or whose name fits a pattern. */
+export const find = (root, name) => root.getDescendants(false).find((node) => (typeof name === "string" ? node.name === name : name.test(node.name))) ?? null;
+/** Everything of a model that can be seen. */
+export const meshesOf = (root) => [root, ...root.getDescendants(false)].filter((node) => node.getTotalVertices?.());
+/** One more of a model without joints. It shares its shape and its pictures. */
+export function copyOf(model, parent = null) {
+  const copy = model.clone(model.name, parent);
+  copy.setEnabled(true);
+  return copy;
+}
+/** Where a node is in the world, now. */
+export function whereIs(node, into) {
+  node.computeWorldMatrix(true).getTranslationToRef(into);
+  return into;
+}
+/** A point of a node, in the world. */
+export const inWorld = (node, x, y, z, into) => Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, node.computeWorldMatrix(true), into);
+/** How a node is turned in the world. */
+export function turnOf(node, into) {
+  node.computeWorldMatrix(true).decompose(unused, into);
+  return into;
+}
+/** Turns a node round an axis of the world, on top of how it already lies. */
+export function turnRound(node, axis, angle) {
+  turnOf(node.parent, parentTurn).conjugateInPlace();
+  const own = axis.applyRotationQuaternion(parentTurn);
+  node.rotationQuaternion = Quaternion.RotationAxis(own, angle).multiply(node.rotationQuaternion);
+}
+/** Sees that a whole model lies where its joints say, before something is read from it. */
+export function settle(root) {
+  root.computeWorldMatrix(true);
+  for (const node of root.getDescendants(false)) {
+    node.markAsDirty();
+    node.computeWorldMatrix();
+  }
+}
+/** The corners of the box around a model, in the world: { min, max }. */
+export function boxOf(root) {
+  settle(root);
+  const [min, max] = [ONE.scale(Infinity), ONE.scale(-Infinity)];
+  const at = new Vector3();
+  for (const mesh of meshesOf(root)) {
+    const { minimum, maximum } = mesh.getBoundingInfo();
+    for (let i = 0; i < 8; i++) {
+      Vector3.TransformCoordinatesFromFloatsToRef(i & 1 ? maximum.x : minimum.x, i & 2 ? maximum.y : minimum.y, i & 4 ? maximum.z : minimum.z, mesh.getWorldMatrix(), at);
+      min.minimizeInPlace(at);
+      max.maximizeInPlace(at);
+    }
+  }
+  return { min, max };
+}
+
+/** Shows or hides a node with all that hangs on it. */
+export const show = (node, on) => node.isEnabled(false) !== Boolean(on) && node.setEnabled(Boolean(on));
+/** A mesh that is drawn in many places at once. places: [Matrix],. */
+export function many(mesh, places) {
+  const numbers = new Float32Array(places.length * 16);
+  places.forEach((matrix, i) => matrix.copyToArray(numbers, i * 16));
+  mesh.thinInstanceSetBuffer("matrix", numbers, 16, true);
+  return mesh;
+}

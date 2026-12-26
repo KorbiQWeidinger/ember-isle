@@ -2,7 +2,7 @@
 // Whoever wants to show one says so again in every frame with put(); emit() lets one fly by itself.
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
 import { between, clamp, colour, lerp, smoothstep } from "../core/numbers.js";
-import { shade, uniform } from "../core/shade.js";
+import { shade, twin, uniform } from "../core/shade.js";
 
 const rand = (a = 1, b) => (b === undefined ? between(0, a) : between(a, b));
 
@@ -45,7 +45,7 @@ export function createPieces(scene, models, light) {
   const sets = {};
   for (const [name, { most, fire, still, puff, as }] of Object.entries(KINDS)) {
     const mesh = bake(scene, models[as ?? name], name.includes("shard"));
-    const material = (mesh.material = mesh.material.clone(name));
+    const material = (mesh.material = twin(mesh.material, name));
     if (fire && !still) {
       // A flame is its own light. The lamp of a fire bowl stands in the middle of its flames and would burn their tips white
       Object.assign(material, { unlit: true, emissiveTexture: null, albedoColor: new Color3(1.4, 1.4, 1.4) });
