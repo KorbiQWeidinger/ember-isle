@@ -1,16 +1,18 @@
 // Tries the arrows without a picture: do they meet what they should, at any frame rate? usage: node tools/items/arrows.mjs
-import * as THREE from "three";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js";
+import { Scene, TransformNode, Vector3 } from "../../src/core/babylon.js";
 import { createArrows, meets } from "../../src/items/arrows.js";
 
 let failed = 0;
 const is = (name, ok) => (console.log(ok ? "ok  " : "FAIL", name), (failed += !ok));
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const V = (x, y, z) => new Vector3(x, y, z);
 const nothing = () => {};
+const scene = new Scene(new NullEngine());
 
 function world({ wall = () => 1, bowls = [] } = {}) {
   const heard = [];
   const arrows = createArrows({
-    scene: new THREE.Scene(), model: new THREE.Group(), place: { bowls, clearView: wall },
+    light: { shade: nothing }, model: { root: new TransformNode("arrow", scene) }, place: { bowls, clearView: wall },
     fx: { scorch: nothing, burst: nothing, flash: nothing, particles: { emit: nothing } }, sound: { play: (name) => heard.push(name) },
   });
   return { arrows, heard };
@@ -49,7 +51,7 @@ for (const fps of [20, 60, 120]) {
     fly(arrows, foe, fps, 0.6 + n * 0.11);
     const from = V(0, 1.1, 0);
     const { x, y, z } = foe.targets()[1];
-    const dir = V(x, y, z).sub(from).normalize();
+    const dir = V(x, y, z).subtract(from).normalize();
     arrows.shoot(from, dir, { after: arrows.aim(from, dir, foe) });
     fly(arrows, foe, fps, 2);
     hits += foe.shots.length === 1;

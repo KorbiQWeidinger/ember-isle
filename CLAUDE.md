@@ -32,7 +32,8 @@ Korbi: "There should not be changes in two places - so avoid duplicating logic!"
 1. **Look for it before you build it.** If something like it exists anywhere in `src/`, use that and extend it. Nobody writes a second version,
    not for one page, not "for now". What two pages need moves into a shared file in the same change.
 2. **Where shared things live.** `src/core/`: `stage.js` (graphics card, picture, loading, clock), `play.js` (one moment of the game: her blows, menu,
-   effects, sounds around her), `things.js` (what she carries), `camera.js`, `light.js`, `snow.js`, `fade.js`, `telling.js` (how stories run), `page/` (what
+   effects, sounds around her), `things.js` (what she carries), `camera.js`, `light.js`, `snow.js`, `fade.js`, `walk.js` (walking and walls, by Babylon.js's physics), `space.js` (copies and parts of models),
+   `babylon.js` (the one place that imports the engine), `telling.js` (how stories run), `page/` (what
    the HTML pages have in common). `src/boss/` also holds shared parts from when there was only the fight: `player.js`, `cast.js`, `foe.js`, `effects.js`, `hit.js`,
    `sound.js`, `stock.js` and more. `src/items/` and `src/menu/` are shared too.
 3. **A page keeps only what is its own**: its place, people, enemies and story. `src/town/main.js` and `src/boss/main.js` hand that to `createPlay` as `part`.

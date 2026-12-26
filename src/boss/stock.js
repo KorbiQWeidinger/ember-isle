@@ -1,10 +1,12 @@
 // The pictures of the fight. Unpacked they take over a gigabyte, more than a phone gives to one page. So a model keeps
 // its pictures packed, as they came from the server. They are unpacked one at a time, handed to the graphics card and
 // let go, and only those of the chapters that are near are there. Their quality stays as it is.
-import * as THREE from "three";
+import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
+import { RawTexture, Texture } from "../core/babylon.js";
 
-const WRAP = { 10497: THREE.RepeatWrapping, 33071: THREE.ClampToEdgeWrapping, 33648: THREE.MirroredRepeatWrapping };
+const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
 const PLAIN = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
+const PACKED = "EXT_texture_webp";
 const PAUSE = 60; // ms between two pictures during play, so that no picture of the game waits for more than one
 
 async function unpack(blob, flip) {
@@ -22,12 +24,11 @@ async function unpack(blob, flip) {
 
 /** Calls fn with the unpacked picture of a texture as soon as it is there for the first time. */
 export function whenSeen(texture, fn) {
-  if (texture.image?.width) fn(texture.image);
-  else (texture.userData.seen ??= []).push(fn);
+  ((texture.metadata ??= {}).seen ??= []).push(fn);
 }
 
 /** The pictures come and go in sets, one for each part of the game. What is in no set stays. */
-export function createStock(renderer) {
+export function createStock(scene) {
   const all = new Map(); // texture -> { blob, set, here }
   let near = new Set(); // sets that should be there
   const kept = new Set(); // sets that stay from now on
@@ -38,20 +39,32 @@ export function createStock(renderer) {
   let carried = []; // the sets of what she holds or looks at
   let working = null;
 
-  function keep(texture, blob, set = "always") {
+  // Babylon does not draw a thing at all while one of its pictures is away. So each has a single dot until its own is there
+  const dot = RawTexture.CreateRGBATexture(Uint8Array.of(128, 128, 255, 255), 1, 1, scene, false).getInternalTexture();
+  function empty(texture) {
+    texture.releaseInternalTexture();
+    dot.incrementReferences();
+    texture._texture = dot;
+  }
+
+  /** A texture whose picture is still packed. turned: it is upside down, as pictures are that belong to no model. */
+  function keep(blob, { set = "always", turned = false, colour = true, wrap = [] } = {}) {
+    const texture = new Texture(null, scene, { invertY: turned, useSRGBBuffer: colour });
+    texture.gammaSpace = false; // the graphics card itself turns colours into light
+    texture.isBlocking = false;
+    empty(texture);
+    [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
     all.set(texture, { blob, set, here: false });
     return texture;
   }
   const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
 
   async function bring(texture, one) {
-    const image = await unpack(one.blob, texture.flipY);
-    for (const fn of texture.userData.seen ?? []) fn(image);
-    delete texture.userData.seen;
+    const image = await unpack(one.blob, texture.invertY);
+    for (const fn of texture.metadata?.seen ?? []) fn(image);
+    if (texture.metadata) texture.metadata.seen = [];
     if (wanted(one)) {
-      texture.source.data = image;
-      texture.needsUpdate = true;
-      renderer.initTexture(texture);
+      texture.updateURL(`data:picture-${texture.uniqueId}`, image);
       one.here = true;
       one.bytes = (image.width * image.height * 4 * 4) / 3; // on the graphics card, smaller levels included
     }
@@ -77,9 +90,7 @@ export function createStock(renderer) {
   function clear() {
     for (const [texture, one] of all) {
       if (!one.here || wanted(one)) continue;
-      texture.dispose();
-      texture.source.data = null;
-      texture.version = 0;
+      empty(texture);
       one.here = false;
     }
   }
@@ -88,34 +99,35 @@ export function createStock(renderer) {
     return working;
   }
 
+  // Takes the pictures out of a model without unpacking them, instead of the loader's own way
+  unregisterGLTFExtension(PACKED);
+  registerGLTFExtension(PACKED, true, (loader) => ({
+    name: PACKED,
+    enabled: true,
+    dispose() {},
+    async _loadTextureAsync(context, texture, assign) {
+      const { images, samplers } = loader.gltf;
+      const image = images[texture.extensions?.[PACKED]?.source ?? texture.source];
+      const { wrapS, wrapT } = samplers?.[texture.sampler] ?? {};
+      const data = await loader.loadImageAsync(`/images/${image.index}`, image);
+      const colour = !texture._textureInfo.nonColorData;
+      // A picture that several materials share is unpacked only once
+      const mine = ((texture.shared ??= {})[colour] ??= keep(new Blob([data], { type: image.mimeType }), { colour, wrap: [wrapS, wrapT] }));
+      assign(mine);
+      return mine;
+    },
+  }));
+
   return {
-    /** For GLTFLoader.register(): takes the pictures out of a model without unpacking them. */
-    plugin: (parser) => ({
-      name: "EXT_texture_webp", // instead of the loader's own
-      async loadTexture(index) {
-        const { json } = parser;
-        const { sampler, source, extensions } = json.textures[index];
-        const { bufferView, mimeType } = json.images[extensions?.EXT_texture_webp?.source ?? source];
-        const { wrapS, wrapT } = json.samplers?.[sampler] ?? {};
-        const texture = new THREE.Texture();
-        texture.flipY = false;
-        texture.wrapS = WRAP[wrapS] ?? THREE.RepeatWrapping;
-        texture.wrapT = WRAP[wrapT] ?? THREE.RepeatWrapping;
-        parser.associations.set(texture, { textures: index });
-        return keep(texture, new Blob([await parser.getDependency("bufferView", bufferView)], { type: mimeType }));
-      },
-    }),
     /** A picture of its own. */
-    async picture(address, set) {
+    async picture(address, how) {
       const answer = await fetch(address);
       if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-      return keep(new THREE.Texture(), await answer.blob(), set);
+      return keep(await answer.blob(), how);
     },
-    /** Says to which set the pictures of a model belong. */
-    sort(root, set) {
-      root.traverse((o) => {
-        for (const material of [o.material ?? []].flat()) for (const value of Object.values(material)) if (all.has(value)) all.get(value).set = set;
-      });
+    /** Says to which set the pictures of a model belong. container: a loaded file. */
+    sort(container, set) {
+      for (const material of container.materials) for (const texture of material.getActiveTextures()) if (all.has(texture)) all.get(texture).set = set;
     },
     /** These sets are needed now or soon, all others go. step: called after each picture. Returns a promise of all being there. */
     want(sets, step) {

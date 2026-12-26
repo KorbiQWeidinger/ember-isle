@@ -1,10 +1,10 @@
 // What all three enemies share. What they do is written as routines (generators): each `yield` waits for the next frame.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { between as rand, clamp, wrap } from "../core/numbers.js";
+import { show } from "../core/space.js";
 import { FIRE, ICE } from "./effects.js";
 
-const { clamp } = THREE.MathUtils;
-export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-export const rand = (a, b) => a + Math.random() * (b - a);
+export { rand, wrap };
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 /**
@@ -14,14 +14,15 @@ export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 export function createFoe(game, cast, { radius, health, armour, high, reel = 4, brain, onHurt, onDown }) {
   const { player, fx, sound, place } = game;
   const { actor, skin, moves } = cast;
-  const pos = new THREE.Vector3();
+  const pos = new Vector3();
   let routine = null;
   let steady = 0; // s until he can stumble again
   let left = health;
   let shown = 0;
   let taken = 0; // in this opening
   let rock = { x: 0, z: 0, vx: 0, vz: 0 };
-  const spot = new THREE.Vector3();
+  const spot = new Vector3();
+  const walker = place.walker(radius, high, true);
 
   const foe = {
     cast, actor, skin, moves, pos, radius, high,
@@ -37,7 +38,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
     get wounds() {
       return 1 - left / health;
     },
-    solid: () => (actor.root.visible ? [{ x: pos.x, z: pos.z, r: radius * 0.75 }] : []),
+    solid: () => (actor.seen ? [{ x: pos.x, z: pos.z, r: radius * 0.75 }] : []),
 
     /** keep: the share of his wounds that stays, when she tries again. */
     reset({ x, z, heading = 0, y = 0, keep = 0 }) {
@@ -48,7 +49,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       routine = null;
       actor.stop(0);
       skin.ember.value = skin.gone.value = 0;
-      actor.root.visible = true;
+      actor.seen = true;
     },
     /** Starts to fight. */
     start() {
@@ -93,7 +94,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       return Math.abs(off);
     },
     /** A point in front of him: m to his left, m ahead. */
-    point: (side, ahead, y = 0) => new THREE.Vector3(pos.x + Math.cos(foe.heading) * side + Math.sin(foe.heading) * ahead, y, pos.z - Math.sin(foe.heading) * side + Math.cos(foe.heading) * ahead),
+    point: (side, ahead, y = 0) => new Vector3(pos.x + Math.cos(foe.heading) * side + Math.sin(foe.heading) * ahead, y, pos.z - Math.sin(foe.heading) * side + Math.cos(foe.heading) * ahead),
     *wait(seconds, each) {
       for (let t = 0; t < seconds; t += foe.dt) {
         each?.(t / seconds, t);
@@ -166,26 +167,27 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       if (routine?.next().done) routine = foe.alive ? brain(foe) : null;
       pos.x += Math.sin(foe.heading) * foe.speed * dt;
       pos.z += Math.cos(foe.heading) * foe.speed * dt;
-      if (foe.alive && !foe.flying) place.keepInside(pos, radius);
+      if (foe.alive && !foe.flying) walker.move(pos, dt);
+      else walker.put(place.floor?.(pos.x, pos.z));
       // He rocks away from a blow.
       rock.vx += (-rock.x * 160 - rock.vx * 13) * dt;
       rock.vz += (-rock.z * 160 - rock.vz * 13) * dt;
       rock.x += rock.vx * dt;
       rock.z += rock.vz * dt;
       const { root } = actor;
-      root.position.copy(pos);
-      root.position.y += place.floor?.(pos.x, pos.z) ?? 0;
-      root.rotation.set(rock.z * 0.5, foe.heading, -rock.x * 0.5, "YXZ");
+      root.position.copyFrom(pos);
+      root.position.y += foe.alive && !foe.flying ? walker.ground : (place.floor?.(pos.x, pos.z) ?? 0);
+      root.rotation.set(rock.z * 0.5, foe.heading, -rock.x * 0.5);
       const want = foe.ember ?? foe.wounds;
       shown += (want - shown) * Math.min(1, dt * 7);
       skin.ember.value = shown < 0.004 ? 0 : shown;
       skin.flash.value *= Math.exp(-dt * 8);
       // Inside flames or ice it shrinks away or grows out of them
-      actor.model.visible = skin.gone.value < 0.97;
-      root.scale.setScalar(1 - 0.75 * skin.gone.value);
+      show(actor.model, skin.gone.value < 0.97);
+      root.scaling.setAll(1 - 0.75 * skin.gone.value);
       cast.update(dt, foe.speed);
       // He smokes where the fire has taken hold.
-      if (shown > 0.05 && root.visible && Math.random() < dt * 14 * shown) {
+      if (shown > 0.05 && actor.seen && Math.random() < dt * 14 * shown) {
         spot.set(pos.x + rand(-1, 1) * radius * 0.6, pos.y + rand(0.2, 0.9) * high, pos.z + rand(-1, 1) * radius * 0.6);
         fx.particles.emit(0, spot.x, spot.y, spot.z, rand(-0.3, 0.3), rand(0.5, 1.4), rand(-0.3, 0.3), rand(0.012, 0.03), rand(0.6, 1.3), FIRE, { drag: 0.5 });
       }
@@ -266,7 +268,7 @@ export function createHazards({ player, fx, sound, shake }) {
     shard(shard, aim, { speed = 14, foe, onReturn }) {
       let life = 2.2;
       let back = false;
-      shard.dir.copy(aim);
+      shard.dir.copyFrom(aim);
       const burst = () => {
         fx.burst(shard.pos, 14, 2.6, back ? FIRE : ICE);
         fx.mist(shard.pos, 4, 0.8, 0.25);
@@ -274,7 +276,7 @@ export function createHazards({ player, fx, sound, shake }) {
       };
       add((dt) => {
         life -= dt;
-        shard.pos.addScaledVector(shard.dir, speed * (back ? 1.5 : 1) * dt);
+        shard.dir.scaleAndAddToRef(speed * (back ? 1.5 : 1) * dt, shard.pos);
         if (Math.random() < dt * 60) fx.particles.emit(0, shard.pos.x, shard.pos.y, shard.pos.z, 0, 0, 0, 0.03, 0.35, back ? FIRE : ICE);
         if (back) {
           if (Math.hypot(foe.pos.x - shard.pos.x, foe.pos.z - shard.pos.z) < foe.radius + 0.4) {

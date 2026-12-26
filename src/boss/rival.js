@@ -1,5 +1,5 @@
 // The rival with her staff. She keeps her distance, throws ice and glides away when one gets too close for too long.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
 import { ICE } from "./effects.js";
 import { createFoe, pick, rand, wrap } from "./foe.js";
 
@@ -14,7 +14,7 @@ export function createRival(game, cast, { onDown }) {
   let sore = 0; // what she has taken in this opening
   let tired = 0; // attacks since her last rest
 
-  const staffHead = (foe) => cast.staff?.point(1.0, new THREE.Vector3()) ?? foe.point(0.3, 0.4, 1.7);
+  const staffHead = (foe) => cast.staff?.point(1.0, new Vector3()) ?? foe.point(0.3, 0.4, 1.7);
 
   /** Three shards gather around the staff and fly one by one. The shield can throw them back. */
   function* shards(foe, count = 3) {
@@ -38,10 +38,10 @@ export function createRival(game, cast, { onDown }) {
         settle((t += foe.dt));
       });
       for (const s of made) {
-        const far = s.pos.distanceTo(player.pos);
+        const far = Vector3.Distance(s.pos, player.pos);
         const lead = (far / 14) * 0.55;
         const { x, z } = player.drift;
-        const aim = new THREE.Vector3(player.pos.x + x * lead - s.pos.x, player.pos.y * 0.5 + 0.75 - s.pos.y, player.pos.z + z * lead - s.pos.z).normalize();
+        const aim = new Vector3(player.pos.x + x * lead - s.pos.x, player.pos.y * 0.5 + 0.75 - s.pos.y, player.pos.z + z * lead - s.pos.z).normalize();
         s.gone = true;
         sound.play("ice-shard", { at: s.pos, gap: 0 });
         hazards.shard(s, aim, {

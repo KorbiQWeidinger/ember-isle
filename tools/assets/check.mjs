@@ -6,10 +6,17 @@ import { extname, join, resolve } from "node:path";
 /** Home-made things from before the rule that still wait for a Meshy piece. This number only ever goes down. */
 const OLD = 6;
 
-const ASSET = new Set(".glb .gltf .fbx .obj .stl .ply .usdz .png .jpg .jpeg .webp .avif .gif .svg .ktx2 .basis .hdr .exr .mp4 .webm".split(" "));
+const ASSET = new Set(".glb .gltf .fbx .obj .stl .ply .usdz .png .jpg .jpeg .webp .avif .gif .svg .ktx2 .basis .hdr .exr .env .dds .mp4 .webm".split(" "));
 const CODE = new Set([".js", ".mjs", ".ts", ".jsx", ".tsx", ".html"]);
 const SKIP = new Set(["node_modules", "dist", "tools", "docs", "assets"]); // not part of the site
-const SHAPE = /\bnew\s+(?:\w+\.)?(\w*(?:Geometry|CanvasTexture|DataTexture|OffscreenCanvas))\s*\(|createElement\(\s*["'`](canvas)["'`]/g;
+/** Shapes and pictures made by code, in Three.js (the dressing room) and in Babylon.js. */
+const SHAPE = new RegExp([
+  String.raw`\bnew\s+(?:\w+\.)?(\w*(?:Geometry|VertexData|CanvasTexture|DataTexture|DynamicTexture|RawTexture|OffscreenCanvas))\s*\(`,
+  String.raw`\bnew\s+(Mesh)\s*\(`,
+  String.raw`\b(RawTexture|VertexData|MeshBuilder|Mesh)\.Create\w+\s*\(`,
+  String.raw`(?<![\w.])(Create(?:Tiled|Dashed|Greased|Ico|Geodesic|Torus)?(?:Box|Sphere|Goldberg|Polyhedron|Cylinder|Capsule|Torus|Knot|Disc|Plane|Ground\w*|Lathe|Ribbon|Tube|Extru\w+|Polygon\w*|Line\w*|Decal|Text))\s*\(`,
+  "createElement\\(\\s*[\"'`](canvas)[\"'`]",
+].join("|"), "g");
 const PURPOSES = ["carrier", "effect", "unseen", "old"];
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../.."));
@@ -42,6 +49,11 @@ for (const name of existsSync(folder) ? readdirSync(folder).filter((file) => fil
       if (!existsSync(join(root, file))) notes.push(`assets/${name}: ${file} is gone, take it off the list`);
     }
   }
+  // Light is no thing to look at: a measured glow around everything, which only shines back from Meshy's surfaces
+  for (const { file, why } of list.light ?? []) {
+    if (!/\.(env|hdr|exr)$/.test(file) || !filled(why)) problems.push(`assets/${name}: ${file}: "light" is for .env, .hdr and .exr, with a "why"`);
+    else listed.add(file);
+  }
   for (const { file, shape, count, as, why } of list.code ?? []) {
     const label = `assets/${name}: ${shape} in ${file}`;
     if (!PURPOSES.includes(as)) problems.push(`${label}: "as" has to be one of ${PURPOSES.join(", ")}`);
@@ -61,8 +73,8 @@ for (const file of files) {
   if (ASSET.has(kind) && !listed.has(file)) problems.push(`${file}: on no list in assets/. Which picture and which Meshy order is it from?`);
   if (!CODE.has(kind)) continue;
   const found = new Map();
-  for (const [, shape, canvas] of readFileSync(join(root, file), "utf8").matchAll(SHAPE)) {
-    const name = shape ?? canvas;
+  for (const [, ...kinds] of readFileSync(join(root, file), "utf8").matchAll(SHAPE)) {
+    const name = kinds.find(Boolean);
     found.set(name, (found.get(name) ?? 0) + 1);
   }
   for (const [shape, count] of found) {

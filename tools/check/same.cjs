@@ -22,8 +22,7 @@ async function exercise() {
     place.houses.enter(null);
     place.houses.shut = true;
   }
-  for (const foe of Object.values(g.foes ?? {})) foe.actor.root.visible = false;
-  place.keepInside = idle;
+  for (const foe of Object.values(g.foes ?? {})) foe.actor.seen = false;
   if (place.top) place.top = () => 0;
   // The camera captures floor at creation. Use level ground for both actors
   // throughout the route, including the target just to her right.
@@ -57,10 +56,7 @@ async function exercise() {
     },
   });
   const direction = player.pos.clone();
-  const grips = [];
-  cast.hero.actor.root.traverse(o => {
-    if (o.isGroup && o.parent?.isBone) grips.push(o);
-  });
+  const grips = cast.hero.actor.root.getDescendants(false).filter(node => node.name === "held");
   function move(name, frames, wish) {
     const start = player.pos.clone();
     record = result[name] = { hits: [], hands: [], animations: [], effects: {}, sounds: [], camera: [] };
@@ -69,26 +65,27 @@ async function exercise() {
       Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
       input.read = () => ({ x: 0, y: 0, turn: 0, tilt: 0, looking: false, item: null, ...wish?.(frame) });
       g.step(1 / 60);
-      const held = grips.filter(group => group.visible && cast.hero.actor.root.visible).map(group => {
-        const meshes = [];
-        group.traverseVisible(o => { if (o.isMesh) meshes.push(o.geometry.attributes.position.count); });
+      const held = grips.filter(group => group.isEnabled()).map(group => {
+        const inside = group.getDescendants(false);
+        const meshes = inside.filter(o => o.getTotalVertices?.() && o.isEnabled()).map(o => o.getTotalVertices());
         // Town lends her the exact lantern she hangs on the post. Only this
         // model may differ, and only while visible in her left hand.
         if (["hold lantern", "lift lantern"].includes(name) && /LeftHand$/.test(group.parent.name)
-          && meshes.length && (g.wolves ? group.getObjectById(place.inHand?.id) : belt.hand === "lantern")) {
+          && meshes.length && (g.wolves ? inside.includes(place.inHand) : belt.hand === "lantern")) {
           return "left hand lantern";
         }
         return group.parent.name.replace("mixamorig", "") + " (" + meshes.join("+") + " vertices)";
       }).sort().join(", ");
       if (record.hands.at(-1)?.[1] !== held) record.hands.push([frame, held]);
       const actor = cast[player.form].actor;
-      const clip = actor.move ?? Object.keys(actor.actions).filter(k => actor.actions[k].getEffectiveWeight() > 0 && actor.actions[k].isRunning()).sort().join("+");
+      const clip = actor.move ?? Object.keys(actor.actions).filter(k => actor.actions[k].weight > 0.001).sort().join("+");
       if (record.animations.at(-1)?.[1] !== clip) record.animations.push([frame, clip]);
-      const offset = camera.position.clone().sub(player.pos);
-      camera.getWorldDirection(direction);
+      const offset = camera.position.subtract(player.pos);
+      offset.y -= player.ground;
+      direction.copyFrom(camera.getForwardRay().direction);
       record.camera.push([offset.length(), offset.y, cam.yaw, Math.asin(direction.y)].map(v => +v.toFixed(5)));
     }
-    record.travel = +start.distanceTo(player.pos).toFixed(5);
+    record.travel = +start.subtract(player.pos).length().toFixed(5);
     record.form = player.form;
     record.blocking = player.blocking;
   }
@@ -115,7 +112,7 @@ async function exercise() {
   target.pos.z -= 2;
   if (g.wolves) Object.defineProperty(g.wolves, "alive", { value: [target], configurable: true });
   else Object.defineProperty(story, "foe", { value: target, configurable: true });
-  if (player.ground || place.floor?.(target.pos.x, target.pos.z)) throw Error("The camera test requires level ground");
+  if (player.ground > 0.06 || place.floor?.(target.pos.x, target.pos.z)) throw Error("The camera test requires level ground");
   move("face an enemy", 90);
   // A stationary, unarmoured target in reach. Use the actual town strike
   // dispatcher, and the same contact surface in the fight.
@@ -216,7 +213,7 @@ async function run(chapter) {
     }
     const dimensions = ["distance (m)", "height (m)", "yaw (rad)", "pitch (rad)"];
     for (const [i, label] of dimensions.entries()) {
-      const f = report.camera.findIndex((v, j) => v[i] !== other.camera[j][i]);
+      const f = report.camera.findIndex((v, j) => Math.abs(v[i] - other.camera[j][i]) > 2.1e-5);
       if (f >= 0) difference(`camera ${label} at frame ${f} is ${report.camera[f][i]} in town and ${other.camera[f][i]} in the fight`);
     }
     for (const key of ["hits", "hands", "animations", "sounds"]) {

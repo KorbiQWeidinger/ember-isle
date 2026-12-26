@@ -1,11 +1,13 @@
 // The evening at the temple, from the first step to the morning. Written as one routine per chapter: each `yield` waits for the next frame.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { clamp, past, smoothstep } from "../core/numbers.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "./effects.js";
 import { GATE, HALL } from "./place.js";
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const { smoothstep, clamp } = THREE.MathUtils;
+const V = (x, y, z) => new Vector3(x, y, z);
+/** The same place at another height. */
+const atHeight = ({ x, z }, y) => V(x, y, z);
 const START = { x: 0, z: 21, turn: Math.PI };
 const GUARD = { x: 0, z: 5.5, heading: 0 };
 const KEPT = 0.5; // of an enemy's wounds stay when she has to try again
@@ -45,7 +47,7 @@ export function createStory(game, { golem, rival, dragon }) {
   function show({ court, hall }) {
     place.show("court", court);
     place.show("hall", hall);
-    golem.actor.root.visible = court && !gone;
+    golem.actor.seen = court && !gone;
   }
   /** The freed golem goes his way: past her, across the court and down the stairs. */
   function* leave(side) {
@@ -56,7 +58,7 @@ export function createStory(game, { golem, rival, dragon }) {
       }, { most: 14, to: { x, z } });
     }
     gone = true;
-    golem.actor.root.visible = false;
+    golem.actor.seen = false;
     if (chapter === "rival" && !foe) stock.want(["fox", "court", "hall", "throne", "rival"]);
   }
 
@@ -70,9 +72,9 @@ export function createStory(game, { golem, rival, dragon }) {
     golem.dark = true;
     golem.actor.play("kneel", { hold: true, from: golem.actor.length("kneel") - 0.05, fade: 0.01 });
     rival.reset({ ...DAIS });
-    rival.actor.root.visible = false;
+    rival.actor.seen = false;
     dragon.reset({ x: HALL.x, z: HALL.z });
-    dragon.actor.root.visible = false;
+    dragon.actor.seen = false;
   }
   const CHAPTERS = {
     *golem({ again = false }) {
@@ -137,7 +139,7 @@ export function createStory(game, { golem, rival, dragon }) {
       // He gets up, turns to her and thanks her
       const out = V(side * 0.55, 0, 0.84).normalize();
       player.place(him.x + out.x * 2.9, him.z + out.z * 2.9, Math.atan2(-out.x, -out.z));
-      cam.show({ from: him.clone().addScaledVector(out, 5.4).add(V(out.z * 2.4, 1.5, -out.x * 2.4)), at: him.clone().addScaledVector(out, 0.8).setY(1.6), rate: 0.4 }, true);
+      cam.show({ from: past(him, out, 5.4, V(out.z * 2.4, 1.5, -out.x * 2.4), 1), at: atHeight(past(him, out, 0.8), 1.6), rate: 0.4 }, true);
       const up = golem.actor.play("rise", { rate: 1.15, fade: 0.2, out: 0.5 }) || 1;
       yield* wait(up, () => golem.turn(1.6));
       const bow = golem.actor.play("thanks", { fade: 0.35, out: 0.5 });
@@ -152,16 +154,16 @@ export function createStory(game, { golem, rival, dragon }) {
       show({ court: true, hall: true });
       // Over her shoulder: all of her, and him on his way to the gate
       const her = V(player.pos.x, 0, player.pos.z);
-      const back = her.clone().sub(V(0, 0, GATE.z)).normalize();
+      const back = her.subtract(V(0, 0, GATE.z)).normalize();
       const beside = player.pos.x > 0 ? -1 : 1; // the way there is more room
-      cam.show({ from: her.clone().addScaledVector(back, 4.8).add(V(back.z * 1.7 * beside, 2.1, -back.x * 1.7 * beside)), at: V(her.x * 0.35, 1.35, her.z * 0.35), rate: 1.3 });
+      cam.show({ from: past(her, back, 4.8, V(back.z * 1.7 * beside, 2.1, -back.x * 1.7 * beside), 1), at: V(her.x * 0.35, 1.35, her.z * 0.35), rate: 1.3 });
       player.heading = Math.atan2(-back.x, -back.z);
       const { hit = 1, from: starts = 1.3, to: ends = 4.9, end = 5.2, reach = 1.36, pace = 0.5, ramp = 0.4 } = golem.cast.push ?? {};
       const stand = GATE.z + 0.15 + reach; // his hands lie on the leaves
       yield* golem.go(1.75, 2, () => Math.hypot(golem.pos.x, golem.pos.z - stand) < 0.2, { most: 9, to: { x: 0, z: stand } });
       while (golem.turn(2.2, Math.PI) > 0.04) yield;
       const stood = golem.pos.clone();
-      yield* wait(0.3, (k) => golem.pos.lerpVectors(stood, V(0, 0, stand), k));
+      yield* wait(0.3, (k) => Vector3.LerpToRef(stood, V(0, 0, stand), k, golem.pos));
       golem.actor.play("push", { fade: 0.3, out: 0.6 });
       yield* wait(hit);
       sound.play("golem-push", { at: golem.pos });
@@ -197,7 +199,7 @@ export function createStory(game, { golem, rival, dragon }) {
       if (again) {
         gone = true;
         dragon.reset({ x: HALL.x, z: HALL.z });
-        dragon.actor.root.visible = false;
+        dragon.actor.seen = false;
         player.place(0, HALL.z + 7, Math.PI);
         cam.place(player);
         show({ court: false, hall: true });
@@ -207,7 +209,7 @@ export function createStory(game, { golem, rival, dragon }) {
       place.dawn = 0;
       rival.reset(again ? { x: 0, z: HALL.z - 5, keep: KEPT } : { ...DAIS });
       rival.skin.gone.value = 0;
-      rival.actor.root.visible = stock.has("rival");
+      rival.actor.seen = stock.has("rival");
       foe = rival;
       sound.play("gate-shut", { at: V(0, 2, -3) });
       yield* wait(0.5, (k) => place.swing(1 - k * k));
@@ -220,11 +222,11 @@ export function createStory(game, { golem, rival, dragon }) {
         Object.assign(bowl, { wants: 1, warmth: 1 });
         sound.play("fire-bowl-light", { at: V(bowl.x, 1, bowl.z), gap: 0, volume: i ? 0.6 : 1 });
       }
-      if (!rival.actor.root.visible) {
+      if (!rival.actor.seen) {
         // She ran ahead of the pictures: her rival comes out of the cold
         yield* there("rival");
         rival.skin.gone.value = 1;
-        rival.actor.root.visible = true;
+        rival.actor.seen = true;
         const cold = rival.pos.clone();
         fx.mist(cold, 40, 2, 0.8);
         fx.swirl(cold, 1.2, 0.6, 30, ICE);
@@ -255,7 +257,7 @@ export function createStory(game, { golem, rival, dragon }) {
         const from = rival.pos.clone();
         yield* wait(0.9, (k) => {
           const s = smoothstep(k, 0, 1);
-          rival.pos.lerpVectors(from, V(0, 0, HALL.z - 5.5), s);
+          Vector3.LerpToRef(from, V(0, 0, HALL.z - 5.5), s, rival.pos);
           rival.pos.y += Math.sin(Math.PI * k) * 0.7;
           fx.particles.emit(2, rival.pos.x, rival.pos.y + 0.4, rival.pos.z, 0, 0.3, 0, 0.5, 0.8, ICE);
         });
@@ -285,7 +287,7 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.actor.play("kneel", { hold: true, fade: 0.4 });
       const side = V(player.pos.x - at.x, 0, player.pos.z - at.z).normalize();
       const across = V(side.z, 0, -side.x);
-      cam.show({ from: at.clone().addScaledVector(side, 2.6).addScaledVector(across, 1.1).setY(1.3), at: at.clone().setY(1), rate: 2.2 });
+      cam.show({ from: atHeight(past(at, side, 2.6, across, 1.1), 1.3), at: atHeight(at, 1), rate: 2.2 });
       yield* wait(0.9);
       rival.actor.stop(0.3);
       yield* say("line-rival-change", 3.2);
@@ -297,20 +299,21 @@ export function createStory(game, { golem, rival, dragon }) {
       rival.actor.play("leap", { hold: true, fade: 0.1, rate: rival.moves.top / 0.75, to: rival.moves.top + 0.3 });
       const middle = V(HALL.x, 0, HALL.z - 1);
       // From across the hall, but not from inside its columns
-      const seat = at.clone().addScaledVector(side, 9.5).addScaledVector(across, 5).sub(middle).setY(0).clampLength(8, 9.6).add(middle).setY(1.8);
+      const seat = past(at, side, 9.5, across, 5).subtract(middle);
+      seat.scaleInPlace(clamp(Math.hypot(seat.x, seat.z), 8, 9.6) / Math.hypot(seat.x, seat.z)).addInPlace(middle).y = 1.8;
       cam.show({ from: seat, at: V(middle.x, 3.5, middle.z), rate: 3 });
       yield* wait(0.75, (k) => {
-        rival.pos.lerpVectors(at, middle, k);
+        Vector3.LerpToRef(at, middle, k, rival.pos);
         rival.pos.y = 1.9 * Math.sin((k * Math.PI) / 2);
         rival.ember = 1 - k;
         fx.swirl(rival.pos, 1.4, 0.8, 2, ICE);
       });
       // Ice closes around her and grows
-      const heart = rival.pos.clone().setY(2.6); // her leap has a rise of its own
+      const heart = atHeight(rival.pos, 2.6); // her leap has a rise of its own
       fx.changes.cocoon(heart, { high: 1.9, wide: 0.75, to: { high: 4.2, wide: 2.3 }, close: 0.45, seconds: 1.5 });
       yield* wait(0.45, (k) => (rival.pos.y = 1.9 + Math.sin(k * 3) * 0.05));
       sound.play("transform-ice");
-      rival.actor.root.visible = false;
+      rival.actor.seen = false;
       stock.want(SCENERY.dragon);
       yield* wait(0.75, () => shake(0.03, heart));
       dragon.reset({ x: middle.x, y: 1.3, z: middle.z, heading: Math.atan2(player.pos.x - middle.x, player.pos.z - middle.z) });
@@ -349,7 +352,7 @@ export function createStory(game, { golem, rival, dragon }) {
         place.gate = "inside";
         place.swing(0);
         rival.reset({ ...DAIS });
-        rival.actor.root.visible = false;
+        rival.actor.seen = false;
         player.place(0, HALL.z + 9, Math.PI);
         cam.place(player);
         dragon.reset({ x: 0, z: HALL.z - 3, keep: KEPT });
@@ -380,10 +383,10 @@ export function createStory(game, { golem, rival, dragon }) {
       sound.music = null;
       sound.play("dragon-fall", { at: dragon.pos });
       lookOn(true);
-      const at = dragon.pos.clone().setY(0);
+      const at = atHeight(dragon.pos, 0);
       const side = V(player.pos.x - at.x, 0, player.pos.z - at.z).normalize();
       const across = V(side.z, 0, -side.x);
-      cam.show({ from: at.clone().addScaledVector(side, 7.5).addScaledVector(across, 3).setY(2), at: at.clone().setY(1.2), rate: 1.4 });
+      cam.show({ from: atHeight(past(at, side, 7.5, across, 3), 2), at: atHeight(at, 1.2), rate: 1.4 });
       player.heading = Math.atan2(-side.x, -side.z);
       const fall = dragon.actor.play("fall", { hold: true }) || 1.2;
       yield* wait(fall + 0.6, (k) => {
@@ -407,13 +410,13 @@ export function createStory(game, { golem, rival, dragon }) {
         place.dawn = 0.25 * k;
       });
       rival.skin.gone.value = 0;
-      dragon.actor.root.visible = false;
+      dragon.actor.seen = false;
       player.thaw(9);
       const ending = ["morning", "hall", "rival", "burning", ...(player.form === "fox" ? ["fox"] : [])];
       stock.want([...ending, "throne"]);
       foe = rival;
 
-      cam.show({ from: at.clone().addScaledVector(side, 2.5).addScaledVector(across, 0.9).setY(1.15), at: at.clone().setY(0.85), rate: 1.2 });
+      cam.show({ from: atHeight(past(at, side, 2.5, across, 0.9), 1.15), at: atHeight(at, 0.85), rate: 1.2 });
       yield* wait(1.2, (k) => (place.dawn = 0.25 + 0.25 * k));
       rival.actor.play("rise", { hold: false, rate: 1.4, out: 0.5 }) || rival.actor.stop(0.6);
       yield* wait(2);
@@ -443,9 +446,9 @@ export function createStory(game, { golem, rival, dragon }) {
       player.place(at.x - 1.15, at.z + 0.35, player.heading);
       const turn = (who) => (who.heading = Math.atan2(Math.sin(who.heading), Math.cos(who.heading)) * Math.exp(-tell.dt * 1.5)); // both look out to the gate
       stock.want([...ending, "golem"]); // the throne is behind the camera from here on
-      golem.actor.root.visible = false;
+      golem.actor.seen = false;
       yield* wait(6, (k) => {
-        golem.actor.root.visible = !gone && stock.has("golem");
+        golem.actor.seen = !gone && stock.has("golem");
         turn(rival);
         turn(player);
         place.dawn = 0.5 + 0.5 * k;
@@ -491,7 +494,7 @@ export function createStory(game, { golem, rival, dragon }) {
     },
     /** What she cannot walk through: her enemy, or the freed golem. */
     get solid() {
-      return (foe ?? (chapter !== "golem" && golem.actor.root.visible ? golem : null))?.solid() ?? [];
+      return (foe ?? (chapter !== "golem" && golem.actor.seen ? golem : null))?.solid() ?? [];
     },
     get watching() {
       return tell.watching;

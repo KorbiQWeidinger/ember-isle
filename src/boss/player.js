@@ -1,5 +1,6 @@
 // The heroine and her fox form: running, jumping, the change in mid-air, striking, the shield, and what the cold does to her.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { clamp, go, smoothstep, wrap } from "../core/numbers.js";
 import { FIRE, ICE } from "./effects.js";
 
 export const HITS = 6; // it takes to freeze her
@@ -11,14 +12,13 @@ const STRIKE_MEMORY = 0.28;
 const CHANGE = 0.6; // s
 const SAFE = 0.25; // s of it in which nothing can hurt her
 const BETWEEN = 1.1; // s from one change to the next
+const BROAD = 0.32; // m from her middle to what she bumps into
 const AIM = 5; // m within which she turns to an enemy by herself
 const PERFECT = 0.25; // s after raising the shield in which it throws things back
 const DRAWN = 0.75; // s until the bow is fully drawn
 const QUICK = 0.26; // s a quick shot takes
 const RELIGHT = 1; // s the lantern has to be held to a bowl that has burnt out
 const NEXT = 0.5; // s until she reaches for the next arrow
-const { clamp, smoothstep } = THREE.MathUtils;
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * hero, fox: { actor, skin, moves, ... } from cast.js. onCold(hits): she has got colder. arrows: from src/items/arrows.js.
@@ -26,8 +26,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
  */
 export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arrows, view }) {
   const forms = { hero, fox };
-  const pos = new THREE.Vector3();
-  const spot = new THREE.Vector3();
+  const pos = new Vector3();
+  const spot = new Vector3();
   let form = "hero";
   let heading = Math.PI;
   let solid = 0; // how far the ice has closed around her once she is frozen
@@ -49,12 +49,12 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
   let quick = false; // it is let go by itself
   let reload = 0; // s until the next arrow
   let after = null; // what she aims at
-  const bowAt = new THREE.Vector3();
-  const lamp = new THREE.Vector3();
+  const bowAt = new Vector3();
+  const lamp = new Vector3();
   let lifted = false; // the lantern, high in front of her
   let kindled = 0; // s she has held it to a bowl
   const relit = new Set(); // bowls that have burnt a second time
-  const sight = new THREE.Vector3(0, 0, 1); // the way the arrow will fly
+  const sight = new Vector3(0, 0, 1); // the way the arrow will fly
   let cold = 0; // hits she has taken
   let chill = 0; // what one sees of them
   let down = 0; // s until she is up again
@@ -62,10 +62,12 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
   let frozen = false;
   let slip = 0; // s she is slowed by ice on the floor
   let foot = 0;
-  const push = new THREE.Vector3();
-  const pace = new THREE.Vector3(); // m/s she steps behind the shield
+  const push = new Vector3();
+  const pace = new Vector3(); // m/s she steps behind the shield
   let rime = 0;
   let heat = 0; // the warmth of a fire bowl, 0 to 1
+
+  const walker = place.walker(BROAD);
 
   const body = () => forms[form];
   const middle = () => spot.set(pos.x, pos.y + (form === "hero" ? 0.75 : 0.4), pos.z);
@@ -87,6 +89,14 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     rumble(0.5, 180);
   }
 
+  /** The ground has ended below her. */
+  function falls() {
+    airborne = true;
+    rise = 0;
+    blow = null;
+    const { from = 0, to } = body().moves.air ?? {};
+    body().actor.play(form === "fox" ? "leap" : "jump", { from: from + ((to ?? from) - from) * 0.5, to, hold: true, fade: 0.2 });
+  }
   function land() {
     airborne = false;
     changed = false;
@@ -213,9 +223,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     get airborne() {
       return airborne;
     },
-    get radius() {
-      return form === "hero" ? 0.3 : 0.38;
-    },
+    radius: BROAD,
     get frozen() {
       return frozen;
     },
@@ -246,7 +254,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
     },
     /** How high the ground below her is. pos.y is counted from it. */
     get ground() {
-      return place.floor?.(pos.x, pos.z) ?? 0;
+      return walker.ground;
     },
     /** m/s she moves, as x and z: for enemies that aim ahead. */
     get drift() {
@@ -256,6 +264,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
 
     place(x, z, turn) {
       pos.set(x, 0, z);
+      walker.put(place.floor?.(x, z));
+      walker.move(pos, 0);
       heading = turn;
       speed = rise = 0;
       push.set(0, 0, 0);
@@ -302,7 +312,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       const d = Math.hypot(dx, dz) || 1;
       if (block && shield >= 0 && Math.abs(wrap(Math.atan2(-dx, -dz) - heading)) < 1.35) {
         const perfect = shield < PERFECT;
-        push.set(dx / d, 0, dz / d).multiplyScalar(heavy ? 5 : 2.4);
+        push.set(dx / d, 0, dz / d).scaleInPlace(heavy ? 5 : 2.4);
         spot.set(pos.x - (dx / d) * 0.5, pos.y + 0.8, pos.z - (dz / d) * 0.5);
         fx.burst(spot, perfect ? 26 : 12, perfect ? 4 : 2.2, perfect ? FIRE : ICE);
         fx.flash(spot, perfect ? FIRE : ICE, perfect ? 18 : 7);
@@ -319,7 +329,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       slip = Math.max(slip, ice);
       const { actor, skin } = body();
       skin.flash.value = 1;
-      push.set(dx / d, 0, dz / d).multiplyScalar(heavy ? 7 : 3.5);
+      push.set(dx / d, 0, dz / d).scaleInPlace(heavy ? 7 : 3.5);
       if (heavy) heading = Math.atan2(-dx, -dz);
       fx.shatter(middle(), { x: dx / d, z: dz / d });
       fx.flash(middle(), ICE, 5);
@@ -380,8 +390,8 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
         if (holds) {
           // Behind the shield she faces the enemy and steps where the stick points.
           const across = 1 - 0.3 * Math.abs(Math.sin(wrap(to - heading))); // slower to the side
-          spot.set(Math.sin(to), 0, Math.cos(to)).multiplyScalar(want * across);
-          pace.lerp(spot, Math.min(1, dt * 9));
+          spot.set(Math.sin(to), 0, Math.cos(to)).scaleInPlace(want * across);
+          go(pace, spot, Math.min(1, dt * 9));
           stepped = true;
           want = 0;
         }
@@ -391,7 +401,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
         const dz = foe.pos.z - pos.z;
         if (shield >= 0 || Math.hypot(dx, dz) < AIM + foe.radius) heading += wrap(Math.atan2(dx, dz) - heading) * Math.min(1, dt * 14);
       }
-      if (!stepped) pace.multiplyScalar(Math.exp(-dt * 12));
+      if (!stepped) pace.scaleInPlace(Math.exp(-dt * 12));
       if (blow) want = blow.time < blow.hit ? blow.speed : 0;
       speed += (want - speed) * Math.min(1, dt * (airborne ? 3 : blow ? 20 : 11));
       if (frozen) speed = 0;
@@ -453,7 +463,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       // ---- Where she ends up
       pos.x += (Math.sin(heading) * speed + push.x + pace.x) * dt;
       pos.z += (Math.cos(heading) * speed + push.z + pace.z) * dt;
-      push.multiplyScalar(Math.exp(-dt * (shield >= 0 ? 9 : 4)));
+      push.scaleInPlace(Math.exp(-dt * (shield >= 0 ? 9 : 4)));
       for (const { x, z, r } of solid) {
         const dx = pos.x - x;
         const dz = pos.z - z;
@@ -464,8 +474,12 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
           pos.z = z + (dz / d) * near;
         }
       }
-      if (this.rest) pos.copy(this.rest);
-      else place.keepInside(pos, this.radius);
+      if (this.rest) {
+        pos.copyFrom(this.rest);
+        walker.put();
+      }
+      walker.move(pos, dt);
+      if (!airborne && pos.y > 0.02 && !this.rest) falls();
 
       // ---- Warmth of a burning bowl
       heat = 0;
@@ -512,14 +526,14 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
       Object.assign(hero, { nocked: draw >= 0, pull: drawn, pitch: draw >= 0 ? Math.asin(clamp(sight.y, -0.5, 0.75)) : null });
       for (const name in forms) {
         const { actor, skin } = forms[name];
-        actor.root.visible = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
-        actor.root.scale.setScalar(1 - 0.6 * skin.gone.value);
+        actor.seen = skin.gone.value < 0.97 && (name === form || (change >= 0 && change < CHANGE * 0.4));
+        actor.root.scaling.setAll(1 - 0.6 * skin.gone.value);
         actor.root.position.set(pos.x + (Math.random() - 0.5) * shake, pos.y + ground, pos.z);
-        actor.root.rotation.set(this.rest?.flat ? this.rest.flat - Math.PI / 2 : 0, heading, 0, "YXZ");
+        actor.root.rotation.set(this.rest?.flat ? this.rest.flat - Math.PI / 2 : 0, heading, 0);
         skin.frost.value = chill < 0.004 ? 0 : chill;
         skin.solid.value = solid < 0.01 ? 0 : solid;
         skin.flash.value *= Math.exp(-dt * 9);
-        if (!actor.root.visible) continue;
+        if (!actor.seen) continue;
         forms[name].update(frozen ? dt * 0.02 : dt, airborne ? 0 : speed, blow && name === form ? blow : null);
       }
       frosty(dt);

@@ -1,10 +1,10 @@
 // What the rival turns into. Big, on four feet, and in the air when it wants to be.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { clamp, lerp, smoothstep } from "../core/numbers.js";
+import { find, whereIs } from "../core/space.js";
 import { FIRE, ICE } from "./effects.js";
 import { createFoe, pick, rand, wrap } from "./foe.js";
 import { HALL } from "./place.js";
-
-const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
 const HIGHER = 1.2; // m on top of the 3 m that its clips fly by themselves
 const SOAR = { r: 7.6, y: 2, speed: 7, arrows: 3 }; // its rounds over the hall; y like HIGHER
@@ -19,8 +19,8 @@ export function createDragon(game, cast, { onDown }) {
   let tried = false; // she has drawn her bow in this flight
   let flare = 0; // 0 to 1: its crystals light up, now an arrow goes through
   let jolt = false; // an arrow has just hit it in the air
-  const mouth = new THREE.Vector3();
-  const joint = new THREE.Vector3();
+  const mouth = new Vector3();
+  const joint = new Vector3();
 
   function* claw(foe) {
     const { hit, rate, clip } = moves.claw;
@@ -335,16 +335,16 @@ export function createDragon(game, cast, { onDown }) {
     },
   });
   // A long body: three rounds in a row, none while it is in the air.
-  foe.solid = () => (foe.flying || !foe.actor.root.visible ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => ({ ...foe.point(0, ahead), r })));
+  foe.solid = () => (foe.flying || !foe.actor.seen ? [] : [[1.35, 0.75], [0, 1.1], [-1.3, 0.8]].map(([ahead, r]) => Object.assign(foe.point(0, ahead), { r })));
   // For the bow
   foe.aloft = false; // out of the sword's reach
   foe.hunted = () => Boolean(player.bow); // it only flies its rounds if she can shoot
-  const parts = [["head", "head", 0.75], ["chest", "spine2", 1.1], ["wingL", "wingL2", 0.9], ["wingR", "wingR2", 0.9]].map(([name, joint, r]) => ({ name, r, joint: foe.actor.root.getObjectByName(joint), x: 0, y: 0, z: 0 }));
+  const parts = [["head", "head", 0.75], ["chest", "spine2", 1.1], ["wingL", "wingL2", 0.9], ["wingR", "wingR2", 0.9]].map(([name, joint, r]) => ({ name, r, joint: find(foe.actor.root, joint), x: 0, y: 0, z: 0 }));
   /** Spheres in the world that an arrow can hit. */
   foe.targets = () => {
-    if (!foe.alive || !foe.actor.root.visible) return [];
+    if (!foe.alive || !foe.actor.seen) return [];
     for (const part of parts) {
-      const { x, y, z } = part.joint.getWorldPosition(joint);
+      const { x, y, z } = whereIs(part.joint, joint);
       Object.assign(part, { x, y, z });
     }
     return parts;

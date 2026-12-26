@@ -1,8 +1,32 @@
 // A character on the stage: stands, walks and runs by its speed, and plays one move over that at a time.
-import * as THREE from "three";
+import { clipOf, lengthOf, moves, RATE, thin } from "../core/clips.js";
+import { clamp, lerp, smoothstep } from "../core/numbers.js";
+import { holder, show } from "../core/space.js";
 
-const { clamp, smoothstep } = THREE.MathUtils;
-const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
+const UPPER = moves(/Spine|Neck|Head|Shoulder|Arm|Hand/);
+const LEAST = 1e-3; // less than this of a move is not seen
+
+/** One move that Babylon blends with the others: how strongly it is played, and where in it she is. */
+function createMove(clip) {
+  let runs = false;
+  return {
+    clip,
+    weight: 0,
+    time: 0, // s
+    /** Hands its share to the engine. */
+    give() {
+      const seen = this.weight > LEAST;
+      if (seen !== runs) {
+        runs = seen;
+        if (seen) clip.start(true).pause(); // this file moves every clip itself, the engine only blends
+        else clip.stop();
+      }
+      if (!seen) return;
+      clip.setWeightForAllAnimatables(this.weight);
+      clip.goToFrame(this.time * RATE, true);
+    },
+  };
+}
 
 /**
  * model: the object the clips move. paces: { walk, run }, m/s at which the feet of these clips stand still on the ground.
@@ -12,25 +36,17 @@ const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
  * the left; without back she walks backwards by playing walk the other way round.
  */
 export function createActor(model, clips, { paces = {}, upper = [], quickest = Infinity, guards = {} } = {}) {
-  const root = new THREE.Group();
-  root.add(model);
-  const mixer = new THREE.AnimationMixer(model);
-  const actions = {};
-  for (const clip of clips) {
-    const part = upper.includes(clip.name) ? new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => UPPER.test(t.name))) : clip;
-    const action = (actions[clip.name] = mixer.clipAction(part));
-    action.setLoop(THREE.LoopRepeat); // this file moves every clip itself, the mixer only blends
-    action.timeScale = 0;
-  }
-  const length = (name) => actions[name]?.getClip().duration ?? 0;
+  const scene = model.getScene();
+  const root = holder("actor", scene, model);
+  const parts = clips.map((clip) => (upper.includes(clip.name) ? clipOf(clip.name, scene, clip.targetedAnimations.filter(UPPER)) : clip));
+  const actions = Object.fromEntries(thin(parts).map((clip) => [clip.name, createMove(clip)]));
+  const length = (name) => (actions[name] ? lengthOf(actions[name].clip) : 0);
   const gaits = ["idle", "walk", "run"].filter((name) => actions[name]).map((name) => ({ name, action: actions[name], pace: paces[name] ?? { idle: 0, walk: 1.3, run: 3.6 }[name] }));
-  for (const { action } of gaits) action.play();
   const behind = Object.entries(guards).map(([name, guard]) => ({
     name,
     clips: Object.fromEntries(Object.entries(guard).map(([way, clip]) => [way, { name: clip, action: actions[clip], pace: Math.abs(paces[clip] ?? 1) }])),
     cover: 0, // how far she is in it
   }));
-  for (const { clips: set } of behind) for (const { action } of Object.values(set)) action.play();
   let tread = 0; // her steps there, 0 to 1
 
   let phase = 0;
@@ -50,6 +66,13 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
     stance: { on: null, ahead: 0, aside: 0 }, // on: the name of a guard; m/s forwards and to the left
     model,
     actions,
+    /** Is anything of it to be seen? */
+    get seen() {
+      return root.isEnabled(false);
+    },
+    set seen(on) {
+      show(root, on);
+    },
     has: (name) => name in actions,
     length,
     get move() {
@@ -74,7 +97,6 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
       // The same clip cannot blend with itself.
       const twin = past.findIndex((p) => p.name === name);
       if (twin >= 0) past.splice(twin, 1);
-      action.play();
       shot = { name, action, time: from, from, rate, to, hold, loop, fade, end: out, w: 0 };
       return (to - from) / rate;
     },
@@ -98,8 +120,8 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
         weights[1] = moving * (1 - fast);
         weights[2] = moving * fast;
         const cycle = (g) => g.pace * length(g.name); // metres per round
-        const metres = run ? THREE.MathUtils.lerp(cycle(walk), cycle(run), fast) : cycle(walk);
-        const most = quickest * THREE.MathUtils.lerp(walk.pace, run?.pace ?? walk.pace, fast);
+        const metres = run ? lerp(cycle(walk), cycle(run), fast) : cycle(walk);
+        const most = quickest * lerp(walk.pace, run?.pace ?? walk.pace, fast);
         phase = (phase + (dt * clamp(going, -most, most)) / metres + 1) % 1;
       }
       let left = 1;
@@ -112,12 +134,12 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
           else drop(shot.end);
         }
       }
-      for (const { action } of gaits) action.setEffectiveWeight(0);
+      for (const { action } of gaits) action.weight = 0;
       const give = (move, w) => {
         const isUpper = upper.includes(move.name);
         move.action.time = clamp(move.time, 0, length(move.name) - 1e-3);
-        // The mixer shares out by weight, so a heavy upper body wins over the walk below it.
-        move.action.setEffectiveWeight(isUpper ? w * w * 30 : w * left);
+        // The engine shares out by weight, so a heavy upper body wins over the walk below it.
+        move.action.weight = isUpper ? w * w * 30 : w * left;
         if (!isUpper) left *= 1 - w;
       };
       if (shot) give(shot, shot.w * shot.w * (3 - 2 * shot.w));
@@ -126,14 +148,14 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
         move.time = Math.min(move.time + dt * move.rate, move.to - 1e-3);
         move.w -= dt / Math.max(move.out, 0.01);
         if (move.w <= 0) {
-          move.action.stop();
+          move.action.weight = 0;
           past.splice(i, 1);
         } else give(move, move.w * move.w * (3 - 2 * move.w));
       }
       const { on, ahead, aside } = actor.stance;
       for (const one of behind) {
         one.cover = clamp(one.cover + (on === one.name ? dt : -dt) / 0.14, 0, 1);
-        for (const { action } of Object.values(one.clips)) action.setEffectiveWeight(0);
+        for (const { action } of Object.values(one.clips)) action.weight = 0;
         if (!one.cover) continue;
         const share = smoothstep(one.cover, 0, 1) * left;
         const { still, walk: forth, back, side } = one.clips;
@@ -145,14 +167,15 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
         still.action.time = idle % length(still.name);
         front.action.time = (ahead < 0 && !back ? 1 - tread : tread) * (length(front.name) - 1e-3);
         side.action.time = (aside < 0 ? 1 - tread : tread) * (length(side.name) - 1e-3);
-        [still, front, side].forEach(({ action }, i) => action.setEffectiveWeight(parts[i] * share));
+        [still, front, side].forEach(({ action }, i) => action.weight = parts[i] * share);
         left -= share;
       }
       gaits.forEach(({ name, action }, i) => {
         action.time = (name === "idle" ? idle : phase * length(name)) % length(name);
-        action.setEffectiveWeight(weights[i] * left);
+        action.weight = weights[i] * left;
       });
-      mixer.update(dt);
+      for (const name in actions) actions[name].give();
+      scene.animate(); // blends them, now
     },
   };
   return actor;

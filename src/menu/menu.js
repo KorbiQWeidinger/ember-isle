@@ -1,52 +1,95 @@
 // The menu. The world stands still and blurs behind her; she steps onto the temple's sign, as warm or as frozen as she is in the
 // fight. Beside her the four things she carries lie in the four corners of the rune, just as they do on the cross.
-import * as THREE from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { BlurPostProcess, Color3, Constants, CreatePlane, PointLight, RenderTargetTexture, TargetCamera, Texture, Vector2, Vector3 } from "../core/babylon.js";
+import { lightUp, MENU, only, onLayer, WORLD } from "../core/layers.js";
+import { colour, lerp, near, rad } from "../core/numbers.js";
+import { shade, surface, twin, uniform } from "../core/shade.js";
+import { copyOf, holder, meshesOf, show, whereIs } from "../core/space.js";
 import { ITEMS } from "../items/belt.js";
 import { showItem } from "../items/show.js";
 
-const { damp, lerp } = THREE.MathUtils;
 const WAY = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 const STONE = 0.5; // m, middle to corner of one stone
 const GAP = 0.53; // m, middle of the rune to the middle of a stone
+const AWAY = 1e6; // m, there the haze begins while it is open
 
 /** A stone of the temple whose line turns from ice to fire. */
-function stoneOf(model) {
-  const heat = { value: 0 };
-  const dim = { value: 1 };
-  const mesh = model.clone(true);
-  mesh.position.set(0, 0, 0);
-  mesh.traverse((o) => {
-    if (!o.isMesh) return;
-    o.frustumCulled = false;
-    o.material = o.material.clone();
-    o.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { heat, dim });
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float heat, dim;\nvec3 lineLight;")
-        .replace("#include <map_fragment>", `#include <map_fragment>
-        {
-          vec3 c = diffuseColor.rgb;
+function stoneOf({ root }) {
+  const heat = uniform(0);
+  const dim = uniform(1);
+  const mesh = copyOf(root);
+  mesh.position.setAll(0);
+  for (const part of meshesOf(mesh)) {
+    part.alwaysSelectAsActiveMesh = true;
+    part.material = shade(twin(part.material, "menu stone"), "menu stone", {
+      uniforms: { heat, dim },
+      fragment: {
+        pars: "vec3 lineLight;",
+        albedo: /* glsl */ `{
+          vec3 c = surfaceAlbedo;
           float line = smoothstep(0.35, 0.75, (c.b - c.r) / max(c.b, 0.02)) * smoothstep(0.2, 0.5, c.g);
           vec3 hot = vec3(1.0, 0.2, 0.015) * max(c.g, c.b);
-          diffuseColor.rgb = mix(c * dim, mix(c, hot, heat), line);
+          surfaceAlbedo = mix(c * dim, mix(c, hot, heat), line);
           lineLight = mix(c * 0.22, hot * 0.7, heat) * line;
-        }`)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += lineLight;");
-    };
-    o.material.customProgramCacheKey = () => "menu-stone";
-  });
+        }`,
+        light: "finalEmissive += lineLight;",
+      },
+    });
+  }
   return { mesh, heat, dim };
+}
+
+/** What the player saw last, blurred and dark, as a wall behind the menu. */
+function createBehind(scene, camera) {
+  const photo = new RenderTargetTexture("the world", { width: 240, height: 135 }, scene, { generateMipMaps: false, type: Constants.TEXTURETYPE_HALF_FLOAT });
+  photo.renderList = null;
+  photo.wrapU = photo.wrapV = Texture.CLAMP_ADDRESSMODE;
+  for (const way of [new Vector2(1, 0), new Vector2(0, 1)]) {
+    photo.addPostProcess(new BlurPostProcess("blur", way, 37, 1, null, Texture.BILINEAR_SAMPLINGMODE, scene.getEngine(), false, Constants.TEXTURETYPE_HALF_FLOAT));
+  }
+  const [wide, fire] = [uniform(1), uniform(new Vector2(-0.45, -0.1), "vec2")];
+  const wall = CreatePlane("the world behind", { size: 2 }, scene);
+  Object.assign(wall, { parent: camera, layerMask: MENU, alwaysSelectAsActiveMesh: true });
+  wall.material = shade(surface("the world behind", scene, { unlit: true, backFaceCulling: false, fogEnabled: false }), "behind the menu", {
+    uniforms: { wide, fire },
+    pictures: { photo: { value: photo } },
+    vertex: { pars: "varying vec2 onScreen;", end: "onScreen = position.xy;" },
+    fragment: {
+      pars: "varying vec2 onScreen; uniform sampler2D photo;",
+      albedo: /* glsl */ `{
+        vec3 c = min(texture2D(photo, onScreen * 0.5 + 0.5).rgb, 2.0);
+        float grey = dot(c, vec3(0.3, 0.5, 0.2));
+        c = mix(vec3(grey), c, 0.75) * 0.1 + vec3(0.006, 0.007, 0.017);
+        vec2 d = (onScreen - fire) * vec2(wide, 1.0);
+        c += vec3(0.15, 0.036, 0.008) * exp(-dot(d, d) * 1.6);
+        surfaceAlbedo = c * (1.0 - 0.55 * smoothstep(0.6, 1.5, length(onScreen)));
+      }`,
+    },
+  });
+  return {
+    fire,
+    take(eye) {
+      photo.activeCamera = eye;
+      photo.render();
+    },
+    /** high, broad: half of what the camera sees at a distance of 1 m. */
+    fit(high, broad) {
+      const far = camera.maxZ * 0.9;
+      wall.position.z = -far;
+      wall.scaling.set(broad * far, high * far, 1);
+      wide.value = broad / high;
+    },
+  };
 }
 
 /** hero(): { root, update(dt), take(), back() }, whoever she is at the moment. models(file): a loaded model. ready(): are the
  *  pictures of the stones there? here(id): those of a thing?
  *  leave(): may the menu go? It is asked again and again until it says yes. */
-export function createMenu({ renderer, belt, models, ready, here, leave, hero, sound, device, onClose }) {
+export function createMenu({ scene, eye, finish, belt, models, ready, here, leave, hero, sound, device, onClose }) {
   const el = document.getElementById("menu");
   const labels = [...el.querySelectorAll("[data-slot]")];
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 40);
+  const camera = new TargetCamera("menu", new Vector3(0, 1, 7), scene);
+  Object.assign(camera, { minZ: 0.1, maxZ: 40, layerMask: MENU });
   let page = "items";
   let open = false;
   let chosen = 0;
@@ -55,80 +98,39 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
   let stay = null; // gives her back to the world
 
   // ---- Light: fire from the left, the evening from the right
-  const key = new THREE.DirectionalLight(0xffe2c2, 2.5);
-  key.position.set(-2.4, 3, 4);
-  const warm = new THREE.DirectionalLight(0xff8a3c, 2.4);
-  warm.position.set(-4, 1.4, -2.5);
-  const cold = new THREE.DirectionalLight(0x7fa8ff, 2.6);
-  cold.position.set(4, 2.4, -2);
-  scene.add(key, warm, cold, new THREE.HemisphereLight(0xb9bff0, 0x4d3a3c, 1.1));
-
-  // ---- The world she comes from, blurred
-  const shots = [0, 1].map(() => new THREE.WebGLRenderTarget(240, 135, { type: THREE.HalfFloatType, depthBuffer: true }));
-  const soften = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { map: { value: null }, step: { value: new THREE.Vector2() } },
-    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform vec2 step;
-      void main() {
-        vec3 sum = vec3(0.0); float all = 0.0;
-        for (int i = -8; i <= 8; i++) { float w = exp(-float(i * i) / 26.0); sum += min(texture2D(map, at + step * float(i)).rgb, 2.0) * w; all += w; }
-        gl_FragColor = vec4(sum / all, 1.0);
-      }`,
-  }));
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false,
-    uniforms: { map: { value: shots[0].texture }, wide: { value: 1 }, fire: { value: new THREE.Vector2(-0.45, -0.1) } },
-    vertexShader: "varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }",
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float wide; uniform vec2 fire;
-      void main() {
-        vec3 c = texture2D(map, at * 0.5 + 0.5).rgb;
-        float grey = dot(c, vec3(0.3, 0.5, 0.2));
-        c = mix(vec3(grey), c, 0.75) * 0.1 + vec3(0.006, 0.007, 0.017);
-        vec2 d = (at - fire) * vec2(wide, 1.0);
-        c += vec3(0.15, 0.036, 0.008) * exp(-dot(d, d) * 1.6);
-        c *= 1.0 - 0.55 * smoothstep(0.6, 1.5, length(at));
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-  }));
-  back.renderOrder = -2;
-  back.frustumCulled = false;
-  scene.add(back);
-  function photograph(world, eye) {
-    renderer.setRenderTarget(shots[0]);
-    renderer.render(world, eye);
-    const { map, step } = soften.material.uniforms;
-    for (let i = 0; i < 6; i++) {
-      map.value = shots[i % 2].texture;
-      step.value.set(i % 2 ? 0 : 1 / 240, i % 2 ? 1 / 135 : 0);
-      renderer.setRenderTarget(shots[(i + 1) % 2]);
-      soften.render(renderer);
-    }
-    renderer.setRenderTarget(null);
-  }
+  const suns = [[0xffe2c2, 2.5, [-2.4, 3, 4]], [0xff8a3c, 2.4, [-4, 1.4, -2.5]], [0x7fa8ff, 2.6, [4, 2.4, -2]]];
+  const lights = lightUp(scene, MENU, suns, [0xb9bff0, 0x4d3a3c, 1.1]);
+  const behind = createBehind(scene, camera);
 
   // ---- What she stands on
-  const place = new THREE.Group();
-  scene.add(place);
+  const place = holder("menu", scene);
   const floor = stoneOf(models("items/pedestal"));
   floor.heat.value = 1;
   floor.dim.value = 0.85;
-  floor.mesh.scale.setScalar(1.2);
-  place.add(floor.mesh);
+  floor.mesh.scaling.setAll(1.2);
+  floor.mesh.parent = place;
 
   // ---- The rune
-  const rune = new THREE.Group();
-  scene.add(rune);
+  const rune = holder("rune", scene);
   const stones = WAY.map(([x, y]) => {
     const stone = stoneOf(models("items/rune"));
     stone.dim.value = 0.62;
-    stone.mesh.scale.set((STONE * 2) / 0.92, STONE * 2, STONE * 2); // Meshy's stone is a little narrower than high
-    const group = new THREE.Group().add(stone.mesh);
+    stone.mesh.scaling.set((STONE * 2) / 0.92, STONE * 2, STONE * 2); // Meshy's stone is a little narrower than high
+    const group = holder("stone", scene, stone.mesh);
     group.position.set(x * GAP, y * GAP, 0);
-    rune.add(group);
+    group.parent = rune;
     return { ...stone, group, thing: null, id: undefined };
   });
-  const glow = new THREE.PointLight(0xff8a3c, 0, 1.2, 1.6);
-  rune.add(glow);
+  const glow = only(new PointLight("glow", Vector3.Zero(), scene), MENU);
+  glow.diffuse = glow.specular = colour(0xff8a3c);
+  Object.assign(glow, { range: 1.2, parent: rune });
+  onLayer(place, MENU);
+  onLayer(rune, MENU);
+  const away = () => {
+    show(place, open);
+    show(rune, open);
+    for (const light of [...lights, glow]) light.setEnabled(open);
+  };
 
   function fill() {
     belt.slots.forEach((id, i) => {
@@ -136,9 +138,12 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
       const mark = `${id}${belt.strength(id)}`;
       if (stone.mark === mark) return;
       stone.mark = mark;
-      if (stone.thing) stone.group.remove(stone.thing);
-      stone.thing = id && showItem(id, models, !belt.strength(id));
-      if (stone.thing) stone.group.add(stone.thing);
+      stone.thing?.root.dispose();
+      stone.thing = id && { ...showItem(id, models, !belt.strength(id)), size: null };
+      if (!stone.thing) return;
+      stone.thing.root.parent = stone.group;
+      stone.thing.root.position.z = 0.3;
+      onLayer(stone.thing.root, MENU);
     });
   }
   function write() {
@@ -217,38 +222,35 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
   el.querySelector(".back").addEventListener("click", () => close());
 
   // ---- Where everything lies: beside her on a wide picture, below her on a tall one
-  const spot = new THREE.Vector3();
+  const spot = new Vector3();
   function arrange() {
     const [w, h] = [innerWidth, innerHeight];
     const tall = w / h < 1;
-    camera.aspect = w / h;
-    camera.fov = tall ? 33 : 26;
+    camera.fov = rad(tall ? 33 : 26);
     camera.position.set(0, tall ? 1.1 : 0.84, 7);
-    camera.lookAt(0, tall ? 0 : 0.72, 0);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    const high = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 7;
-    const wide = high * camera.aspect;
+    camera.setTarget(new Vector3(0, tall ? 0 : 0.72, 0));
+    const high = Math.tan(camera.fov / 2) * 7;
+    const wide = (high * w) / h;
     if (tall) {
-      place.scale.setScalar(1.12);
+      place.scaling.setAll(1.12);
       place.position.set(0, 0.16, 0);
       rune.position.set(0, -0.98, 0);
-      rune.scale.setScalar(Math.min(0.72, (wide * 0.92) / (GAP + STONE)));
+      rune.scaling.setAll(Math.min(0.72, (wide * 0.92) / (GAP + STONE)));
     } else {
-      place.scale.setScalar(1.45);
+      place.scaling.setAll(1.45);
       place.position.set(Math.max(-wide * 0.46, -1.35), -0.4, 0);
       rune.position.set(Math.min(wide * 0.42, 1.2), 0.86, 0);
-      rune.scale.setScalar(0.98);
+      rune.scaling.setAll(0.98);
     }
-    back.material.uniforms.wide.value = w / h;
-    back.material.uniforms.fire.value.set(place.position.x / wide, tall ? 0.45 : -0.05);
-    rune.updateWorldMatrix(true, true);
-    const pixels = (STONE * rune.scale.x * h) / high / 2;
+    behind.fit(high / 7, wide / 7);
+    behind.fire.value.set(place.position.x / wide, tall ? 0.45 : -0.05);
+    const onScreen = (point) => Vector3.TransformCoordinatesToRef(point, camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true)), spot);
+    const pixels = (STONE * rune.scaling.x * h) / high / 2;
     stones.forEach(({ group }, i) => {
-      group.getWorldPosition(spot).project(camera);
+      onScreen(whereIs(group, spot));
       Object.assign(labels[i].style, { left: `${(spot.x + 1) * 0.5 * w}px`, top: `${(1 - spot.y) * 0.5 * h}px`, width: `${pixels * 2}px`, height: `${pixels * 2}px` });
     });
-    spot.set(rune.position.x, rune.position.y - (GAP + STONE) * rune.scale.x, 0).project(camera);
+    onScreen(spot.set(rune.position.x, rune.position.y - (GAP + STONE) * rune.scaling.x, 0));
     el.style.setProperty("--x", `${(spot.x + 1) * 50}%`);
     el.style.setProperty("--y", `${(1 - spot.y) * 0.5 * h}px`);
   }
@@ -258,7 +260,8 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
     if (!open) return;
     leaving = !leave();
     if (leaving) {
-      floor.mesh.visible = rune.visible = false; // their pictures went first
+      show(floor.mesh, false); // their pictures went first
+      show(rune, false);
       return;
     }
     open = false;
@@ -266,12 +269,12 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
     el.hidden = true;
     stay?.();
     stay = null;
+    away();
     onClose?.();
   }
 
+  arrange();
   return {
-    scene,
-    camera,
     arrange,
     get open() {
       return open;
@@ -280,25 +283,35 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
     get leaving() {
       return leaving;
     },
-    /** world, eye: what the player saw last. */
-    show(world, eye) {
+    /** The world stops, and stays as a picture. */
+    show() {
       if (open) return;
-      photograph(world, eye);
+      behind.take(eye);
       const her = hero();
       const { root } = her;
-      const [parent, at, turn, size] = [root.parent, root.position.clone(), root.rotation.clone(), root.scale.clone()];
-      place.add(root);
+      const [at, turn, size] = [root.position.clone(), root.rotation.clone(), root.scaling.clone()];
+      const air = [scene.fogStart, scene.fogEnd, scene.environmentIntensity];
+      [scene.fogStart, scene.fogEnd, scene.environmentIntensity] = [AWAY, 2 * AWAY, 0];
+      root.parent = place;
       root.position.set(0, 0.004, 0);
       root.rotation.set(0, 0.32, 0);
-      root.scale.setScalar(1);
+      root.scaling.setAll(1);
+      onLayer(root, MENU);
+      scene.activeCamera = camera;
+      finish.addCamera(camera);
       her.rest?.();
       stay = () => {
-        parent.add(root);
-        root.position.copy(at);
-        root.rotation.copy(turn);
-        root.scale.copy(size);
+        root.parent = null;
+        root.position.copyFrom(at);
+        root.rotation.copyFrom(turn);
+        root.scaling.copyFrom(size);
+        onLayer(root, WORLD);
+        [scene.fogStart, scene.fogEnd, scene.environmentIntensity] = air;
+        finish.removeCamera(camera);
+        scene.activeCamera = eye;
       };
       open = true;
+      away();
       page = "items";
       chosen = Math.max(0, belt.slots.indexOf(belt.hand));
       fill();
@@ -335,41 +348,46 @@ export function createMenu({ renderer, belt, models, ready, here, leave, hero, s
         }
       }
       this.her.update(dt);
-      floor.mesh.visible = ready();
-      rune.visible = page === "items" && ready();
-      const scale = (camera.aspect < 1 ? 0.9 : 1) * 0.86;
+      show(floor.mesh, ready());
+      show(rune, page === "items" && ready());
+      const scale = (innerWidth < innerHeight ? 0.9 : 1) * 0.86;
+      const damp = (from, to, rate) => from + (to - from) * near(rate, dt);
       stones.forEach((stone, i) => {
         const on = i === chosen;
         const inHand = belt.slots[i] === belt.hand;
         const lifted = held === i || (drag?.slot === i && drag.far);
-        stone.heat.value = damp(stone.heat.value, inHand ? 1 : on ? 0.72 : 0, 9, dt);
-        stone.dim.value = damp(stone.dim.value, on ? 1 : 0.6, 10, dt);
-        stone.group.position.z = damp(stone.group.position.z, on ? 0.16 : 0, 12, dt);
+        stone.heat.value = damp(stone.heat.value, inHand ? 1 : on ? 0.72 : 0, 9);
+        stone.dim.value = damp(stone.dim.value, on ? 1 : 0.6, 10);
+        stone.group.position.z = damp(stone.group.position.z, on ? 0.16 : 0, 12);
         const { thing } = stone;
         if (!thing) return;
-        thing.visible = thing.userData.frozen || here(belt.slots[i]);
-        const unit = (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 14) / innerHeight / rune.scale.x; // m in a pixel
+        const { root, frozen } = thing;
+        show(root, frozen || here(belt.slots[i]));
+        const unit = (Math.tan(camera.fov / 2) * 14) / innerHeight / rune.scaling.x; // m in a pixel
         const [dx, dy] = lifted && drag ? [drag.dx * unit, -drag.dy * unit] : [0, 0];
-        thing.position.x = drag?.slot === i ? dx : damp(thing.position.x, 0, 14, dt);
-        thing.position.y = drag?.slot === i ? dy : damp(thing.position.y, Math.sin(time * 1.4 + i) * 0.008, 14, dt);
-        thing.position.z = damp(thing.position.z || 0.3, lifted ? 0.6 : 0.3, 12, dt);
-        thing.rotation.y = on ? Math.sin(time * 0.9) * 0.4 : 0.12;
-        const big = scale * (thing.userData.frozen ? 0.8 : 0.82) * (on ? 1.12 : 1) * (lifted ? 1.1 : 1);
-        thing.scale.setScalar(damp(thing.scale.x === 1 ? big : thing.scale.x, big, 14, dt));
+        root.position.x = drag?.slot === i ? dx : damp(root.position.x, 0, 14);
+        root.position.y = drag?.slot === i ? dy : damp(root.position.y, Math.sin(time * 1.4 + i) * 0.008, 14);
+        root.position.z = damp(root.position.z, lifted ? 0.6 : 0.3, 12);
+        root.rotation.y = on ? Math.sin(time * 0.9) * 0.4 : 0.12;
+        const big = scale * (frozen ? 0.8 : 0.82) * (on ? 1.12 : 1) * (lifted ? 1.1 : 1);
+        thing.size = damp(thing.size ?? big, big, 14);
+        root.scaling.setAll(thing.size);
       });
       const { group } = stones[chosen];
       glow.position.set(group.position.x, group.position.y - 0.1, 0.5);
-      glow.intensity = damp(glow.intensity, belt.strength(belt.slots[chosen]) ? 0.45 : 0, 8, dt) * lerp(0.95, 1.05, Math.random());
+      glow.intensity = damp(glow.intensity, belt.strength(belt.slots[chosen]) ? 0.45 : 0, 8) * lerp(0.95, 1.05, Math.random());
     },
     /** For the first look without a hitch. */
     async warm() {
       const { root } = hero();
-      const { parent } = root;
       fill();
-      place.add(root);
-      const ready = renderer.compileAsync(scene, camera);
-      parent.add(root);
-      await ready;
+      open = true;
+      away();
+      onLayer(root, MENU);
+      await Promise.all([place, rune, root].flatMap(meshesOf).map((mesh) => mesh.material?.forceCompilationAsync(mesh)));
+      onLayer(root, WORLD);
+      open = false;
+      away();
     },
   };
 }

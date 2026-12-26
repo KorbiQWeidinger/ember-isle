@@ -1,0 +1,85 @@
+// Adds a few lines of GLSL to one of Babylon's own materials, which keeps its light, shadows, haze and bones.
+import { MaterialPluginBase, PBRMaterial, SerializationHelper } from "./babylon.js";
+
+const SIZE = { float: 1, vec2: 2, vec3: 3, vec4: 4 };
+
+/** Each point at which a shader can be changed, by the name the game uses. */
+const PLACES = {
+  vertex: { pars: "CUSTOM_VERTEX_DEFINITIONS", position: "CUSTOM_VERTEX_UPDATE_POSITION", normal: "CUSTOM_VERTEX_UPDATE_NORMAL", world: "CUSTOM_VERTEX_UPDATE_WORLDPOS", end: "CUSTOM_VERTEX_MAIN_END" },
+  fragment: {
+    pars: "CUSTOM_FRAGMENT_DEFINITIONS", begin: "CUSTOM_FRAGMENT_MAIN_BEGIN",
+    albedo: "CUSTOM_FRAGMENT_UPDATE_ALBEDO", // may change surfaceAlbedo; with a picture, albedoTexture and vAlbedoUV are there
+    alpha: "CUSTOM_FRAGMENT_UPDATE_ALPHA", // the same, and alpha
+    facing: "CUSTOM_FRAGMENT_BEFORE_LIGHTS", // the same, a little later: normalW and viewDirectionW are there too
+    rough: "CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS", // may change metallicRoughness.g; sees only what pars declares
+    light: "CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION", // may change finalEmissive
+  },
+};
+
+class Shade extends MaterialPluginBase {
+  constructor(material, name, { uniforms = {}, pictures = {}, attributes = [], defines = {}, vertex = {}, fragment = {} }) {
+    super(material, name, 200, Object.fromEntries(Object.keys(defines).map((key) => [key, false])), false, false, true);
+    Object.assign(this, { uniforms, pictures, attributes, flags: defines, code: { vertex, fragment } });
+    this.registerForExtraEvents = true; // to hand over its numbers in every picture
+    this._pluginManager._addPlugin(this); // not before it knows its own lines
+    this._enable(true);
+  }
+  getClassName() {
+    return `Shade ${this.name}`; // Babylon keeps one shader for each class and set of defines
+  }
+  prepareDefines(defines) {
+    Object.assign(defines, this.flags);
+  }
+  getAttributes(list) {
+    list.push(...this.attributes);
+  }
+  getSamplers(list) {
+    list.push(...Object.keys(this.pictures));
+  }
+  getUniforms() {
+    return { ubo: Object.entries(this.uniforms).map(([name, { type, count }]) => ({ name, size: SIZE[type], type, arraySize: count ?? 0 })) };
+  }
+  hardBindForSubMesh(buffer) {
+    for (const [name, { type, value, count }] of Object.entries(this.uniforms)) {
+      if (count) buffer.updateFloatArray(name, value);
+      else if (type === "float") buffer.updateFloat(name, value);
+      else if (type === "vec2") buffer.updateFloat2(name, value.x, value.y);
+      else if (type === "vec3") buffer.updateFloat3(name, value.x ?? value.r, value.y ?? value.g, value.z ?? value.b);
+      else buffer.updateFloat4(name, value.x, value.y, value.z, value.w);
+    }
+  }
+  bindForSubMesh(buffer) {
+    for (const [name, { value }] of Object.entries(this.pictures)) if (value) buffer.setTexture(name, value);
+  }
+  getCustomCode(kind) {
+    return Object.fromEntries(Object.entries(this.code[kind] ?? {}).map(([place, glsl]) => [PLACES[kind][place], glsl]));
+  }
+}
+
+/** A number the shader reads anew in every picture. type: float, vec2, vec3 or vec4. */
+export const uniform = (value, type = typeof value === "number" ? "float" : "vec3", count = 0) => ({ value, type, count });
+
+/**
+ * how: { uniforms: { name: uniform() }, pictures: { name: { value: texture } }, attributes: names, defines: { NAME: true },
+ *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, alpha, facing, rough, light } }
+ * Materials that get the same name have to get the same lines.
+ */
+export function shade(material, name, how) {
+  new Shade(material, name, how);
+  return material;
+}
+
+/** A plain material for a surface that carries Meshy's pictures. more: what else is special about it. */
+export function surface(name, scene, { picture = null, normal = null, rough = 1, ...more } = {}) {
+  const material = Object.assign(new PBRMaterial(name, scene), { albedoTexture: picture, bumpTexture: normal, metallic: 0, roughness: rough, maxSimultaneousLights: 8 }, more);
+  material.invertNormalMapX = material.invertNormalMapY = false; // the pictures are turned over, see stage.surface
+  return material;
+}
+
+/** One more material like this one, with the same pictures but without what shade() has added. */
+export function twin(material, name) {
+  const copy = SerializationHelper.Instanciate(() => new PBRMaterial(name, material.getScene()), material);
+  copy.name = copy.id = name;
+  for (const key of ["albedoColor", "emissiveColor"]) copy[key] = material[key].clone();
+  return copy;
+}

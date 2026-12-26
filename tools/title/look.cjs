@@ -31,10 +31,9 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
       const { title } = window;
       const note = view.run ? await new Function("title", `return (async () => { ${view.run} })()`)(title) : "";
       for (let i = 0; i < (view.seconds ?? 0.5) * 60; i++) title.step(1 / 60);
-      title.renderer.info.autoReset = false;
-      title.renderer.info.reset();
+      title.engine._drawCalls.fetchNewFrame();
       title.draw();
-      const { calls, triangles } = title.renderer.info.render;
+      const [calls, triangles] = [title.engine._drawCalls.current, title.scene.getActiveIndices() / 3];
       return { note, calls, triangles, mib: Math.round(title.stock.bytes / 2 ** 20) };
     }, view);
     await page.screenshot({ path: path.join(out, `${view.name}.jpg`), type: "jpeg", quality: 90 });

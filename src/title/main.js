@@ -1,10 +1,11 @@
 // The start screen: the heroine in the temple's court, the dragon behind her and the evening over the mountains. All of it comes from the final fight.
 // Start and Continue open the next page, which gives a phone all its memory back.
-import * as THREE from "three";
 import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { createPlace } from "../boss/place.js";
 import { createSound } from "../boss/sound.js";
+import { PointLight, Vector3 } from "../core/babylon.js";
+import { clamp, colour, go as towards, rad, smoothstep } from "../core/numbers.js";
 import { createStage, open } from "../core/stage.js";
 import { createGamepad } from "../gamepad.js";
 import { progress } from "../progress.js";
@@ -14,15 +15,15 @@ const $ = (id) => document.getElementById(id);
 const still = new URLSearchParams(location.search).has("still"); // for tools/title/: the clock is turned by hand
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const stage = createStage({ script: import.meta.url });
-const { renderer, scene, camera, step } = stage;
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 } });
+const { scene, camera, step } = stage;
 
 // ---- Who stands where, and from where one looks: beside the words on a wide screen, between them on a high one
 const HERO = { x: -1.62, z: 8.75, turn: Math.PI + 0.25 };
 const DRAGON = { x: -1.75, z: 12.9, turn: Math.PI - 0.12 };
 const VIEWS = {
-  wide: { from: [-0.15, 0.95, 5], at: [0.2, 2.35, 20], fov: 40 },
-  high: { from: [-1.45, 1.25, 2.6], at: [-1.75, 1.9, 20], fov: 50 },
+  wide: { from: [-0.15, 0.95, 5], at: [0.2, 2.35, 20], fov: rad(40) },
+  high: { from: [-1.45, 1.25, 2.6], at: [-1.75, 1.9, 20], fov: rad(50) },
 };
 
 // ---- Start and Continue
@@ -35,7 +36,7 @@ let chosen = 0;
 let gone = false;
 let sound = null;
 function choose(i, quietly = false) {
-  const next = THREE.MathUtils.clamp(i, 0, choices.length - 1);
+  const next = clamp(i, 0, choices.length - 1);
   if (next !== chosen && !quietly) sound?.play("step-stone", { volume: 0.35, rate: 1.5 });
   chosen = next;
   choices.forEach((b, k) => b.classList.toggle("chosen", k === chosen));
@@ -80,29 +81,29 @@ async function start() {
   const [layout, times] = await Promise.all([stage.json("temple/layout.json"), stage.json("characters/clips.json")]);
   layout.pieces = layout.pieces.filter((p) => p.at[2] > BEHIND);
   const names = [...new Set(layout.pieces.map((p) => p.file))];
-  const load = (path) => stage.loader.loadAsync(address(`${path}.glb`));
+  const load = (path) => stage.load(address(`${path}.glb`));
   stage.expect(names.length + PICTURES.length + 3 + 60);
-  const pieces = { "fire-bowl": new THREE.Group(), "gate-leaf": new THREE.Group() };
+  const pieces = {};
   const textures = {};
   const [cast] = await Promise.all([
     // Neither of them changes here, so their second pictures stay on the server
-    loadCast({ scene, loader: stage.loader, load: (file) => load(`characters/${file}`), texture: () => Promise.reject(new Error("not needed")), times, ready: step, who: ["hero", "dragon"] }),
-    ...names.map(async (name) => step((pieces[name] = (await load(`temple/${name}`)).scene))),
-    load("effects/frost-puff").then((puff) => step((pieces["frost-puff"] = puff.scene))),
+    loadCast({ stage, load: (file) => load(`characters/${file}`), texture: () => Promise.reject(new Error("not needed")), times, ready: step, who: ["hero", "dragon"] }),
+    ...names.map(async (name) => step((pieces[name] = await load(`temple/${name}`)))),
+    load("effects/frost-puff").then((puff) => step((pieces["frost-puff"] = puff))),
     ...PICTURES.map(async (name) => step((textures[name] = await stage.surface(address(`temple/${name}.webp`))))),
   ]);
   await stage.unpack([]);
 
-  const place = createPlace(renderer, scene, { pieces, layout, textures });
+  const place = createPlace(stage, { pieces, layout, textures });
   place.show("hall", false);
   const { hero, dragon } = cast;
   const put = ({ actor }, { x, z, turn }) => {
     actor.root.position.set(x, 0, z);
     actor.root.rotation.y = turn;
   };
-  const warmth = new THREE.PointLight(0xff9a50, 6, 5, 1.6); // the ember in her: the sun stands behind her
-  warmth.position.set(HERO.x + 1.1, 1.5, HERO.z - 1.5);
-  scene.add(warmth);
+  const warmth = new PointLight("warmth", new Vector3(HERO.x + 1.1, 1.5, HERO.z - 1.5), scene); // the ember in her: the sun stands behind her
+  warmth.diffuse = warmth.specular = colour(0xff9a50);
+  Object.assign(warmth, { intensity: 6, range: 5 });
   put(hero, HERO);
   put(dragon, DRAGON);
 
@@ -117,7 +118,7 @@ async function start() {
     sound.ctx.resume().then(() => sound.play("dragon-roar", { volume: 0.8 })).catch(() => {}); // this may be the very first click
     sound.music = null;
   };
-  const [from, at] = [new THREE.Vector3(), new THREE.Vector3()];
+  const [from, at] = [new Vector3(), new Vector3()];
   function step1(dt) {
     time += dt;
     const p = pad.read(dt);
@@ -134,32 +135,28 @@ async function start() {
     dragon.look = gone ? null : { yaw: Math.sin(time * 0.31) * 0.16, pitch: 0.04 + Math.sin(time * 0.47) * 0.05 };
     dragon.update(dt, 0);
     // The camera breathes a little, and goes towards them at the end
-    const view = VIEWS[camera.aspect < 1 ? "high" : "wide"];
-    from.fromArray(view.from);
-    at.fromArray(view.at);
+    const view = VIEWS[innerWidth < innerHeight ? "high" : "wide"];
+    from.set(...view.from);
+    at.set(...view.at);
     if (!calm) {
       from.x += Math.sin(time * 0.17) * 0.12;
       from.y += Math.sin(time * 0.23) * 0.07;
-      from.lerp(at, 0.12 * THREE.MathUtils.smoothstep(leaving, 0, 2.6));
+      towards(from, at, 0.12 * smoothstep(leaving, 0, 2.6));
     }
-    camera.position.copy(from);
-    camera.lookAt(at);
-    if (camera.fov !== view.fov) {
-      camera.fov = view.fov;
-      camera.updateProjectionMatrix();
-    }
-    camera.updateMatrixWorld();
+    camera.position.copyFrom(from);
+    camera.setTarget(at);
+    camera.fov = view.fov;
     place.update(dt, camera, hero.actor.root.position, null);
     sound.loop("wind", 0.3);
     sound.update();
   }
-  const draw = () => stage.composer.render();
+  const draw = () => scene.render();
 
   await stage.warm(() => step1(1 / 60), draw);
   draw();
   stage.show(still);
   title.inert = false;
-  if (still) window.title = { THREE, renderer, scene, camera, cast, place, warmth, stock: stage.stock, sound, VIEWS, HERO, DRAGON, put, step: step1, draw };
+  if (still) window.title = { canvas: stage.canvas, engine: stage.engine, scene, camera, cast, place, warmth, stock: stage.stock, sound, VIEWS, HERO, DRAGON, put, step: step1, draw };
   else stage.run(step1, draw);
 }
 
