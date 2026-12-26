@@ -125,7 +125,10 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     document.exitPointerLock?.();
   }
   $("ember").addEventListener("click", pause);
-  document.addEventListener("visibilitychange", () => document.hidden && !inspect && pause());
+  let running = false;
+  /** Nobody looks at the page. While it is still loading, the menu waits until the game is there. */
+  const leaves = () => running && document.hidden && !inspect && pause();
+  document.addEventListener("visibilitychange", leaves);
 
   const game = {
     // For the parts, and for tools/ as window.boss and window.town
@@ -183,6 +186,8 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       stage.show(inspect);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
       else stage.run(game.step, game.draw);
+      running = true;
+      leaves();
     },
   };
   return game;
