@@ -88,9 +88,9 @@ def animate(w):
         out.append({'name':c,'samplers':sm,'channels':ch})
     return out
 if not only or 'body' in only:
-    w=W_();p,reg,ind,nv=w.prim('body',w.material('body',4096));b,*_=w.prim('band',w.material('band',512));w.nodes('Ember heroine',[('Heroine',[p]),('Hair band',[b])]);w.save(REPO+'/public/models/ember-heroine.glb',animate(w))
-    json.dump({'body':'ember-heroine','triangles':len(ind)//3,'vertices':nv,'indexCrc32':zlib.crc32(ind.tobytes()),'regions':reg},open(REPO+'/public/wardrobe/ember-heroine-regions.json','w'),indent=1);print(reg)
+    w=W_();p,reg,ind,nv=w.prim('body',w.material('body',4096));b,*_=w.prim('band',w.material('band',512));w.nodes('Ember heroine',[('Heroine',[p]),('Hair band',[b])]);w.save(REPO+'/public/heroine/ember-heroine.glb',animate(w))
+    json.dump({'body':'ember-heroine','triangles':len(ind)//3,'vertices':nv,'indexCrc32':zlib.crc32(ind.tobytes()),'regions':reg},open(REPO+'/public/heroine/ember-heroine-regions.json','w'),indent=1);print(reg)
 for f,title,ps,size in(('ember-tunic','Ember Tunic','coat',2048),('puffed-trousers','Puffed Trousers','trousers',2048),('buckled-boots','Buckled Boots','boots',2048)):
     if only and f not in only:continue
     w=W_()
-    w=W_();p,*_=w.prim(ps,w.material(ps,size));w.nodes(title,[(title,[p])]);w.save(f'{REPO}/public/wardrobe/{f}.glb')
+    w=W_();p,*_=w.prim(ps,w.material(ps,size));w.nodes(title,[(title,[p])]);w.save(f'{REPO}/public/heroine/{f}.glb')

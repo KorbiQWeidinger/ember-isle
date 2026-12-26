@@ -1,0 +1,16 @@
+{
+  "body": "/heroine/ember-heroine.glb",
+  "regions": "/heroine/ember-heroine-regions.json",
+  "moves": {
+    "idle": "Idle_3",
+    "walk": "Walking",
+    "run": "Running",
+    "jump": "Regular_Jump",
+    "crouch": "Cautious_Crouch_Walk_Forward_inplace"
+  },
+  "wears": [
+    { "asset": "/heroine/ember-tunic.glb", "covers": "upper-body" },
+    { "asset": "/heroine/puffed-trousers.glb", "covers": "legs" },
+    { "asset": "/heroine/buckled-boots.glb", "covers": "feet" }
+  ]
+}

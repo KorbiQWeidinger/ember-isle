@@ -1,5 +1,5 @@
 // How a story is told: one routine per chapter, each `yield` waits for the next frame.
-import { MathUtils } from "three";
+import { clamp } from "./numbers.js";
 
 /** player: from player.js. lost(): the routine that follows when the cold has won. */
 export function createTelling(player, lost) {
@@ -11,7 +11,7 @@ export function createTelling(player, lost) {
     routine: null,
     *wait(seconds, each) {
       for (let t = 0; t < seconds; t += tell.dt) {
-        each?.(MathUtils.clamp(t / seconds, 0, 1), t);
+        each?.(clamp(t / seconds, 0, 1), t);
         yield;
       }
       each?.(1, seconds);

@@ -1,18 +1,17 @@
 // The ice wolves. They circle her, and one or two at a time jump. A beaten wolf does not die: the ice bursts off it and it runs.
-import * as THREE from "three";
-import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { createActor } from "../boss/actor.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { createFoe, rand } from "../boss/foe.js";
 import { createSkin } from "../boss/skin.js";
+import { twin } from "../core/shade.js";
 import { GATE } from "./plan.js";
 
 const JUMPERS = 2; // at the same time
 const PACK = 6;
 const WOODS = { x: GATE.x, z: 43 }; // where they run to
 
-/** gltf: with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
-export function createWolves(game, scene, gltf, white) {
+/** another(): one more wolf, see copy() in stage.js, with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
+export function createWolves(game, { light }, another, white) {
   const { player, fx, sound, hazards, place } = game;
   const all = [];
   /** How many jump right now. Counted, not kept: a scene may stop a wolf in the middle of its jump. */
@@ -20,15 +19,15 @@ export function createWolves(game, scene, gltf, white) {
   let thawed = 0;
 
   function make(size, leads) {
-    const model = clone(gltf.scene);
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      o.material = o.material.clone();
-      if (leads) o.material.map = white;
-    });
-    const actor = createActor(model, gltf.animations, { paces: { walk: 1.4, run: 6.5 } });
-    model.scale.multiplyScalar(size);
-    scene.add(actor.root);
+    const { root: model, meshes, moves } = another();
+    for (const mesh of meshes) {
+      mesh.material = twin(mesh.material, "wolf");
+      if (leads) mesh.material.albedoTexture = white;
+      mesh.alwaysSelectAsActiveMesh = true; // its box does not follow the moves
+    }
+    light.shade(meshes);
+    const actor = createActor(model, moves, { paces: { walk: 1.4, run: 6.5 } });
+    model.scaling.scaleInPlace(size);
     const skin = createSkin(model, { glow: 0.7, all: 1 });
     const cast = { actor, skin, moves: {}, update: (dt, speed) => actor.update(dt, speed) };
     const side = Math.random() < 0.5 ? -1 : 1;
@@ -67,7 +66,7 @@ export function createWolves(game, scene, gltf, white) {
       onDown() {
         foe.jumps = false;
         thawed++;
-        const at = foe.pos.clone().setY(0.5);
+        const at = Object.assign(foe.pos.clone(), { y: 0.5 });
         fx.burst(at, 30, 3.5, ICE);
         fx.flash(at, FIRE, 1.6);
         sound.play("ice-break", { at: foe.pos, volume: 0.9 });
@@ -83,18 +82,17 @@ export function createWolves(game, scene, gltf, white) {
         const to = place.next(foe.pos, WOODS);
         foe.turn(5, Math.atan2(to.x - foe.pos.x, to.z - foe.pos.z));
         foe.speed += (6.5 - foe.speed) * Math.min(1, foe.dt * 3);
-        place.keepInside(foe.pos, 0.3);
         yield;
       }
       foe.speed = 0;
-      actor.root.visible = false;
+      actor.seen = false;
     }
     /** A scene takes over: it stands still and looks at her. */
     foe.hold = () => {
       foe.jumps = false;
       foe.run((function* () { for (;;) yield (foe.speed = 0, foe.turn(4)); })());
     };
-    actor.root.visible = false;
+    actor.seen = false;
     return foe;
   }
 
@@ -112,7 +110,7 @@ export function createWolves(game, scene, gltf, white) {
     },
     /** at: [[x, z], ...]: as many wolves come from there. health: blows it takes. */
     come(at) {
-      const free = pack.filter((w) => !w.alive).sort((a, b) => a.actor.root.visible - b.actor.root.visible);
+      const free = pack.filter((w) => !w.alive).sort((a, b) => a.actor.seen - b.actor.seen);
       return at.slice(0, free.length).map(([x, z], i) => {
         free[i].reset({ x, z, heading: Math.atan2(player.pos.x - x, player.pos.z - z) });
         free[i].start();
@@ -123,7 +121,7 @@ export function createWolves(game, scene, gltf, white) {
       for (const wolf of all) {
         wolf.jumps = false;
         wolf.halt();
-        wolf.actor.root.visible = false;
+        wolf.actor.seen = false;
       }
     },
     /** The one she turns to. */
@@ -131,7 +129,7 @@ export function createWolves(game, scene, gltf, white) {
       return all.filter((w) => w.alive).sort((a, b) => a.distance() - b.distance())[0] ?? null;
     },
     update(dt) {
-      for (const wolf of all) if (wolf.actor.root.visible) wolf.update(dt);
+      for (const wolf of all) if (wolf.actor.seen) wolf.update(dt);
       // They do not stand in each other
       for (const a of all) for (const b of all) {
         if (a === b || !a.alive || !b.alive) continue;

@@ -1,12 +1,53 @@
 {
   "assets": [
-    {"picture": "project files, items/sheet-menu.png", "meshy": "the picture itself, ordered 2026-12-24", "files": ["public/menu/gem.webp", "public/menu/key.webp"]},
-    {"picture": "project files, items/sheet-bow.png", "meshy": "project files, items/bow-meshy-original.glb", "files": ["public/boss/items/bow.glb", "public/boss/items/arrow.glb", "public/boss/items/quiver.glb"]},
-    {"picture": "project files, items/sheet-hammer-lantern.png", "meshy": "project files, items/hammer-lantern-meshy-original.glb", "files": ["public/boss/items/hammer.glb", "public/boss/items/lantern.glb"]},
-    {"picture": "project files, items/sheet-menu.png", "meshy": "project files, items/menu-meshy-original.glb", "files": ["public/boss/items/rune.glb", "public/boss/items/pedestal.glb"]}
+    {
+      "picture": "project files, items/sheet-menu.png",
+      "meshy": "the picture itself, ordered 2026-12-24",
+      "files": [
+        "public/menu/gem.webp",
+        "public/menu/key.webp"
+      ]
+    },
+    {
+      "picture": "project files, items/sheet-bow.png",
+      "meshy": "project files, items/bow-meshy-original.glb",
+      "files": [
+        "public/boss/items/bow.glb",
+        "public/boss/items/arrow.glb",
+        "public/boss/items/quiver.glb"
+      ]
+    },
+    {
+      "picture": "project files, items/sheet-hammer-lantern.png",
+      "meshy": "project files, items/hammer-lantern-meshy-original.glb",
+      "files": [
+        "public/boss/items/hammer.glb",
+        "public/boss/items/lantern.glb"
+      ]
+    },
+    {
+      "picture": "project files, items/sheet-menu.png",
+      "meshy": "project files, items/menu-meshy-original.glb",
+      "files": [
+        "public/boss/items/rune.glb",
+        "public/boss/items/pedestal.glb"
+      ]
+    }
   ],
   "code": [
-    {"file": "src/items/ring.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "darkens the screen around her while she chooses"},
-    {"file": "src/menu/menu.js", "shape": "PlaneGeometry", "count": 1, "as": "effect", "why": "the blurred game behind the menu"}
+    {
+      "file": "src/items/ring.js",
+      "shape": "CreatePlane",
+      "count": 1,
+      "as": "effect",
+      "why": "darkens the screen around her while she chooses"
+    },
+    {
+      "file": "src/menu/menu.js",
+      "shape": "CreatePlane",
+      "count": 1,
+      "as": "effect",
+      "why": "the blurred game behind the menu"
+    }
   ]
 }

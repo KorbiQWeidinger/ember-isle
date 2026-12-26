@@ -1,13 +1,14 @@
 // Tries the menu and the ring of her four things without a graphics card, and takes pictures of both.
 // usage: node tools/boss/menu.cjs <folder>
 const { chromium } = require("playwright");
+const { MAC } = require("../check/inspect.cjs");
 const fs = require("fs");
 const path = require("path");
 const out = process.argv[2];
 const root = path.resolve(__dirname, "../..");
 const phone = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const SCREENS = {
-  wide: { viewport: { width: 1600, height: 900 } },
+  wide: { viewport: { width: 1600, height: 900 }, userAgent: MAC },
   phone: { viewport: { width: 844, height: 390 }, ...phone },
   upright: { viewport: { width: 390, height: 844 }, ...phone },
 };
@@ -25,12 +26,12 @@ async function tryAll() {
       if (boss.stock.missing) await boss.stock.working;
     }
   });
-  const { ring, menu, belt, player, camera, THREE } = boss;
+  const { ring, menu, belt, player, Vector3 } = boss;
   const view = document.getElementById("view");
   view.setPointerCapture = () => {};
   window.finger = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: "touch", clientX: x, clientY: y, bubbles: true }));
   window.her = () => {
-    const v = new THREE.Vector3(player.pos.x, player.pos.y + 0.7, player.pos.z).project(camera);
+    const v = Vector3.TransformCoordinates(new Vector3(player.pos.x, player.pos.y + 0.7, player.pos.z), boss.scene.getTransformMatrix());
     return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
   };
   const key = (code) => dispatchEvent(new KeyboardEvent("keydown", { code }));
@@ -69,7 +70,7 @@ async function tryAll() {
   finger("pointerup", x, y + 60);
   is("what is still frozen cannot be taken", !ring.open && belt.hand === "sword");
   await go(0.6);
-  is("the picture goes back to its place", !camera.view?.enabled);
+  is("the picture goes back to its place", !boss.camera.getProjectionMatrix().m[8]);
   await rest();
   finger("pointermove", x + 60, y);
   finger("pointerup", x + 60, y);

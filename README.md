@@ -3,7 +3,7 @@
 A free browser game. `/` is the [start screen](docs/start-screen.md). Start leads to the [town](docs/town.md) at `/town/`,
 whose gate leads to the [final boss fight](docs/final-boss.md) at `/fight/`. Continue goes back to the last chapter.
 
-Visit the dressing room at `/wardrobe/` ([how the heroine is made](tools/heroine/README.md)).
+It runs on [Babylon.js](https://www.babylonjs.com/). [How the heroine is made](tools/heroine/README.md).
 
 The first version of the game, with all its models, music, tools and notes, is on the branch
 [`game-v1`](https://github.com/KorbiQWeidinger/ember-isle/tree/game-v1).

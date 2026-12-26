@@ -1,5 +1,7 @@
 // Everything you can hear: public/boss/audio/. Browsers stay silent until the player has clicked, tapped or pressed a key.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { clamp, smoothstep } from "../core/numbers.js";
+import { seenFrom } from "../core/space.js";
 
 import { address } from "./address.js";
 const RISE = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * (Math.PI / 2)));
@@ -23,7 +25,7 @@ export function createSound(camera, ctx = new AudioContext()) {
   let list = { music: {}, loops: {}, sounds: {}, lines: {} }; // public/boss/audio/audio.json
   const buffers = new Map(); // file -> AudioBuffer or the promise of it
   const last = new Map(); // name -> when it last began
-  const ears = new THREE.Vector3();
+  const ears = new Vector3();
   let hushed = false;
   let mood = null;
   let coming = null; // the piece that was asked for ahead of time
@@ -117,10 +119,10 @@ export function createSound(camera, ctx = new AudioContext()) {
       const gain = new GainNode(ctx, { gain: volume * (list.sounds[name]?.volume ?? 1) });
       const pan = new StereoPannerNode(ctx);
       if (at) {
-        ears.set(at.x, at.y ?? 0, at.z).applyMatrix4(camera.matrixWorldInverse);
+        seenFrom(camera, at.x, at.y ?? 0, at.z, ears);
         const far = ears.length();
         gain.gain.value *= Math.min(1, 7 / Math.max(far, 1));
-        pan.pan.value = THREE.MathUtils.clamp((ears.x / Math.max(far, 1)) * 0.8, -0.8, 0.8);
+        pan.pan.value = clamp((ears.x / Math.max(far, 1)) * 0.8, -0.8, 0.8);
       }
       source.connect(gain).connect(pan).connect(effects);
       source.start();
@@ -188,7 +190,7 @@ export function createSound(camera, ctx = new AudioContext()) {
         voice.loud = Math.sqrt(sum / heard.length);
         // How often it crosses zero: about 400 times a second in an "oh", 3,000 and more in an "ee" or "s"
         const often = (turns * ctx.sampleRate) / heard.length;
-        voice.high += (THREE.MathUtils.smoothstep(often, 600, 3200) - voice.high) * 0.35;
+        voice.high += (smoothstep(often, 600, 3200) - voice.high) * 0.35;
       }
       if (!hushed) music.gain.setTargetAtTime(speaking ? 0.32 : 0.6, ctx.currentTime, 0.25);
       if (mood !== (round?.name ?? null)) {

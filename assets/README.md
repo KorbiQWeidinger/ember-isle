@@ -12,7 +12,7 @@ One list per order or feature, so that pull requests do not get in each other's 
     }
   ],
   "code": [
-    { "file": "src/town/ground.js", "shape": "PlaneGeometry", "count": 1, "as": "carrier", "why": "flat ground under Meshy's meadow picture" }
+    { "file": "src/town/ground.js", "shape": "CreateGround", "count": 1, "as": "carrier", "why": "flat ground under Meshy's meadow picture" }
   ]
 }
 ```
@@ -27,4 +27,4 @@ a floor or the sky, `meshy` is the picture's own order. Something Korbi gave us 
 | `carrier` | a plain surface that only carries a picture from Meshy |
 | `effect` | snowflakes, sparks, darkening of the screen: no object |
 | `unseen` | never on the screen, such as a canvas for reading a picture |
-| `old` | home-made and visible, from before the rule. Only in `old.json`. It waits for a Meshy piece, and there may only ever be fewer |
+| `old` | home-made and visible, from before the rule. None are left, and no new ones are allowed |

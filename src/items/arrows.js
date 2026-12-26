@@ -1,6 +1,8 @@
 // The arrows of her bow: where one has to be aimed, how it flies, and what it meets on its way.
-import * as THREE from "three";
 import { FIRE, ICE } from "../boss/effects.js";
+import { Quaternion, Vector3 } from "../core/babylon.js";
+import { angleBetween, go } from "../core/numbers.js";
+import { copyOf, meshesOf, show } from "../core/space.js";
 
 export const SPEED = 30; // m/s
 const FALL = 5; // m/s², less than in the world, so that far shots stay easy to judge
@@ -11,7 +13,7 @@ const WALL = 4; // m, above this nothing of the temple is in the way
 const KEEN = 0.3; // rad around her aim in which a target draws it
 const BEND = 0.5; // rad/s an aimed arrow follows its target
 const FLAME = { r: 0.55, from: 0.8, to: 2.3 }; // m, the flames above a fire bowl
-const NOSE = new THREE.Vector3(-1, 0, 0); // the way Meshy's arrow points
+const NOSE = new Vector3(-1, 0, 0); // the way Meshy's arrow points
 
 /**
  * Where on its way a point enters a ball or an upright pillar, 0 to 1, or null. from, to: its way in this frame.
@@ -53,17 +55,23 @@ function targetsOf(foe) {
 }
 const middleOf = (t) => (t.high === undefined ? t.y : t.y + t.high * 0.6);
 
-/** model: Meshy's arrow, its nock at the origin. onHit(through, at): for the shake and the moment of standstill. */
-export function createArrows({ scene, model, fx, sound, place, onHit }) {
+/** model: Meshy's arrow, its nock at the origin. light: from createLight(). onHit(through, at): for the shake and the moment of standstill. */
+export function createArrows({ light, model, fx, sound, place, onHit }) {
   const flying = [];
   const idle = [];
-  const [next, tip, tipNext, at, want] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const [next, tip, tipNext, at, want] = Array.from({ length: 5 }, () => new Vector3());
   const seen = new Map(); // name of a target -> where it was, and how fast it is
   let whose = null;
 
-  function show(arrow) {
-    arrow.root.position.copy(arrow.pos);
-    arrow.root.quaternion.setFromUnitVectors(NOSE, want.copy(arrow.speed).normalize());
+  function newOne() {
+    const root = copyOf(model.root);
+    root.rotationQuaternion = new Quaternion();
+    light.shade(meshesOf(root));
+    return root;
+  }
+  function lay({ root, pos, speed }) {
+    root.position.copyFrom(pos);
+    Quaternion.FromUnitVectorsToRef(NOSE, want.copyFrom(speed).normalize(), root.rotationQuaternion);
   }
   function land(arrow) {
     arrow.stuck = STAYS;
@@ -89,10 +97,11 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
     want.x += (v?.vx ?? 0) * time;
     want.y += (v?.vy ?? 0) * time + (FALL * time * time) / 2;
     want.z += (v?.vz ?? 0) * time;
-    const off = want.angleTo(speed);
+    const off = angleBetween(want, speed);
     if (off > 1 || off < 1e-4) return; // past him already
     const fast = speed.length();
-    speed.setLength(1).lerp(want.setLength(1), Math.min(1, (BEND * dt) / off)).setLength(fast);
+    go(speed.normalize(), want.normalize(), Math.min(1, (BEND * dt) / off));
+    speed.normalize().scaleInPlace(fast);
   }
   /** Notes how fast each target moves, so that she can aim ahead of it. */
   function watch(dt, foe, targets) {
@@ -127,7 +136,7 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
         want.set(t.x - from.x, middleOf(t) - from.y, t.z - from.z);
         // The camera looks down on her from behind, more or less steeply: only its left and right say whom she means
         const turn = Math.atan2(want.x, want.z) - Math.atan2(dir.x, dir.z);
-        const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) + 0.05 * want.angleTo(dir);
+        const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) + 0.05 * angleBetween(want, dir);
         if (off < least) [best, least] = [{ t, key: t.name ?? i }, off];
       });
       if (!best) return null;
@@ -138,22 +147,20 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
         want.set(t.x - from.x + (v?.vx ?? 0) * time, middleOf(t) - from.y + (v?.vy ?? 0) * time + (FALL * time * time) / 2, t.z - from.z + (v?.vz ?? 0) * time);
         time = Math.max(0, want.length() - LONG) / SPEED;
       }
-      dir.copy(want).normalize();
+      dir.copyFrom(want).normalize();
       return key;
     },
     /** strength: 1 to 3, of the bow. strong: fully drawn. lit: it burns from the start. after: what aim() returned. */
     shoot(from, dir, { strength = 1, strong = true, lit = false, after = null } = {}) {
-      const root = idle.pop() ?? model.clone(true);
-      root.traverse((o) => o.isMesh && (o.castShadow = true));
-      root.visible = true;
-      scene.add(root);
-      const arrow = { root, pos: from.clone(), speed: dir.clone().normalize().multiplyScalar(SPEED), strength, strong, lit, after, age: 0, stuck: 0 };
+      const root = idle.pop() ?? newOne();
+      show(root, true);
+      const arrow = { root, pos: from.clone(), speed: dir.clone().normalize().scaleInPlace(SPEED), strength, strong, lit, after, age: 0, stuck: 0 };
       flying.push(arrow);
-      show(arrow);
+      lay(arrow);
       return arrow;
     },
     clear() {
-      for (const { root } of flying.splice(0)) idle.push(root), scene.remove(root);
+      for (const { root } of flying.splice(0)) idle.push(root), show(root, false);
     },
     update(dt, foe) {
       if (dt <= 0) return;
@@ -168,12 +175,12 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
           arrow.age += dt;
           if (arrow.after !== null) follow(arrow, targets, dt);
           // The tip goes ahead; its whole way in this frame counts, not only where it ends
-          tip.copy(speed).setLength(LONG).add(pos);
-          if (arrow.age <= dt * 1.5) tip.copy(pos); // nothing is skipped right in front of the bow
-          next.copy(pos).addScaledVector(speed, dt);
+          pos.addToRef(want.copyFrom(speed).normalize().scaleInPlace(LONG), tip);
+          if (arrow.age <= dt * 1.5) tip.copyFrom(pos); // nothing is skipped right in front of the bow
+          speed.scaleAndAddToRef(dt, next.copyFrom(pos));
           next.y -= (FALL * dt * dt) / 2;
           speed.y -= FALL * dt;
-          tipNext.copy(speed).setLength(LONG).add(next);
+          next.addToRef(want.copyFrom(speed).normalize().scaleInPlace(LONG), tipNext);
           if (!arrow.lit && place.bowls.some((b) => b.fire > 0.5 && meets(tip, tipNext, { x: b.x, y: FLAME.from, z: b.z, r: FLAME.r, high: FLAME.to - FLAME.from }) !== null)) {
             arrow.lit = true;
             sound.play("fire-bowl-light", { at: next, volume: 0.4, rate: 1.6 });
@@ -186,22 +193,22 @@ export function createArrows({ scene, model, fx, sound, place, onHit }) {
           const floor = tipNext.y < 0 ? tip.y / Math.max(tip.y - tipNext.y, 1e-6) : 2;
           const wall = Math.min(tip.y, tipNext.y) < WALL ? place.clearView(tip, tipNext) : 1;
           if (hit && first <= floor && (wall === 1 || first <= wall)) {
-            at.lerpVectors(tip, tipNext, first);
+            Vector3.LerpToRef(tip, tipNext, first, at);
             strike(arrow, foe, hit);
             gone = true;
           } else if (floor <= 1 || wall < 1) {
-            pos.lerpVectors(pos, next, Math.min(Math.max(floor, 0), wall));
-            show(arrow);
+            go(pos, next, Math.min(Math.max(floor, 0), wall));
+            lay(arrow);
             land(arrow);
           } else {
-            pos.copy(next);
-            show(arrow);
+            pos.copyFrom(next);
+            lay(arrow);
             if (arrow.lit) fx.particles.emit(1, tipNext.x, tipNext.y, tipNext.z, 0, 0.4, 0, 0.09, 0.3, FIRE);
             gone = arrow.age > LIFE;
           }
         }
         if (!gone) continue;
-        scene.remove(arrow.root);
+        show(arrow.root, false);
         idle.push(arrow.root);
         flying.splice(i, 1);
       }

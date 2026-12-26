@@ -1,5 +1,8 @@
 // Trees, stones and tufts of grass. Every kind is one model in up to three levels of detail, chosen by distance.
-import * as THREE from "three";
+import { Vector3 } from "../core/babylon.js";
+import { colour } from "../core/numbers.js";
+import { shade, uniform } from "../core/shade.js";
+import { crowd, eyeAxis, matrixOf, sibling } from "../core/space.js";
 import { inCrag, onStairs, planCrags } from "./gorge.js";
 import { topAt, offGround, offStream, STREAM } from "./levels.js";
 import { GATE, RIDGE } from "./plan.js";
@@ -84,66 +87,58 @@ function plants(ground, trees, houses) {
 }
 
 /** Leaves and grass move in the wind, and snow lies on what looks up. */
-export function outdoors(material, time, snow) {
-  if (material.userData.outdoors) return;
-  material.userData.outdoors = true;
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.wind = time;
-    shader.uniforms.snow = snow;
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float wind;").replace("#include <project_vertex>", /* glsl */ `
-      #ifdef USE_INSTANCING
-        vec3 rooted = (instanceMatrix * vec4(transformed, 1.0)).xyz - instanceMatrix[3].xyz;
-        float gust = sin(wind * 0.7 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.13) + 0.5 * sin(wind * 1.7 + instanceMatrix[3].z);
-        transformed.x += min(rooted.y * rooted.y, 60.0) * WINDY * gust / length(instanceMatrix[1].xyz);
-      #endif
-      #include <project_vertex>`).replace("WINDY", (material.name.includes("plants") ? 0.05 : material.name.includes("trees") ? 0.0007 : 0).toFixed(4));
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float snow;")
-      .replace("#include <emissivemap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.62), snow * 0.85 * smoothstep(0.25, 0.75, dot(normal, normalize(viewMatrix[1].xyz))));\n#include <emissivemap_fragment>");
-  };
-  material.customProgramCacheKey = () => `town outdoors ${material.name}`;
+export function outdoors(material, wind, snow) {
+  if (material.metadata?.outdoors) return material; // several pieces share it
+  material.metadata = { ...material.metadata, outdoors: true };
+  const windy = material.name.includes("plants") ? 0.05 : material.name.includes("trees") ? 0.0007 : 0;
+  return shade(material, windy ? `outdoors ${windy}` : "outdoors", {
+    uniforms: { wind, snow },
+    vertex: windy ? {
+      position: /* glsl */ `
+        #ifdef THIN_INSTANCES
+        {
+          float high = (mat3(world0.xyz, world1.xyz, world2.xyz) * positionUpdated).y;
+          float gust = sin(wind * 0.7 + world3.x * 0.21 + world3.z * 0.13) + 0.5 * sin(wind * 1.7 + world3.z);
+          positionUpdated.x += min(high * high, 60.0) * ${windy.toFixed(4)} * gust / length(world1.xyz);
+        }
+        #endif`,
+    } : {},
+    fragment: { facing: "surfaceAlbedo = mix(surfaceAlbedo, vec3(0.5, 0.54, 0.62), snow * 0.85 * smoothstep(0.25, 0.75, normalW.y));" },
+  });
 }
 
-/** kit: piece -> its levels of detail, the finest first. */
-export function createWoods(scene, kit, ground, houses) {
-  const time = { value: 0 };
-  const items = planWoods();
+/** kit: piece -> its levels of detail, the finest first. free(x, z, y): no rock lies there. */
+export function createWoods(scene, light, kit, ground, houses, free) {
+  const time = uniform(0);
+  const items = planWoods().filter(({ x, z }) => free(x, z, topAt(x, z)));
   const tints = { maple: [0xffffff, 0xffe0c8, 0xf0d0d0], golden: [0xffffff, 0xffd8a8, 0xffc498], conifer: [0xffffff, 0xd8e8d0, 0xc4dcea], bush: [0xffffff, 0xffe0c0] };
   const kinds = new Map();
-  for (const item of [...items, ...plants(ground, items, houses)]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
+  for (const item of [...items, ...plants(ground, items, houses).filter(({ x, z }) => free(x, z, topAt(x, z)))]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
 
   const sets = [];
   for (const [kind, list] of kinds) {
     const levels = kit[kind];
     const small = levels[0].material.name.includes("plants");
-    outdoors(levels[0].material, time, ground.snow);
-    const make = (level, caster) => {
-      const mesh = new THREE.InstancedMesh(level.geometry, level.material, list.length);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.receiveShadow = !caster;
-      scene.add(mesh);
-      return mesh;
-    };
-    const meshes = levels.map((level) => make(level));
+    const make = (level) => crowd(sibling(level), list.length, kind in tints);
+    const seen = levels.map((level) => make(level));
+    for (const { mesh } of seen) mesh.receiveShadows = true;
     const spots = list.map((item) => {
-      const at = new THREE.Matrix4().compose(new THREE.Vector3(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), item.turn), new THREE.Vector3().setScalar(item.size));
+      const at = matrixOf(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z, item.turn, item.size);
       const shades = tints[item.kind];
-      return { item, at, tint: shades && new THREE.Color(shades[Math.floor(item.turn * 97) % shades.length]) };
+      return { item, at, tint: shades && colour(shades[Math.floor(item.turn * 97) % shades.length]).toColor4() };
     });
-    // What throws a shadow is not always in the picture, so shadows have a mesh of their own.
+    // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
     let caster = null;
     if (!small) {
-      caster = make(levels[min(1, levels.length - 1)], true);
-      caster.castShadow = true;
-      caster.userData.casting = 0;
-      caster.onBeforeShadow = () => (caster.count = caster.userData.casting);
-      caster.onBeforeRender = caster.onAfterRender = () => (caster.count = 0);
+      caster = make(levels[min(1, levels.length - 1)]);
+      caster.mesh.layerMask = 0;
+      light.shade([caster.mesh], { catches: false });
     }
-    sets.push({ meshes, spots, caster, small });
+    sets.push({ levels: seen, spots, caster, small });
   }
+  for (const material of new Set([...kinds.keys()].map((kind) => kit[kind][0].material))) outdoors(material, time, ground.snow);
 
-  const view = new THREE.Vector3();
+  const view = new Vector3();
   let wait = 0;
   return {
     items,
@@ -153,32 +148,19 @@ export function createWoods(scene, kit, ground, houses) {
       wait -= dt;
       if (wait > 0) return;
       wait = EVERY;
-      camera.getWorldDirection(view);
-      for (const { meshes, spots, caster, small } of sets) {
-        const n = meshes.map(() => 0);
-        let casting = 0;
+      eyeAxis(camera, 2, view).negateInPlace();
+      for (const { levels, spots, caster, small } of sets) {
         const [near, middle] = small ? CLOSE : [NEAR, FAR];
         for (const { item, at, tint } of spots) {
           const [dx, dz] = [item.x - camera.position.x, item.z - camera.position.z];
           const far = hypot(dx, dz);
-          if (caster && casting < spots.length && hypot(item.x - her.x, item.z - her.z) < CASTING) caster.setMatrixAt(casting++, at);
+          if (caster && hypot(item.x - her.x, item.z - her.z) < CASTING) caster.put(at);
           if (small ? far > 30 : far > 130) continue;
           if (far > 9 && dx * view.x + dz * view.z < far * 0.25) continue; // behind the camera
-          const level = min(meshes.length - 1, far < near ? 0 : far < middle ? 1 : 2);
-          if (tint) meshes[level].setColorAt(n[level], tint);
-          meshes[level].setMatrixAt(n[level]++, at);
+          levels[min(levels.length - 1, far < near ? 0 : far < middle ? 1 : 2)].put(at, tint);
         }
-        meshes.forEach((mesh, i) => {
-          mesh.count = n[i];
-          mesh.visible = n[i] > 0;
-          mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        });
-        if (caster) {
-          caster.visible = casting > 0;
-          caster.count = caster.userData.casting = casting;
-          caster.instanceMatrix.needsUpdate = true;
-        }
+        for (const level of levels) level.flush();
+        caster?.flush();
       }
     },
   };

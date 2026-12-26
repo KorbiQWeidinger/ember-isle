@@ -1,12 +1,10 @@
 // The camera behind her, one for the whole game. In a fight it swings so that she and her enemy are both in the picture. In a house it
 // looks in from the front, over the walls that are taken away for it. While people talk it comes closer and takes them both into the
 // picture. In scenes it is led by the story.
-import * as THREE from "three";
+import { Quaternion, Vector2, Vector3 } from "./babylon.js";
+import { clamp, go, lerp, near, smoothstep, wrap } from "./numbers.js";
+import { eyeAxis, seenFrom } from "./space.js";
 import { viewOf } from "./stage.js";
-
-const { clamp, lerp } = THREE.MathUtils;
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const near = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** How it follows her when nobody fights. */
 const BEHIND = { hero: 4.1, fox: 3.9, room: 6.4, talk: 3.5, slim: 1.15, turn: 0.9, tilt: 0.5, reach: 2 };
@@ -16,8 +14,8 @@ const BEHIND = { hero: 4.1, fox: 3.9, room: 6.4, talk: 3.5, slim: 1.15, turn: 0.
  * target: where it looks, dist, yaw, pitch, and far and high as they are without an enemy. That returns { far, mix, high, yaw, pitch },
  * mix: how far from her to the enemy the middle of the picture lies.
  */
-function createSwing(camera, place) {
-  const trial = new THREE.Vector3();
+function createSwing(aspect, place) {
+  const trial = new Vector3();
   const SIDES = [0.22, -0.22, 0.6, -0.6, 1, -1];
   const SLIM = [0.22, -0.22, 0.5, -0.5]; // upright the enemy would leave the picture; the camera climbs instead
   let side = 0.22; // over which shoulder, rad
@@ -27,7 +25,7 @@ function createSwing(camera, place) {
     const apart = Math.hypot(dx, dz);
     far = lerp(far, 4.4 + foe.high * 0.75, 1) + clamp(apart - 4, 0, 6) * 0.22;
     let mix = foe.aloft ? 0.3 : clamp(1.7 / Math.max(apart, 1.7), 0.14, 0.3);
-    if (camera.aspect < 1) {
+    if (aspect() < 1) {
       mix = Math.max(mix, 0.3); // a narrow picture: she and it share the middle
       far += 0.8;
     }
@@ -49,9 +47,9 @@ function createSwing(camera, place) {
         }) ? 0.7 : 0;
         return fire + over + (1 - place.clearView(target, trial, true)) * 2.2 + Math.abs(s) * 0.6 + Math.abs(wrap(a - yaw)) * 0.2;
       };
-      const best = (camera.aspect < 1 ? SLIM : SIDES).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+      const best = (aspect() < 1 ? SLIM : SIDES).reduce((a, b) => (cost(b) < cost(a) ? b : a));
       if (cost(best) < cost(side) - 0.2) side = best;
-      const slim = camera.aspect < 1; // upright, the picture ends 14 degrees beside its middle
+      const slim = aspect() < 1; // upright, the picture ends 14 degrees beside its middle
       const off = wrap(behind + (slim && Math.abs(side) < 0.3 ? side * 0.4 : side) - yaw);
       if (apart > 1.6) yaw += off * near(foe.aloft ? 6 : slim ? 4 : Math.abs(off) > 0.6 ? 2.6 : 1.1, dt);
       pitch += ((foe.flying ? 0.02 : 0.24 - foe.high * 0.012) - pitch) * near(foe.flying ? 2 : 0.8, dt); // from below one sees that it flies
@@ -66,10 +64,11 @@ function createSwing(camera, place) {
  */
 export function createCamera(camera, place) {
   const floor = place.floor ?? (() => 0);
-  const target = new THREE.Vector3(0, 0.9, 20);
-  const seat = new THREE.Vector3();
-  const want = new THREE.Vector3();
-  const aim = new THREE.Vector3();
+  const aspect = () => camera.getEngine().getAspectRatio(camera);
+  const target = new Vector3(0, 0.9, 20);
+  const seat = new Vector3();
+  const want = new Vector3();
+  const aim = new Vector3();
   let yaw = 0;
   let pitch = 0.2;
   let dist = 4.4;
@@ -79,7 +78,7 @@ export function createCamera(camera, place) {
   let trauma = 0;
   let over = 0; // m higher, to see her behind a fire bowl
   let climb = 0; // m up a wall behind it
-  let wide = 0; // degrees added to the view while the enemy flies
+  let wide = 0; // rad added to the view while the enemy flies
   let time = 0;
   let scene = null; // { from, at, rate } while the story leads
   let lead = 0; // 0 behind her, 1 where the story wants it
@@ -87,12 +86,12 @@ export function createCamera(camera, place) {
   let tip = 0; // rad upwards, for the same reason
   let pan = 0; // rad to the right, towards an enemy beside the picture
   let enemy = null; // whom it looks at
-  const aside = new THREE.Vector2(); // m the middle of the picture lies beside her, towards the enemy
+  const aside = new Vector2(); // m the middle of the picture lies beside her, towards the enemy
   let calmly = 0; // s, after a change from one enemy to the next, who may stand on her other side
-  const spot = new THREE.Vector3();
-  const axis = new THREE.Vector3();
-  const swing = createSwing(camera, place);
-  const led = { from: new THREE.Vector3(), at: new THREE.Vector3() };
+  const spot = new Vector3();
+  const axis = new Vector3();
+  const swing = createSwing(aspect, place);
+  const led = { from: new Vector3(), at: new Vector3() };
 
   /** Stays with one enemy until he is beaten or far away, or another is much nearer. */
   function choose(foes, { pos }) {
@@ -107,11 +106,12 @@ export function createCamera(camera, place) {
   /** Turns what the camera looks at, round its own axis: 0 to the right, 1 upwards. */
   function turn(i, angle) {
     if (Math.abs(angle) < 1e-4) return;
-    spot.subVectors(aim, seat).applyAxisAngle(axis.setFromMatrixColumn(camera.matrixWorld, i), angle);
-    aim.copy(seat).add(spot);
+    aim.subtractToRef(seat, spot);
+    spot.applyRotationQuaternionInPlace(Quaternion.RotationAxis(eyeAxis(camera, i, axis), angle));
+    seat.addToRef(spot, aim);
   }
   /** Behind her, `dist` away. */
-  const sit = () => seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+  const sit = () => seat.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).scaleInPlace(dist).addInPlace(target);
   /** How much higher it has to be to look down over the ground behind her, which may be a flight of stairs. */
   function rise() {
     let most = 0;
@@ -147,15 +147,13 @@ export function createCamera(camera, place) {
     show(next, cut = false) {
       if (next && (cut || !scene)) {
         if (cut) {
-          led.from.copy(next.from);
-          led.at.copy(next.at);
-          lead = 1;
+          led.from.copyFrom(next.from);
+          led.at.copyFrom(next.at);
         } else {
-          led.from.copy(camera.position);
-          camera.getWorldDirection(aim);
-          led.at.copy(camera.position).addScaledVector(aim, 5);
-          lead = 1;
+          led.from.copyFrom(camera.position);
+          camera.position.subtractToRef(eyeAxis(camera, 2, aim).scaleInPlace(5), led.at);
         }
+        lead = 1;
       }
       scene = next;
     },
@@ -196,7 +194,7 @@ export function createCamera(camera, place) {
         yaw += wrap(player.heading + Math.PI - yaw) * near(BEHIND.turn, dt) * Math.min(1, player.speed / 4);
         pitch += (0.2 - pitch) * near(BEHIND.tilt, dt);
       }
-      if (camera.aspect < 1) far *= BEHIND.slim;
+      if (aspect() < 1) far *= BEHIND.slim;
       dist += (far - dist) * near(BEHIND.reach, dt);
       calmly = Math.max(0, calmly - dt);
       const quick = calmly > 0 ? near(3, dt) : 1;
@@ -217,7 +215,7 @@ export function createCamera(camera, place) {
       const clear = room ? 1 : place.clearView(target, seat, true);
       short += (clear - short) * near(clear < short ? 18 : 3, dt);
       if (short < 0.999) {
-        seat.lerpVectors(target, seat, short);
+        Vector3.LerpToRef(target, seat, short, seat);
         seat.y += (1 - short) * 0.7; // looks over her when it stands with its back to a wall
       }
       // In a fight it climbs up the wall instead of coming so close that it sees neither of the two
@@ -227,7 +225,7 @@ export function createCamera(camera, place) {
       climb += (wall - climb) * near(wall > climb ? 5 : 2.5, dt);
       seat.y += climb;
       // Over a fire, not through it
-      for (const bowl of place.bowls) seat.y += 1.5 * (1 - THREE.MathUtils.smoothstep(Math.hypot(seat.x - bowl.x, seat.z - bowl.z), 0.8, 2.6)) * clamp(2.6 - seat.y, 0, 1);
+      for (const bowl of place.bowls) seat.y += 1.5 * (1 - smoothstep(Math.hypot(seat.x - bowl.x, seat.z - bowl.z), 0.8, 2.6)) * clamp(2.6 - seat.y, 0, 1);
       // A bowl between it and her: high enough to see her over the flames
       let need = 0;
       const [sx, sz] = [seat.x - player.pos.x, seat.z - player.pos.z];
@@ -237,19 +235,19 @@ export function createCamera(camera, place) {
         if (along < 0.12 || along > 1) continue;
         const beside = Math.hypot(player.pos.x + sx * along - bowl.x, player.pos.z + sz * along - bowl.z);
         const eye = 0.9 + (2.1 - 0.9) / along; // from her chest over the tips of the flames
-        need = Math.max(need, Math.min(eye - seat.y, 2.6) * (1 - THREE.MathUtils.smoothstep(beside, 0.7, 1.5)));
+        need = Math.max(need, Math.min(eye - seat.y, 2.6) * (1 - smoothstep(beside, 0.7, 1.5)));
       }
       over += (need - over) * near(5, dt);
       seat.y = Math.max(seat.y + over, floor(seat.x, seat.z) + 0.25);
 
       if (scene) {
         const k = near(scene.rate ?? 1.6, dt);
-        led.from.lerp(scene.from, k);
-        led.at.lerp(scene.at, k);
+        go(led.from, scene.from, k);
+        go(led.at, scene.at, k);
         lead = Math.min(1, lead + dt * 1.2);
       } else lead = Math.max(0, lead - dt * 1.1);
       const k = lead * lead * (3 - 2 * lead);
-      camera.position.lerpVectors(seat, led.from, k);
+      Vector3.LerpToRef(seat, led.from, k, camera.position);
       // A tall enemy close by: the look goes up so that his head stays in the picture
       const lift = foe && !foe.flying ? foe.high * 0.18 * clamp(1.4 - Math.hypot(foe.pos.x - target.x, foe.pos.z - target.z) / 9, 0, 1) : 0;
       raise += (lift - raise) * near(3, dt);
@@ -260,32 +258,27 @@ export function createCamera(camera, place) {
         const up = Math.atan2(his + 5 - seat.y, Math.max(Math.hypot(seat.x - foe.pos.x, seat.z - foe.pos.z), 1));
         const down = Math.atan2(her - seat.y, Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3));
         // (its clips fly 3 m above the place where it is)
-        more = clamp(THREE.MathUtils.radToDeg(up - down) * 1.12 - viewOf(camera), 0, 28);
+        more = clamp((up - down) * 1.12 - viewOf(camera), 0, 0.49);
         look = seat.y + Math.tan(clamp((up + down) / 2, -1, 0.6)) * Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
       }
       wide += (more - wide) * near(4.5, dt);
-      const fov = viewOf(camera) + wide * (1 - k);
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
-      }
+      camera.fov = viewOf(camera) + wide * (1 - k);
       if (foe) {
         // Whatever the enemy does, she herself stays above the lower edge of the picture, unless that would show nothing but the floor
         const flat = Math.max(Math.hypot(seat.x - target.x, seat.z - target.z), 0.3);
         const apart = Math.max(Math.hypot(seat.x - player.pos.x, seat.z - player.pos.z), 0.3);
-        const lowest = Math.atan2(seat.y - her - 0.25, apart) - THREE.MathUtils.degToRad(camera.fov / 2) * 0.86;
+        const lowest = Math.atan2(seat.y - her - 0.25, apart) - camera.fov / 2 * 0.86;
         look = Math.min(look, seat.y - Math.tan(clamp(lowest, -1.2, foe.flying ? 1.2 : 0.45)) * flat);
       }
       aim.set(target.x, look, target.z);
       if (foe) {
         // She stays between the left and right edge, and as far as that allows her enemy does too
-        camera.position.copy(seat);
-        camera.lookAt(aim);
-        camera.updateMatrixWorld();
-        const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const half = Math.atan(up * camera.aspect);
+        camera.position.copyFrom(seat);
+        camera.setTarget(aim);
+        const up = Math.tan(camera.fov / 2);
+        const half = Math.atan(up * aspect());
         const beside = (who, high) => {
-          spot.set(who.pos.x, (who === player ? her : his) + high, who.pos.z).applyMatrix4(camera.matrixWorldInverse);
+          seenFrom(camera, who.pos.x, (who === player ? her : his) + high, who.pos.z, spot);
           return Math.atan2(spot.x, Math.max(-spot.z, 0.3));
         };
         const mine = beside(player, 0.7);
@@ -295,10 +288,9 @@ export function createCamera(camera, place) {
         const swing = clamp(pan, mine - half * 0.74, mine + half * 0.74);
         turn(1, -swing); // so that it is right from high above as well
         // The same up and down: her feet, then as much of it as fits
-        camera.lookAt(aim);
-        camera.updateMatrixWorld();
+        camera.setTarget(aim);
         const height = (who, high) => {
-          spot.set(who.pos.x, (who === player ? her : his) + high, who.pos.z).applyMatrix4(camera.matrixWorldInverse);
+          seenFrom(camera, who.pos.x, (who === player ? her : his) + high, who.pos.z, spot);
           return Math.atan2(spot.y, Math.max(-spot.z, 0.3));
         };
         const tall = Math.atan(up);
@@ -311,16 +303,15 @@ export function createCamera(camera, place) {
         // Nobody left to look at: it comes back to her
         pan -= pan * near(4, dt);
         tip -= tip * near(4, dt);
-        camera.position.copy(seat);
+        camera.position.copyFrom(seat);
         for (const [i, angle] of [[1, -pan], [0, tip]]) {
-          camera.lookAt(aim);
-          camera.updateMatrixWorld();
+          camera.setTarget(aim);
           turn(i, angle);
         }
       } else pan = tip = 0;
-      camera.position.lerpVectors(seat, led.from, k);
-      aim.lerp(led.at, k);
-      camera.lookAt(aim);
+      Vector3.LerpToRef(seat, led.from, k, camera.position);
+      go(aim, led.at, k);
+      camera.setTarget(aim);
       if (trauma > 0) {
         const s = trauma * trauma * (still.matches ? 0 : 1);
         camera.position.x += s * 0.2 * Math.sin(time * 61);
@@ -328,7 +319,6 @@ export function createCamera(camera, place) {
         camera.rotation.z += s * 0.03 * Math.sin(time * 53 + 2);
         trauma = Math.max(0, trauma - dt * 1.7);
       }
-      camera.updateMatrixWorld();
     },
   };
   return follow;
