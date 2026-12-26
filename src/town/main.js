@@ -5,7 +5,7 @@ import { loadCast } from "../boss/cast.js";
 import { PIECES } from "../boss/pieces.js";
 import { createSound } from "../boss/sound.js";
 import { CreateGround } from "../core/babylon.js";
-import { clamp, colour } from "../core/numbers.js";
+import { clamp, colour, flat } from "../core/numbers.js";
 import { createPlay } from "../core/play.js";
 import { surface, twin } from "../core/shade.js";
 import { find } from "../core/space.js";
@@ -16,6 +16,7 @@ import { firstOf } from "../progress.js";
 import "./town.css";
 import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
+import { floorAt } from "./levels.js";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
@@ -166,6 +167,19 @@ async function start() {
     return clamp(dark, 0, 1);
   }
 
+  // Somewhere in the rocks she may get stuck. Whoever pushes and gets nowhere for a while is put back where she last stood on a path
+  const caught = { x: 0, z: 0, time: 0, path: null };
+  function free(dt) {
+    const { x, z } = player.pos;
+    const wild = !place.houses.inside && Math.abs(player.ground - floorAt(x, z)) > 0.3;
+    if (!wild) caught.path = { x, z };
+    if (!wild || story.watching || flat(caught, player.pos) > 1.5) Object.assign(caught, { x, z, time: 0 });
+    else if (player.speed > 0.4) caught.time += dt;
+    if (caught.time < 5 || !caught.path) return;
+    player.place(caught.path.x, caught.path.z, player.heading);
+    cam.place(player);
+  }
+
   let door = 0; // how dark it is on the way through one
   Object.assign(part, {
     story,
@@ -201,6 +215,7 @@ async function start() {
     update(dt, real) {
       game.become = false;
       door = pass(real);
+      free(dt);
       wolves.update(dt);
       crowd.update(dt, player);
       if (sabri.seen) sabri.update(dt, 0);

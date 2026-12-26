@@ -104,6 +104,9 @@ function slope(x, z) {
   const steep = 0.42 - 0.3 * soft(z, 12, 27);
   return -2.2 + min(away * steep, 9 + away * 0.12) + soft(-z, 6, 24) * soft(away, 2, 12) * 3 + soft(-z, 36, 60) * 7 + rough * min(1, away);
 }
+/** Hollows between the ledges, filled so far that one gets out again: { x, z, r, y }. */
+const FILLED = [{ x: -6, z: -6.4, r: 4.5, y: 2.05 }, { x: -15.5, z: 20.4, r: 3.4, y: 1.3 }];
+const filled = (x, z) => FILLED.reduce((y, f) => max(y, f.y - 3 * max(0, hypot(x - f.x, z - f.z) / f.r - 0.7)), -9);
 /** What plants and stones stand on: the ledges to their edge, the slopes beyond. */
 export const topAt = (x, z) => (offGround(x, z) < 0.15 ? floorAt(x, z) : landAt(x, z));
 /** The ground as one sees it, stream and slopes included. Under stairs and under the square it lies lower than what stands on it. */
@@ -113,7 +116,7 @@ export function landAt(x, z) {
   const off = offGround(x, z);
   // Under the rim of the cliffs, so that they stand before it; where it rises beyond the edge, behind the rock face
   if (off > -0.6 && !rampAt(x, z)) {
-    const beyond = slope(x, z);
+    const beyond = max(slope(x, z), filled(x, z));
     const { y } = ledgeAt(x, z);
     return off > 0.9 || beyond < y ? beyond : y - 0.02;
   }

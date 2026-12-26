@@ -28,7 +28,7 @@ function bot() {
   // Like a real clock: the first frame lasts 0 s, later ones as long as 120 or 30 pictures a second, now and then again 0
   const beats = [1 / 30, 1 / 30, 1 / 60, 1 / 20, 1 / 120, 0, 7 / 120];
   town.step(0);
-  let time = 0, last = "", stuck = 0, aside = 0, side = 1, leg = 0;
+  let time = 0, last = "", stuck = 0, tries = 0, aside = 0, side = 1, leg = 0;
   const house = (id) => place.houses.find(id);
   const inside = (id, x, z) => { const p = house(id).toWorld(x, z); return [p.x, p.z]; };
   const step = (id) => [house(id).step.x, house(id).step.z];
@@ -79,7 +79,9 @@ function bot() {
         else if (d > 0.4) {
           const before = window.was ?? player.pos.clone();
           stuck = Math.hypot(before.x - player.pos.x, before.z - player.pos.z) < 0.012 ? stuck + 1 : 0;
-          if (stuck > 25) log.push(`stuck at ${player.pos.x.toFixed(1)}, ${player.pos.z.toFixed(1)} on the way to ${way.x.toFixed(1)}, ${way.z.toFixed(1)}`), [aside, stuck, side] = [26, 0, -side];
+          if (stuck > 25) log.push(`stuck at ${player.pos.x.toFixed(1)}, ${player.pos.z.toFixed(1)} on the way to ${way.x.toFixed(1)}, ${way.z.toFixed(1)}`), [aside, stuck, side, tries] = [26, 0, -side, tries + 1];
+          if (d < 0.8 || Math.random() < 0.002) tries = 0;
+          if (tries > 5) (tries = 0), log.push(`HELPED to ${way.x.toFixed(1)}, ${way.z.toFixed(1)}`), player.place(way.x, way.z, 0);
           const a = Math.atan2(dx, dz) - cam.yaw + (aside-- > 0 ? side * 1.5 : 0);
           [wish.x, wish.y] = [Math.sin(a), Math.cos(a)];
         }

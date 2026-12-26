@@ -252,7 +252,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
   return {
     bowls,
     /** Somebody who walks here, see walk.js. */
-    walker: (r, high) => solids.walker(r, high),
+    walker: (r, high, careful) => solids.walker(r, high, careful),
     get inside() {
       return inside;
     },

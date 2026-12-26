@@ -22,7 +22,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
   let taken = 0; // in this opening
   let rock = { x: 0, z: 0, vx: 0, vz: 0 };
   const spot = new Vector3();
-  const walker = place.walker(radius, high);
+  const walker = place.walker(radius, high, true);
 
   const foe = {
     cast, actor, skin, moves, pos, radius, high,

@@ -255,6 +255,7 @@ export async function loadCast({ stage, load, items, texture, times, ready, who 
   async function rival() {
     const [model, staff, emberMap] = await Promise.all([load("rival"), load("staff"), other("rival-ember")]);
     const actor = createActor(model.put(), withSink(model.moves), { paces: paces("rival") });
+    staff.put();
     const skin = skinOf(model.root, { emberMap, glow: 0.8 });
     const staffSkin = skinOf(staff.root, { glow: 1.2, all: 1 });
     const t = times.rival;

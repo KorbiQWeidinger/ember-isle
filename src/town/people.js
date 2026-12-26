@@ -39,7 +39,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
     const actor = createActor(body, moves, { paces: { walk: PACE.walk * longer, run: PACE.run * longer } });
     const person = {
       ...plan, pos, actor, rest, heading: rest, speed: 0, lines: scenes[plan.talk] ?? [], again: plan.again && { ...said.get(plan.again) }, next: 0,
-      fade: fading(meshes), walker: place.walker(BROAD),
+      fade: fading(meshes), walker: place.walker(BROAD, undefined, true),
       /** Does something over and over, until told otherwise: "stand". */
       play(name) {
         if (name !== "stand" && actor.has(name)) actor.play(name, { loop: true, fade: 0.35, out: 0.35 });
@@ -180,7 +180,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
         const want = !p.lying && p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         const { actor, walker } = p;
-        actor.root.position.set(p.pos.x, p.pos.y + walker.ground, p.pos.z);
+        actor.root.position.set(p.pos.x, walker.ground, p.pos.z);
         if (p.lying && !p.fallen) {
           p.fallen = true;
           actor.play("fall", { fade: 0.12, hold: true });

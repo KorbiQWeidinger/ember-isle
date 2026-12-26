@@ -31,17 +31,18 @@ export function createSolids(scene, havok) {
   function body(shape, stops) {
     shape.filterMembershipMask = stops;
     shape.filterCollideMask = ~0;
-    const it = new PhysicsBody(new TransformNode("solid", scene), PhysicsMotionType.STATIC, false, scene);
-    it.shape = shape;
-    let there = true;
-    return {
+    let it = null;
+    const thing = {
       /** Is it there? A gate that opens is not. */
       set there(on) {
-        if (on === there) return;
-        there = on;
-        shape.filterMembershipMask = on ? stops : 0;
+        if (on === Boolean(it)) return;
+        it?.dispose();
+        it = on ? new PhysicsBody(new TransformNode("solid", scene), PhysicsMotionType.STATIC, false, scene) : null;
+        if (it) it.shape = shape;
       },
     };
+    thing.there = true;
+    return thing;
   }
 
   const solids = {
@@ -111,8 +112,9 @@ export function createSolids(scene, havok) {
      * Somebody who walks. r: m, how broad. Returns { ground, move }:
      * move(pos, dt): pos is where they want to be, y counted from the ground. They get as far as the things around them allow, slide along walls,
      * go up steps and slopes, and stand in the air when the ground ends. Returns pos.
+     * careful: they never step over an edge, but go along it.
      */
-    walker(r, high = TALL) {
+    walker(r, high = TALL, careful = false) {
       // Its foot hangs a step above the ground: what is lower does not stop it
       const middle = STEP + Math.max(high - STEP, 2 * r) / 2;
       const controller = new PhysicsCharacterController(new Vector3(0, middle, 0), { capsuleHeight: Math.max(high - STEP, 2 * r), capsuleRadius: r }, scene);
@@ -138,7 +140,16 @@ export function createSolids(scene, havok) {
             const there = controller.getPosition();
             [pos.x, pos.z] = [there.x, there.z];
           }
-          const ground = solids.below(pos.x, feet + STEP + 0.05, pos.z);
+          const below = () => solids.below(pos.x, feet + STEP + 0.05, pos.z);
+          const deep = () => careful && feet - ((ground = below()) ?? -Infinity) > 2 * STEP;
+          let ground = below();
+          if (deep()) {
+            const { x: nx, z: nz } = pos;
+            for (const [px, pz] of [[nx, last.z], [last.x, nz], [last.x, last.z]]) {
+              [pos.x, pos.z] = [px, pz];
+              if (!deep()) break;
+            }
+          }
           if (ground === null) {
             // Nothing there at all: the world ends here
             [pos.x, pos.z] = [last.x, last.z];

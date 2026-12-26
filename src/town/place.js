@@ -200,7 +200,10 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   // ---- Lanterns: a post on every hook, its lamp burning or dark
   const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h), ground: floorAt(h.x, h.z) }));
   put("lantern", hooks.map(({ x, z, lamp, ground }) => [x, ground, z, lamp.turn, POST]));
-  for (const { x, z, ground } of hooks) solids.post(x, z, 0.14, { y: ground - 1, high: 3, stops: WALL });
+  for (const { x, z, lamp, ground } of hooks) {
+    solids.post(x, z, 0.14, { y: ground - 1, high: 3, stops: WALL });
+    solids.post(lamp.x, lamp.z, 0.4, { y: ground + lamp.y - 0.9, high: 1.1, stops: VIEW }); // the camera would look at nothing else
+  }
   const lampLook = kit.lamp[0].material;
   const darkLook = twin(lampLook, "dark lamp");
   darkLook.emissiveIntensity = 0;
@@ -338,7 +341,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     /** Where to walk now to get to a place that may be up or down some stairs. */
     next: nextTo,
     /** Somebody who walks here, see walk.js. */
-    walker: (r, high) => solids.walker(r, high),
+    walker: (r, high, careful) => solids.walker(r, high, careful),
     /** How much of the way from `from` to `to` is free for the camera, 0 to 1. */
     clearView(from, to) {
       const k = solids.free(from, to, VIEW);
