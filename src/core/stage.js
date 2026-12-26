@@ -1,33 +1,17 @@
 // What every page of the game stands on: the graphics card, the picture and its finish, loading, and the clock.
 // The start screen, the town and the final fight all use it. A page only says what is really its own.
-import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader.js";
-import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression.js";
-import "@babylonjs/loaders/glTF/2.0/glTFLoader.js";
-import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_meshopt_compression.js";
-import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_specular.js";
-import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization.js";
-import { MeshoptDecoder } from "meshoptimizer/decoder";
 import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createLight } from "./light.js";
+import { loadModel } from "./models.js";
 import { clamp, rad } from "./numbers.js";
 import { meshesOf } from "./space.js";
 import "../boss/boss.css";
 
 const $ = (id) => document.getElementById(id);
-
-// Babylon would fetch this from its own server
-MeshoptCompression._Default = {
-  async decodeGltfBufferAsync(source, count, stride, mode, filter) {
-    await MeshoptDecoder.ready;
-    const target = new Uint8Array(count * stride);
-    MeshoptDecoder.decodeGltfBuffer(target, count, stride, source, mode, filter);
-    return target;
-  },
-};
 
 /** What of a file with several people belongs to one of them. */
 function belongs({ rootNodes, meshes }, who) {
@@ -98,7 +82,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
 
     /** A model with its moves, not yet in the world: { root, meshes, moves, container }. put(): puts it there. */
     async load(url, set) {
-      const container = await LoadAssetContainerAsync(url, scene, { pluginExtension: ".glb", pluginOptions: { gltf: { animationStartMode: 0 } } });
+      const container = await loadModel(url, scene);
       const [root] = container.rootNodes;
       root.rotationQuaternion = null;
       if (set) stock.sort(container, set);

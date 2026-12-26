@@ -1,13 +1,14 @@
 // Tries the menu and the ring of her four things without a graphics card, and takes pictures of both.
 // usage: node tools/boss/menu.cjs <folder>
 const { chromium } = require("playwright");
+const { MAC } = require("../check/inspect.cjs");
 const fs = require("fs");
 const path = require("path");
 const out = process.argv[2];
 const root = path.resolve(__dirname, "../..");
 const phone = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const SCREENS = {
-  wide: { viewport: { width: 1600, height: 900 } },
+  wide: { viewport: { width: 1600, height: 900 }, userAgent: MAC },
   phone: { viewport: { width: 844, height: 390 }, ...phone },
   upright: { viewport: { width: 390, height: 844 }, ...phone },
 };

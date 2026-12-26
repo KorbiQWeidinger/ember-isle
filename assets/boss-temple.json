@@ -148,7 +148,7 @@
   "light": [
     {
       "file": "public/light/room.env",
-      "why": "soft light from all sides, baked from three.js's RoomEnvironment as the game has always used it (tools/light/room.cjs); nobody sees it, it only shines back from Meshy's surfaces"
+      "why": "soft light from all sides, baked once from an empty bright room of boxes (tools/light/ in commit a65965d); nobody sees it, it only shines back from Meshy's surfaces"
     }
   ]
 }

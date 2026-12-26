@@ -1,6 +1,7 @@
 // Plays the whole opening by itself, from her bed to the page of the final fight, and prints what happens.
 // usage: node tools/town/through.cjs <folder for pictures> [chapter to start in]
 const { chromium } = require("playwright");
+const { MAC } = require("../check/inspect.cjs");
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "../..");
@@ -105,7 +106,7 @@ function bot() {
   const server = await createServer({ root, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
   await server.listen();
   const browser = await chromium.launch(process.env.TOWN_CHROME ? { channel: "chrome", headless: true, args: ["--mute-audio"] } : { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 }, userAgent: MAC });
   let errors = 0;
   page.on("console", (m) => m.type() === "error" && (errors++, console.log("!", m.text().slice(0, 600))));
   page.on("pageerror", (e) => (errors++, console.log("ERROR", e.stack.slice(0, 900))));

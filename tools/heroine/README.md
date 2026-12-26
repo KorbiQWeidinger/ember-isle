@@ -1,6 +1,6 @@
 # The heroine
 
-She stands in the dressing room at `/wardrobe/`: her body with the hair band, and three garments (tunic with belt and arm guards,
+Her body with the hair band, and three garments (tunic with belt and arm guards,
 trousers, boots). All of it was made by Meshy from pictures; the scripts here only split, reduce, place, rig and repair.
 Her reference is `red-haired-heroine-concept.png` (Ember Isle project, uploaded by Korbi).
 
@@ -32,17 +32,7 @@ The Ember man's 56 joints by name, order and direction, placed on her body, plus
 hips. `skirt.py` works out for each moment of each move how far every one of these has to open so that the legs stay behind the
 cloth, and writes that into the clips. A new long garment for her can use the same joints.
 
-## Look
-
-`compare.cjs` takes the page through the camera of the concept picture (16 degrees from her right, 4 m away), to lay beside it.
-There is no tone mapping. The light is in `src/wardrobe/room.js`; the colours in `grade.json` were measured in that light, so
-change both together.
-
-## Check
-
-`check.cjs` tries the page in a browser; `pictures.cjs` takes the menu's pictures. How to run them is at their top.
-
 ## Add a garment
 
-Give it an entry in `src/wardrobe/manifest.json` with the regions of the body it covers (`upper-body`, `legs`, `feet`).
-`garment.js` refuses a file whose joints differ from hers.
+Give it an entry under `wears` in `src/boss/heroine.json` with the region of the body it covers (`upper-body`, `legs`, `feet`).
+`src/boss/dressed.js` refuses a file with joints she does not have. The colours in `grade.json` were measured without tone mapping.

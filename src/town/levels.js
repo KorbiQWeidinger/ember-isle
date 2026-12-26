@@ -195,5 +195,3 @@ export function nextTo(from, to) {
   }
   return to;
 }
-/** Can one walk from one to the other without stairs? */
-export const sameGround = (a, b) => ledgeAt(a.x, a.z) === ledgeAt(b.x, b.z);

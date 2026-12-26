@@ -1,6 +1,6 @@
 // The menu. The world stands still and blurs behind her; she steps onto the temple's sign, as warm or as frozen as she is in the
 // fight. Beside her the four things she carries lie in the four corners of the rune, just as they do on the cross.
-import { BlurPostProcess, Color3, Constants, CreatePlane, PointLight, RenderTargetTexture, TargetCamera, Texture, Vector2, Vector3 } from "../core/babylon.js";
+import { BlurPostProcess, Constants, CreatePlane, PointLight, RenderTargetTexture, TargetCamera, Texture, Vector2, Vector3 } from "../core/babylon.js";
 import { lightUp, MENU, only, onLayer, WORLD } from "../core/layers.js";
 import { colour, lerp, near, rad } from "../core/numbers.js";
 import { shade, surface, twin, uniform } from "../core/shade.js";

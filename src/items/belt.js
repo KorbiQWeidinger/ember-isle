@@ -40,10 +40,6 @@ export function createBelt({ key = "ember-isle-belt", found = START.found } = {}
     },
     /** 0: not found yet. 1 to 3: how strong it is. */
     strength: (id) => state.found[id] ?? 0,
-    /** What she has found and does not carry in one of the four directions. */
-    get spare() {
-      return Object.keys(state.found).filter((id) => state.found[id] && !state.slots.includes(id));
-    },
     find(id, strength = 1) {
       state.found[id] = Math.max(state.found[id] ?? 0, strength);
       if (!state.slots.includes(id) && state.slots.includes(null)) state.slots[state.slots.indexOf(null)] = id;

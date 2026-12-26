@@ -2,6 +2,7 @@
 // usage: node tools/title/look.cjs <folder> <views.json | '[{"name":"wide"}]'> [width height]
 // A view: seconds: to let pass first. kept: a chapter to continue with, such as {"page":"fight","chapter":"rival"}. run: code with `title`.
 const { chromium } = require("playwright");
+const { MAC } = require("../check/inspect.cjs");
 const fs = require("fs");
 const path = require("path");
 const [, , out, list, width = "1280", height = "720"] = process.argv;
@@ -13,7 +14,7 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
   const server = await createServer({ root, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
   await server.listen();
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const page = await browser.newPage({ viewport: { width: +width, height: +height } });
+  const page = await browser.newPage({ viewport: { width: +width, height: +height }, userAgent: MAC });
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && console.log("!", m.text().slice(0, 900)));
   page.on("pageerror", (e) => console.log("ERROR", e.stack.slice(0, 900)));
   fs.mkdirSync(out, { recursive: true });

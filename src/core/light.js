@@ -3,7 +3,7 @@ import { Color3, CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowG
 
 /** half: m around her that have shadows. far: m the sun reaches. soft: against stripes on slopes. */
 export function createLight(scene, { half, far, soft }) {
-  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${import.meta.env.BASE_URL}light/room.env`, scene); // tools/light/room.cjs
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${import.meta.env.BASE_URL}light/room.env`, scene);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
   const rim = new DirectionalLight("rim", Vector3.Down(), scene);

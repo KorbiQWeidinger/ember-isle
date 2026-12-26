@@ -69,7 +69,7 @@ export function pagesIn(folder) {
     .sort();
 }
 
-// A pull request about the wardrobe opens the wardrobe: pages named in the path of a changed file come first.
+// A pull request about the town opens the town: pages named in the path of a changed file come first.
 export function order(pages, files) {
   const changed = pages.filter((page) => files.some((file) => file.split("/").includes(page)));
   const rest = pages.filter((page) => !changed.includes(page));

@@ -12,7 +12,6 @@ export { Animation } from "@babylonjs/core/Animations/animation.js";
 export { TargetCamera } from "@babylonjs/core/Cameras/targetCamera.js";
 export { Constants } from "@babylonjs/core/Engines/constants.js";
 export { Engine } from "@babylonjs/core/Engines/engine.js";
-export { Layer } from "@babylonjs/core/Layers/layer.js";
 export { DirectionalLight } from "@babylonjs/core/Lights/directionalLight.js";
 export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight.js";
 export { PointLight } from "@babylonjs/core/Lights/pointLight.js";
@@ -27,8 +26,7 @@ export { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 export { Texture } from "@babylonjs/core/Materials/Textures/texture.js";
 export { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";
 export { Axis } from "@babylonjs/core/Maths/math.axis.js";
-export { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector.js";
-export { VertexBuffer } from "@babylonjs/core/Buffers/buffer.js";
+export { Matrix, Quaternion, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 export { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder.js";
 export { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder.js";
 export { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder.js";

@@ -1,5 +1,5 @@
-// The heroine as the game shows her: her body and the clothes of the dressing room, all on one skeleton.
-import manifest from "../wardrobe/manifest.json";
+// The heroine as the game shows her: her body and her clothes, all on one skeleton.
+import heroine from "./heroine.json";
 
 /** Leaves out the parts of her body that a garment covers, so that no skin comes through the cloth. */
 function cover(body, { triangles, regions }, covered) {
@@ -25,12 +25,10 @@ function fit(garment, body) {
 
 /** Returns { root, moves: name -> clip, nodes: name -> joint }. */
 export async function loadHeroine(stage) {
-  const { body, items } = manifest;
-  const worn = body.wears.map((id) => items.find((item) => item.id === id));
   const [her, regions, ...garments] = await Promise.all([
-    stage.load(body.asset),
-    fetch(body.regions).then((r) => r.json()),
-    ...worn.flatMap(({ assets }) => assets).map((file) => stage.load(file)),
+    stage.load(heroine.body),
+    fetch(heroine.regions).then((r) => r.json()),
+    ...heroine.wears.map(({ asset }) => stage.load(asset)),
   ]);
   const skin = her.meshes.find(({ name }) => name === "Heroine");
   her.put();
@@ -39,10 +37,10 @@ export async function loadHeroine(stage) {
     for (const mesh of meshes) fit(mesh, skin);
     root.dispose();
   }
-  cover(skin, regions, worn.flatMap(({ covers }) => covers));
+  cover(skin, regions, heroine.wears.map(({ covers }) => covers));
   return {
     root: her.root,
-    moves: Object.fromEntries(Object.entries(body.moves).map(([name, clip]) => [name, her.moves.find((one) => one.name === clip)])),
+    moves: Object.fromEntries(Object.entries(heroine.moves).map(([name, clip]) => [name, her.moves.find((one) => one.name === clip)])),
     nodes: new Map(her.root.getDescendants(false).map((node) => [node.name, node])),
   };
 }

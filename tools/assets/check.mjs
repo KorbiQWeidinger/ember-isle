@@ -3,13 +3,13 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
-/** Home-made things from before the rule that still wait for a Meshy piece. This number only ever goes down. */
-const OLD = 6;
+/** Home-made things from before the rule that still wait for a Meshy piece. This number only ever goes down, and all of them are gone. */
+const OLD = 0;
 
 const ASSET = new Set(".glb .gltf .fbx .obj .stl .ply .usdz .png .jpg .jpeg .webp .avif .gif .svg .ktx2 .basis .hdr .exr .env .dds .mp4 .webm".split(" "));
 const CODE = new Set([".js", ".mjs", ".ts", ".jsx", ".tsx", ".html"]);
 const SKIP = new Set(["node_modules", "dist", "tools", "docs", "assets"]); // not part of the site
-/** Shapes and pictures made by code, in Three.js (the dressing room) and in Babylon.js. */
+/** Shapes and pictures made by code, in Babylon.js, and in Three.js should it ever come back. */
 const SHAPE = new RegExp([
   String.raw`\bnew\s+(?:\w+\.)?(\w*(?:Geometry|VertexData|CanvasTexture|DataTexture|DynamicTexture|RawTexture|OffscreenCanvas))\s*\(`,
   String.raw`\bnew\s+(Mesh)\s*\(`,

@@ -3,7 +3,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const root = path.resolve(__dirname, "../..");
 // Babylon.js looks at this name and turns uniform blocks off for Chrome on a Mac, where Korbi plays: shaders that lack a line fail only there
-const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
+const MAC = (exports.MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36");
 
 exports.inspect = async function inspect({ chapter = "fight", query = "", width = 960, height = 540, sharp = 1, plugins = [] }) {
   const { createServer } = await import(path.join(root, "node_modules/vite/dist/node/index.js"));
