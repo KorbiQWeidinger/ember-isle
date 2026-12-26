@@ -9,7 +9,9 @@ export const RING = 0x20000000;
 
 /** The world's lights, those that come later too, leave the other layers alone. */
 export function keepApart(scene) {
-  scene.onNewLightAddedObservable.add((light) => (light.excludeWithLayerMask = MENU | RING));
+  scene.onNewLightAddedObservable.add((light) => {
+    if (!light.includeOnlyWithLayerMask) light.excludeWithLayerMask = MENU | RING; // called when the light has long been set up
+  });
 }
 /** Puts a whole model on a layer. */
 export function onLayer(root, layer) {

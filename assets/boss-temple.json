@@ -83,24 +83,31 @@
   "code": [
     {
       "file": "src/boss/place.js",
-      "shape": "CircleGeometry",
+      "shape": "CreateDisc",
       "count": 1,
       "as": "carrier",
       "why": "round floors and the snow plain, all with Meshy's pictures"
     },
     {
       "file": "src/boss/place.js",
-      "shape": "CylinderGeometry",
-      "count": 1,
-      "as": "carrier",
-      "why": "ring that carries the painted backdrop"
-    },
-    {
-      "file": "src/boss/place.js",
-      "shape": "PlaneGeometry",
+      "shape": "CreateGround",
       "count": 2,
       "as": "carrier",
       "why": "floor in the gate and the emblem, both with Meshy's pictures"
+    },
+    {
+      "file": "src/boss/place.js",
+      "shape": "CreateSphere",
+      "count": 1,
+      "as": "carrier",
+      "why": "the sky dome that carries Meshy's two sky pictures"
+    },
+    {
+      "file": "src/core/backdrop.js",
+      "shape": "CreateCylinder",
+      "count": 1,
+      "as": "carrier",
+      "why": "ring that carries the painted mountains, in the fight and in the town"
     },
     {
       "file": "src/boss/skin.js",
@@ -110,11 +117,38 @@
       "why": "reads a character's picture to measure it"
     },
     {
-      "file": "src/boss/place.js",
-      "shape": "SphereGeometry",
+      "file": "src/boss/stock.js",
+      "shape": "RawTexture",
+      "count": 1,
+      "as": "unseen",
+      "why": "one pixel that stands for a picture while it is away from the graphics card"
+    },
+    {
+      "file": "src/boss/pieces.js",
+      "shape": "Mesh",
       "count": 1,
       "as": "carrier",
-      "why": "the sky dome that carries Meshy's two sky pictures"
+      "why": "Meshy's piece again, turned and scaled to 1 m"
+    },
+    {
+      "file": "src/core/space.js",
+      "shape": "Geometry",
+      "count": 1,
+      "as": "carrier",
+      "why": "the shape of a Meshy model once more, to draw it in many places"
+    },
+    {
+      "file": "src/core/space.js",
+      "shape": "Mesh",
+      "count": 1,
+      "as": "carrier",
+      "why": "the mesh of that shape"
+    }
+  ],
+  "light": [
+    {
+      "file": "public/light/room.env",
+      "why": "soft light from all sides, baked from three.js's RoomEnvironment as the game has always used it (tools/light/room.cjs); nobody sees it, it only shines back from Meshy's surfaces"
     }
   ]
 }

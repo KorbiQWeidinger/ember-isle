@@ -178,7 +178,7 @@ const count = `(boss) => {
   const hit = boss.player.hit;
   boss.player.hit = (what) => { const did = hit(what); if (did === "hit") { n.hits++; if (boss.player.frozen) n.frozen = (n.frozen ?? 0) + 1; } return did; };
   const spot = new boss.Vector3();
-  const seen = (x, y, z) => { spot.set(x, y, z).project(boss.camera); return Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 && spot.z < 1; };
+  const seen = (x, y, z) => { spot.copyFrom(boss.Vector3.TransformCoordinates(spot.set(x, y, z), boss.scene.getTransformMatrix())); return Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 && spot.z < 1; };
   window.look = (t) => {
     const f = boss.story.foe;
     if (!f?.alive || boss.story.watching) return;
@@ -213,7 +213,7 @@ const archer = (good) => `(boss, t) => {
   const lit = f.aloft && f.skin.glow.value > 3;
   if (lit && !window.lit) { window.flares = (window.flares ?? 0) + 1; if (${good} && window.flares % 2) console.warn(t.toFixed(2), "arrow", f.shot(f.targets()[0]), JSON.stringify(f.targets().map((p) => [p.name, +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)]))); }
   window.lit = lit;
-  if (f.aloft) { const v = new boss.Vector3(); const { x, y, z } = f.targets()[1]; v.set(x, y, z).project(boss.camera); window.air = (window.air ?? 0) + 1; if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) window.out = (window.out ?? 0) + 1; }
+  if (f.aloft) { const { x, y, z } = f.targets()[1]; const v = boss.Vector3.TransformCoordinates(new boss.Vector3(x, y, z), boss.scene.getTransformMatrix()); window.air = (window.air ?? 0) + 1; if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) window.out = (window.out ?? 0) + 1; }
   if (!f.aloft && window.air) { console.warn("frames in the air", window.air, "outside the picture", window.out ?? 0); window.air = 0; }
   return (${bot})(boss, t);
 }`;
@@ -282,7 +282,7 @@ module.exports = {
   backs: { query: "at=golem", seconds: 33, setup: count, pilot: `(boss, t) => { const f = boss.foes.golem; const n = Math.floor(t / 4); const a = n * 0.785 + 3.14;
     if (f.alive && !boss.story.watching) { f.health = 30; boss.player.place(9.3 * Math.sin(a), 13 + 9.3 * Math.cos(a), a + 3.14); f.pos.set(5 * Math.sin(a), 0, 13 + 5 * Math.cos(a)); } return {}; }`, shots: every(7.8, 32, 4) },
   calm: { seconds: 60, setup: count, quiet: true, shots: [], pilot: `(boss, t) => {
-    const d = new boss.Vector3(); boss.camera.getWorldDirection(d); const f = boss.story.foe;
+    const d = boss.camera.getForwardRay().direction; const f = boss.story.foe;
     if (window.dir && f?.alive && !boss.story.watching) { const v = d.angleTo(window.dir) * 57.3 * 60; (window.vs ??= []).push(v); const j = Math.abs(v - (window.v0 ?? v)); window.v0 = v; if (d.y < -0.643) window.steep = (window.steep ?? 0) + 1; if (j > 100) window.jerks = (window.jerks ?? 0) + 1; }
     window.dir = d;
     if (Math.abs(t - 59.9) < 0.01) { const s = [...window.vs].sort((a, b) => a - b); console.warn("CALM", s.length, "deg/s median", s[s.length >> 1].toFixed(0), "95%", s[Math.floor(s.length * 0.95)].toFixed(0), "99%", s[Math.floor(s.length * 0.99)].toFixed(0), "most", s.at(-1).toFixed(0), "jerks", window.jerks ?? 0, "looks down more than 40 degrees", Math.round((100 * (window.steep ?? 0)) / s.length) + "%"); }

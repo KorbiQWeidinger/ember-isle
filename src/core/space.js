@@ -17,6 +17,7 @@ export const meshesOf = (root) => [root, ...root.getDescendants(false)].filter((
 /** One more of a model without joints. It shares its shape and its pictures. */
 export function copyOf(model, parent = null) {
   const copy = model.clone(model.name, parent);
+  copy.parent = parent;
   copy.setEnabled(true);
   return copy;
 }
