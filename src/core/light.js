@@ -1,30 +1,36 @@
 // The light that goes with her: sun or moon with its shadow, a rim of light from behind, the sky's glow, and the haze.
-import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "./babylon.js";
 
 /** half: m around her that have shadows. far: m the sun reaches. soft: against stripes on slopes. */
-export function createLight(renderer, scene, { half, far, soft }) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  scene.fog = new THREE.Fog(0xffffff, 40, 170);
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = soft;
-  sun.shadow.radius = 4;
-  const rim = new THREE.DirectionalLight(0xffffff, 1);
-  const heaven = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  scene.add(sun, sun.target, rim, rim.target, heaven);
+export function createLight(scene, { half, far, soft }) {
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${import.meta.env.BASE_URL}light/room.env`, scene); // tools/light/room.cjs
+  scene.fogMode = Scene.FOGMODE_LINEAR;
+  [scene.fogStart, scene.fogEnd] = [40, 170];
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const rim = new DirectionalLight("rim", Vector3.Down(), scene);
+  const heaven = new HemisphericLight("heaven", Vector3.Up(), scene);
+  heaven.specular.setAll(0);
+  Object.assign(sun, { autoUpdateExtends: false, autoCalcShadowZBounds: false, orthoLeft: -half, orthoRight: half, orthoTop: half, orthoBottom: -half, shadowMinZ: 1, shadowMaxZ: far });
+  const shadow = new ShadowGenerator(2048, sun);
+  shadow.usePercentageCloserFiltering = true;
+  shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+  shadow.bias = 0.0008;
+  shadow.normalBias = soft;
+  shadow.enableSoftTransparentShadow = false;
   return {
-    sun, rim, heaven,
+    sun, rim, heaven, shadow,
+    /** From now on these meshes throw and catch shadows. */
+    shade(meshes, { throws = true, catches = true } = {}) {
+      for (const mesh of meshes) {
+        if (throws) shadow.addShadowCaster(mesh, false);
+        mesh.receiveShadows = catches;
+      }
+    },
     /** her: where it goes. from: where the sun stands, seen from her. */
     follow({ x, y, z }, from) {
       sun.position.set(x + from[0], y + from[1], z + from[2]);
-      rim.position.set(x + 7, y + 7, z - 10);
-      for (const light of [sun, rim]) light.target.position.set(x, y, z);
+      sun.direction.set(-from[0], -from[1], -from[2]).normalize();
+      rim.direction.set(-7, -7, 10).normalize();
     },
   };
 }

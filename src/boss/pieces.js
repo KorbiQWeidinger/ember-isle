@@ -1,9 +1,10 @@
 // Fire and ice as things: every flame, ember, shard and lump of snow dust is a 3D model, drawn many times at once.
 // Whoever wants to show one says so again in every frame with put(); emit() lets one fly by itself.
-import * as THREE from "three";
+import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
+import { between, clamp, colour, lerp, smoothstep } from "../core/numbers.js";
+import { shade, uniform } from "../core/shade.js";
 
-const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-const { clamp, smoothstep, lerp } = THREE.MathUtils;
+const rand = (a = 1, b) => (b === undefined ? between(0, a) : between(a, b));
 
 /** name -> how many at most, and what stands in while the file is missing. */
 const KINDS = {
@@ -24,83 +25,60 @@ const KINDS = {
 };
 export const PIECES = Object.keys(KINDS).filter((name) => !KINDS[name].as);
 
-/** One geometry with everything baked in: 1 m high (or long, whichever way it lies), its origin where the model has it. */
-export function bake(model, long = false) {
-  let source = null;
-  model.updateMatrixWorld(true);
-  model.traverse((o) => o.isMesh && (source ??= o));
-  const geometry = source.geometry.clone();
-  for (const name of Object.keys(geometry.attributes)) {
-    const old = geometry.attributes[name];
-    const { itemSize, count } = old;
-    const plain = new Float32Array(count * itemSize);
-    for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) plain[i * itemSize + k] = old.getComponent(i, k);
-    geometry.setAttribute(name, new THREE.BufferAttribute(plain, itemSize));
-  }
-  geometry.applyMatrix4(source.matrixWorld);
-  geometry.computeBoundingBox();
-  const { x, y, z } = geometry.boundingBox.getSize(new THREE.Vector3());
+/** One mesh with everything baked in: 1 m high (or long, whichever way it lies), its origin where the model has it. */
+export function bake(scene, { meshes: [source] }, long = false) {
+  const data = VertexData.ExtractFromMesh(source, true, true);
+  data.transform(source.computeWorldMatrix(true));
+  const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  data.positions.forEach((v, i) => ((low[i % 3] = Math.min(low[i % 3], v)), (high[i % 3] = Math.max(high[i % 3], v))));
+  const [x, y, z] = high.map((v, i) => v - low[i]);
   const one = 1 / (long ? Math.max(x, y, z) : y);
-  geometry.scale(one, one, one);
-  geometry.computeBoundingBox();
-  return { geometry, material: source.material };
+  data.positions = data.positions.map((v) => v * one);
+  const mesh = new Mesh(source.name, scene);
+  data.applyToMesh(mesh);
+  mesh.material = source.material;
+  return mesh;
 }
 
-export function createPieces(scene, models) {
-  const time = { value: 0 };
+export function createPieces(scene, models, light) {
+  const time = uniform(0);
   const sets = {};
   for (const [name, { most, fire, still, puff, as }] of Object.entries(KINDS)) {
-    const spare = !models[as ?? name];
-    const { geometry, material: own } = bake(models[as ?? name] ?? (fire && (still ? models["ember-crystal"] : models["flame-small"])) ?? models[name === "ice-blade" ? "spike" : "icicle"], name.includes("shard"));
-    // A flame is its own light. The lamp of a fire bowl stands in the middle of its flames and would burn their tips white
-    const lit = !fire || still || !own.map;
-    const material = lit ? own.clone() : new THREE.MeshBasicMaterial({ map: own.map, color: new THREE.Color(1.4, 1.4, 1.4), side: own.side });
-    if (spare && fire && !models[still ? "ember-crystal" : "flame-small"]) {
-      material.map = null;
-      material.color.set(0xff7a1c);
-    }
-    if (fire && lit) {
+    const mesh = bake(scene, models[as ?? name], name.includes("shard"));
+    const material = (mesh.material = mesh.material.clone(name));
+    if (fire && !still) {
+      // A flame is its own light. The lamp of a fire bowl stands in the middle of its flames and would burn their tips white
+      Object.assign(material, { unlit: true, emissiveTexture: null, albedoColor: new Color3(1.4, 1.4, 1.4) });
+      shade(material, "flame", {
+        uniforms: { pieceTime: time },
+        vertex: {
+          position: /* glsl */ `{
+            float seed = world3.x * 3.0 + world3.z * 5.0;
+            float lick = position.y * position.y;
+            positionUpdated.x += (sin(pieceTime * 9.0 + position.y * 5.0 + seed) + 0.5 * sin(pieceTime * 17.0 + position.y * 9.0 + seed)) * 0.075 * lick;
+            positionUpdated.z += sin(pieceTime * 11.0 + position.y * 6.0 + seed * 1.7) * 0.07 * lick;
+            positionUpdated.y *= 1.0 + 0.12 * sin(pieceTime * 13.0 + seed * 2.3);
+          }`,
+        },
+      });
+    } else if (fire) {
       // Embers: the colours of their picture, brighter than anything the evening lights
-      material.emissive = new THREE.Color(1, 1, 1);
-      material.emissiveMap ??= material.map;
-      material.emissiveIntensity = 0.9;
-      material.color.multiplyScalar(0.8);
-      if (!material.map) material.emissive.copy(material.color);
-    }
-    if (fire) {
-      if (!still) {
-        material.onBeforeCompile = (shader) => {
-          shader.uniforms.pieceTime = time;
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nuniform float pieceTime;")
-            .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
-              float seed = instanceMatrix[3].x * 3.0 + instanceMatrix[3].z * 5.0;
-              float lick = position.y * position.y;
-              transformed.x += (sin(pieceTime * 9.0 + position.y * 5.0 + seed) + 0.5 * sin(pieceTime * 17.0 + position.y * 9.0 + seed)) * 0.075 * lick;
-              transformed.z += sin(pieceTime * 11.0 + position.y * 6.0 + seed * 1.7) * 0.07 * lick;
-              transformed.y *= 1.0 + 0.12 * sin(pieceTime * 13.0 + seed * 2.3);`);
-        };
-        material.customProgramCacheKey = () => "piece-flame";
-      }
-    } else if (name === "smoke") material.color.set(0x57504e);
-    else if (puff) {
-      material.emissive = new THREE.Color(0x9fc4e0);
-      material.emissiveIntensity = 0.3; // stays the white of snow in violet light
-    } else if (!material.emissiveMap) material.emissive = new THREE.Color(0x0c4a66);
-    const mesh = new THREE.InstancedMesh(geometry, material, most);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = !fire && !puff;
-    mesh.frustumCulled = false;
-    mesh.count = 0;
-    scene.add(mesh);
-    sets[name] = { mesh, most, n: 0 };
+      material.emissiveTexture ??= material.albedoTexture;
+      material.emissiveColor = new Color3(0.9, 0.9, 0.9);
+      material.albedoColor.scaleInPlace?.(0.8);
+    } else if (name === "smoke") material.albedoColor = colour(0x57504e);
+    else if (puff) material.emissiveColor = colour(0x9fc4e0, 0.3); // stays the white of snow in violet light
+    else if (!material.emissiveTexture) material.emissiveColor = colour(0x0c4a66);
+    if (!fire && !puff) light.shadow.addShadowCaster(mesh);
+    mesh.alwaysSelectAsActiveMesh = true;
+    const places = new Float32Array(most * 16);
+    mesh.thinInstanceSetBuffer("matrix", places, 16, false);
+    mesh.thinInstanceCount = 0;
+    mesh.isVisible = false;
+    sets[name] = { mesh, most, places, n: 0 };
   }
 
-  const matrix = new THREE.Matrix4();
-  const at = new THREE.Vector3();
-  const size = new THREE.Vector3();
-  const turnQ = new THREE.Quaternion();
-  const euler = new THREE.Euler(0, 0, 0, "YXZ");
+  const [matrix, at, size, turned] = [new Matrix(), new Vector3(), new Vector3(), new Quaternion()];
 
   const pieces = {
     /** How high the ground is there. y is counted from it, see docs/town.md, "Heights". */
@@ -109,20 +87,17 @@ export function createPieces(scene, models) {
     put(name, x, y, z, high, { turn = 0, lean = 0, roll = 0, wide = 1, fixed = false } = {}) {
       const set = sets[name];
       if (set.n >= set.most || high <= 0.002) return;
-      matrix.compose(at.set(x, fixed ? y : y + pieces.floor(x, z), z), turnQ.setFromEuler(euler.set(lean, turn, roll)), size.set(high * wide, high, high * wide));
-      set.mesh.setMatrixAt(set.n++, matrix);
+      Quaternion.RotationYawPitchRollToRef(turn, lean, roll, turned);
+      Matrix.ComposeToRef(size.set(high * wide, high, high * wide), turned, at.set(x, fixed ? y : y + pieces.floor(x, z), z), matrix);
+      matrix.copyToArray(set.places, 16 * set.n++);
     },
     /** Everything that was put since the last time goes on the screen. */
     flush(dt) {
       time.value += dt;
       for (const set of Object.values(sets)) {
-        set.mesh.count = set.n;
-        set.mesh.visible = set.n > 0;
-        if (set.n) {
-          set.mesh.instanceMatrix.clearUpdateRanges();
-          set.mesh.instanceMatrix.addUpdateRange(0, set.n * 16);
-          set.mesh.instanceMatrix.needsUpdate = true;
-        }
+        set.mesh.isVisible = set.n > 0;
+        set.mesh.thinInstanceCount = set.n;
+        if (set.n) set.mesh.thinInstancePartialBufferUpdate("matrix", set.n, 0);
         set.n = 0;
       }
     },

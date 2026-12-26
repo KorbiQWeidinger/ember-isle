@@ -1,0 +1,65 @@
+// Adds a few lines of GLSL to one of Babylon's own materials, which keeps its light, shadows, haze and bones.
+import { MaterialPluginBase } from "./babylon.js";
+
+const SIZE = { float: 1, vec2: 2, vec3: 3, vec4: 4 };
+
+/** Each point at which a shader can be changed, by the name the game uses. */
+const PLACES = {
+  vertex: { pars: "CUSTOM_VERTEX_DEFINITIONS", position: "CUSTOM_VERTEX_UPDATE_POSITION", normal: "CUSTOM_VERTEX_UPDATE_NORMAL", world: "CUSTOM_VERTEX_UPDATE_WORLDPOS", end: "CUSTOM_VERTEX_MAIN_END" },
+  fragment: {
+    pars: "CUSTOM_FRAGMENT_DEFINITIONS", begin: "CUSTOM_FRAGMENT_MAIN_BEGIN",
+    albedo: "CUSTOM_FRAGMENT_BEFORE_LIGHTS", // may change surfaceAlbedo; normalW and viewDirectionW are there
+    rough: "CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS", // may change metallicRoughness.g; sees only what pars declares
+    light: "CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION", // may change finalEmissive
+  },
+};
+
+class Shade extends MaterialPluginBase {
+  constructor(material, name, { uniforms = {}, pictures = {}, attributes = [], defines = {}, vertex = {}, fragment = {} }) {
+    super(material, name, 200, Object.fromEntries(Object.keys(defines).map((key) => [key, false])), true, false, true);
+    Object.assign(this, { uniforms, pictures, attributes, flags: defines, code: { vertex, fragment } });
+    this._enable(true);
+  }
+  getClassName() {
+    return "Shade";
+  }
+  prepareDefines(defines) {
+    Object.assign(defines, this.flags);
+  }
+  getAttributes(list) {
+    list.push(...this.attributes);
+  }
+  getSamplers(list) {
+    list.push(...Object.keys(this.pictures));
+  }
+  getUniforms() {
+    return { ubo: Object.entries(this.uniforms).map(([name, { type, count }]) => ({ name, size: SIZE[type], type, arraySize: count ?? 0 })) };
+  }
+  hardBindForSubMesh(buffer) {
+    for (const [name, { type, value, count }] of Object.entries(this.uniforms)) {
+      if (count) buffer.updateFloatArray(name, value);
+      else if (type === "float") buffer.updateFloat(name, value);
+      else if (type === "vec2") buffer.updateFloat2(name, value.x, value.y);
+      else if (type === "vec3") buffer.updateFloat3(name, value.x ?? value.r, value.y ?? value.g, value.z ?? value.b);
+      else buffer.updateFloat4(name, value.x, value.y, value.z, value.w);
+    }
+  }
+  bindForSubMesh(buffer) {
+    for (const [name, { value }] of Object.entries(this.pictures)) if (value) buffer.setTexture(name, value);
+  }
+  getCustomCode(kind) {
+    return Object.fromEntries(Object.entries(this.code[kind] ?? {}).map(([place, glsl]) => [PLACES[kind][place], glsl]));
+  }
+}
+
+/** A number the shader reads anew in every picture. type: float, vec2, vec3 or vec4. */
+export const uniform = (value, type = typeof value === "number" ? "float" : "vec3", count = 0) => ({ value, type, count });
+
+/**
+ * how: { uniforms: { name: uniform() }, pictures: { name: { value: texture } }, attributes: names, defines: { NAME: true },
+ *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, rough, light } }
+ */
+export function shade(material, name, how) {
+  new Shade(material, name, how);
+  return material;
+}

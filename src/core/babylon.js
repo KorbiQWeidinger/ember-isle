@@ -1,0 +1,33 @@
+// The parts of Babylon.js the game uses, taken in one by one, so that a page does not load the whole engine.
+import "@babylonjs/core/Culling/ray.js";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.js";
+import "@babylonjs/core/Materials/Textures/Loaders/envTextureLoader.js";
+import "@babylonjs/core/Meshes/thinInstanceMesh.js";
+import "@babylonjs/core/Physics/physicsEngineComponent.js";
+import "@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js";
+import "@babylonjs/core/Animations/animatable.js";
+
+export { AnimationGroup } from "@babylonjs/core/Animations/animationGroup.js";
+export { Animation } from "@babylonjs/core/Animations/animation.js";
+export { TargetCamera } from "@babylonjs/core/Cameras/targetCamera.js";
+export { Engine } from "@babylonjs/core/Engines/engine.js";
+export { Layer } from "@babylonjs/core/Layers/layer.js";
+export { DirectionalLight } from "@babylonjs/core/Lights/directionalLight.js";
+export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight.js";
+export { PointLight } from "@babylonjs/core/Lights/pointLight.js";
+export { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator.js";
+export { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration.js";
+export { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase.js";
+export { Material } from "@babylonjs/core/Materials/material.js";
+export { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial.js";
+export { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture.js";
+export { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js";
+export { Texture } from "@babylonjs/core/Materials/Textures/texture.js";
+export { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";
+export { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector.js";
+export { VertexBuffer } from "@babylonjs/core/Buffers/buffer.js";
+export { Mesh } from "@babylonjs/core/Meshes/mesh.js";
+export { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData.js";
+export { TransformNode } from "@babylonjs/core/Meshes/transformNode.js";
+export { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js";
+export { Scene } from "@babylonjs/core/scene.js";

@@ -1,77 +1,101 @@
 // What every page of the game stands on: the graphics card, the picture and its finish, loading, and the clock.
 // The start screen, the town and the final fight all use it. A page only says what is really its own.
-import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader.js";
+import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression.js";
+import "@babylonjs/loaders/glTF/2.0/glTFLoader.js";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_meshopt_compression.js";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_specular.js";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization.js";
+import { MeshoptDecoder } from "meshoptimizer/decoder";
 import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
+import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
+import { clamp, rad } from "./numbers.js";
 import "../boss/boss.css";
 
 const $ = (id) => document.getElementById(id);
-const { clamp } = THREE.MathUtils;
 
-/** The view upwards, in degrees, on a wide and on an upright screen. */
-export const viewOf = (camera) => (camera.aspect < 1 ? 58 : 46);
+// Babylon would fetch this from its own server
+MeshoptCompression._Default = {
+  async decodeGltfBufferAsync(source, count, stride, mode, filter) {
+    await MeshoptDecoder.ready;
+    const target = new Uint8Array(count * stride);
+    MeshoptDecoder.decodeGltfBuffer(target, count, stride, source, mode, filter);
+    return target;
+  },
+};
+
+/** The view upwards, in rad, on a wide and on an upright screen. */
+export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) < 1 ? 58 : 46);
 
 /**
- * script: import.meta.url of the page. sees: m the camera sees. bloom: strength, radius and threshold of the glow.
+ * script: import.meta.url of the page. sees: m the camera sees. bloom: strength and threshold of the glow.
  * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, sees = 320, bloom = [0.42, 0.55, 0.86], onLoad = () => {} }) {
+export function createStage({ script, sees = 320, bloom = [0.42, 0.86], onLoad = () => {} }) {
   takeNewest(script);
-  const renderer = new THREE.WebGLRenderer({ canvas: $("view"), powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.NeutralToneMapping; // keeps the painted colours as they are and only bends the brightest
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  startOver(renderer.domElement);
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, sees);
+  const canvas = $("view");
+  startOver(canvas);
+  const engine = new Engine(canvas, false, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, audioEngine: false });
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true; // like the models and all places in the game
+  scene.clearColor = new Color4(0, 0, 0, 1);
+  scene.skipPointerMovePicking = scene.skipPointerDownPicking = scene.skipPointerUpPicking = true;
+  scene.detachControl();
+  const camera = new TargetCamera("eye", new Vector3(0, 1, 5), scene);
+  [camera.minZ, camera.maxZ] = [0.1, sees];
 
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-  const world = new RenderPass(scene, camera); // the menu puts its own scene in here
-  const over = new RenderPass(scene, camera); // what floats in front of the world
-  over.clear = false;
-  over.clearDepth = true;
-  over.enabled = false;
-  const finish = new OutputPass();
-  finish.needsSwap = false; // so the scene is always drawn into the second buffer, and only that one needs smooth edges and depth
-  for (const pass of [world, over, new UnrealBloomPass(new THREE.Vector2(1, 1), ...bloom), finish]) composer.addPass(pass);
-  composer.renderTarget1.samples = 0;
-  composer.renderTarget1.depthBuffer = false;
+  const finish = new DefaultRenderingPipeline("finish", true, scene, [camera]);
+  finish.samples = 4;
+  finish.bloomEnabled = true;
+  finish.bloomScale = 0.5;
+  finish.bloomKernel = 96;
+  [finish.bloomWeight, finish.bloomThreshold] = bloom;
+  finish.imageProcessing.toneMappingEnabled = true;
+  finish.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL; // keeps the painted colours as they are and only bends the brightest
+  finish.imageProcessing.exposure = 1.05;
 
   // Fewer pixels when the machine cannot keep up
   let ratio = Math.min(devicePixelRatio, 2);
   const arranged = [];
   function resize() {
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight, false);
-    composer.setPixelRatio(ratio);
-    composer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight;
+    engine.setHardwareScalingLevel(1 / ratio);
+    engine.resize(true);
     camera.fov = viewOf(camera);
-    camera.updateProjectionMatrix();
     for (const fn of arranged) fn();
   }
   addEventListener("resize", resize);
   resize();
 
   // ---- Loading: an ember that fills with light
-  const stock = createStock(renderer);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(stock.plugin);
+  const stock = createStock(scene);
   const loading = $("loading");
   let done = 0;
   let all = 1;
 
   const stage = {
-    renderer, scene, camera, composer, world, over, stock, loader, loading,
+    engine, scene, camera, finish, stock, loading, canvas,
     /** Calls fn after every change of the size. */
     onResize: (fn) => arranged.push(fn),
+
+    /** A model with its moves, not yet in the world: { root, meshes, moves, container }. put(): puts it there. */
+    async load(url, set) {
+      const container = await LoadAssetContainerAsync(url, scene, { pluginExtension: ".glb", pluginOptions: { gltf: { animationStartMode: 0 } } });
+      const [root] = container.rootNodes;
+      root.rotationQuaternion = null;
+      if (set) stock.sort(container, set);
+      for (const material of container.materials) material.maxSimultaneousLights = 6;
+      return {
+        root, container,
+        meshes: root.getChildMeshes().filter((mesh) => mesh.getTotalVertices()),
+        moves: container.animationGroups,
+        put() {
+          container.addAllToScene();
+          return root;
+        },
+      };
+    },
 
     /** One thing more is there. Hands on what it is given. */
     step(x) {
@@ -92,38 +116,29 @@ export function createStage({ script, sees = 320, bloom = [0.42, 0.55, 0.86], on
     json: (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`)))),
     /** A picture that repeats over a surface. What is no measure, such as a normal map, is in colour. */
     async surface(url, set) {
-      const t = await stock.picture(url, set);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      if (!/-(normal|glow)\.webp/.test(url)) t.colorSpace = THREE.SRGBColorSpace;
-      return t;
+      const picture = await stock.picture(url, { set, turned: true, colour: !/-(normal|glow)\.webp/.test(url) });
+      picture.anisotropicFilteringLevel = 8;
+      return picture;
     },
     /** A picture that lies on a model like the model's own. */
-    async skin(url, set) {
-      return Object.assign(await stock.picture(url, set), { colorSpace: THREE.SRGBColorSpace, flipY: false });
-    },
+    skin: (url, set) => stock.picture(url, { set }),
 
     /** Hands everything to the graphics card now, so that nothing stutters when it first comes into view. first(): sets up the first moment. */
     async warm(first, draw) {
-      const hidden = [];
-      const hide = () => scene.traverse((o) => {
-        if (o.visible) return;
-        hidden.push(o);
-        o.visible = true;
-      });
-      hide();
-      await renderer.compileAsync(scene, camera);
-      for (const o of hidden) o.visible = false;
+      const all = () => {
+        const back = [];
+        for (const node of [...scene.meshes, ...scene.transformNodes]) {
+          if (!node.isEnabled(false)) back.push(() => node.setEnabled(false)), node.setEnabled(true);
+          if (node.isVisible === false) back.push(() => (node.isVisible = false)), (node.isVisible = true);
+          if (node.getTotalVertices && !node.alwaysSelectAsActiveMesh) back.push(() => (node.alwaysSelectAsActiveMesh = false)), (node.alwaysSelectAsActiveMesh = true);
+        }
+        return () => back.forEach((undo) => undo());
+      };
       await first();
-      // Once more with what the first moment has hidden, and with what is beside the picture
-      hidden.length = 0;
-      hide();
-      const culled = [];
-      scene.traverse((o) => o.isMesh && o.frustumCulled && culled.push(o));
-      for (const o of culled) o.frustumCulled = false;
+      const undo = all();
+      await scene.whenReadyAsync(true);
       draw();
-      for (const o of culled) o.frustumCulled = true;
-      for (const o of hidden) o.visible = false;
+      undo();
     },
     /** The loading picture goes. quick: at once. */
     show(quick = false) {
@@ -133,10 +148,12 @@ export function createStage({ script, sees = 320, bloom = [0.42, 0.55, 0.86], on
     /** From now on the clock runs. */
     run(step, draw) {
       stock.calm();
-      const clock = new THREE.Clock();
       let slow = 0;
-      renderer.setAnimationLoop(() => {
-        const real = clock.getDelta();
+      let last = performance.now();
+      engine.runRenderLoop(() => {
+        const now = performance.now();
+        const real = (now - last) / 1000;
+        last = now;
         slow = clamp(slow + (real > 1 / 42 ? real : -real * 0.5), 0, 2);
         if (slow === 2 && ratio > 0.8) {
           ratio = Math.max(0.75, ratio * 0.82);
