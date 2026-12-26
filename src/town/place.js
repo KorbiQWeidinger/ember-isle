@@ -38,6 +38,10 @@ const [SKY, DARK] = [colour(0x4d58b0), colour(0x0a0706)];
 const CROWN = colour(0xff8a3c); // the crystal's light
 const DAY = colour(0xffe2b8);
 
+/** Meshy's flames over the coals of the forge: m to its side, m to its front, m high. */
+const FORGE = [[-0.2, -0.3, 0.55], [0.08, -0.22, 0.4], [-0.46, -0.24, 0.42]];
+const COALS = 0.8; // m above the ground
+
 /** The fire in the stove: only the tips of the painted flames move and glow. */
 function kindle(material, time) {
   return shade(material, "stove", {
@@ -234,6 +238,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   const fireLights = [0, 1].map(() => Object.assign(lampOf("fire", 22), { diffuse: colour(0xff7a30) }));
   const fires = new Map(); // house -> how strongly it burns, 0 to 1
   const roofs = new Map(); // house -> places on its roof where flames stand
+  const coals = houses.find("forge");
   let time = 0;
   const flakes = createSnow(scene, flake);
 
@@ -324,8 +329,8 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     get crackles() {
       const room = houses.inside;
       if (room) return room.hearth ? [{ x: room.hearth.x, z: room.hearth.z, strength: 2, reach: 6 }] : [];
-      const coals = houses.find("forge").front(-0.2, -0.3);
-      const sources = [{ x: coals.x, z: coals.z, strength: 2, reach: 8 }];
+      const { x, z } = coals.front(-0.2, -0.3);
+      const sources = [{ x, z, strength: 2, reach: 8 }];
       for (const [house, k] of fires) {
         if (k > 0) sources.push({ x: house.x, z: house.z, strength: k, reach: 17 });
       }
@@ -375,6 +380,11 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
         light.intensity = 1.65 + 0.27 * Math.sin(time * 11) + 0.16 * Math.sin(time * 23);
         hearthTime.value = time;
       }
+      if (pieces && !room && flat(coals, her) < 40) FORGE.forEach(([along, out, high], i) => {
+        const beat = Math.sin(time * (4.3 + i * 0.9) + i * 2.4) + 0.5 * Math.sin(time * (9.7 - i) + i);
+        const { x, z, y } = coals.front(along, out, coals.y + COALS);
+        pieces.put("flame-small", x, y, z, high * (1 + 0.22 * beat), { turn: i * 1.9 + 0.3 * beat, lean: 0.07 * beat, wide: 1.1, fixed: true });
+      });
       if (pieces && !room) for (const { house, k } of near.slice(0, 5)) {
         if (!roofs.has(house)) roofs.set(house, roofOf(house));
         for (const { point, height, phase } of roofs.get(house)) {
