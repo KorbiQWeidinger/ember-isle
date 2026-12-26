@@ -31,6 +31,7 @@ export function sibling(mesh, name = mesh.name) {
   const one = new Mesh(name, scene);
   shape.applyToMesh(one);
   one.material = mesh.material;
+  one.sideOrientation = mesh.sideOrientation; // which side of a leaf is its front
   return one;
 }
 /** Where a node is in the world, now. */

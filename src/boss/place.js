@@ -86,7 +86,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
 
   // ---- Light: the evening from behind her left shoulder, a violet sky, and warm fire where it burns
   const { sun: moon, rim, heaven } = light;
-  [scene.fogStart, scene.fogEnd] = [45, 190];
+  light.haze(45, 190);
   const LIGHT = {
     moon: [colour(0xe6defa), colour(0xffd2a0)],
     rim: [colour(0x7ab4ff), colour(0xff9a50)],

@@ -31,6 +31,7 @@ export function pattern(mesh) {
   mesh.parent = mesh.rotationQuaternion = null;
   for (const [key, value] of [["position", 0], ["rotation", 0], ["scaling", 1]]) mesh[key].setAll(value);
   mesh.bakeTransformIntoVertices(place);
+  mesh.refreshBoundingInfo();
   mesh.computeWorldMatrix(true);
   mesh.getScene().removeMesh(mesh);
   return mesh;
@@ -80,7 +81,7 @@ export function createHouses(light, kit, solids) {
     }
     solids.walls([{ x: middle, z: 0, hx: house.wide, hz: W, y: -0.98, high: 1 }], GROUND);
     solids.walls([-1, 1].flatMap((s) => [
-      { x: middle, z: s * W, hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
+      { x: middle, z: s * W + (s > 0 ? 0.3 : 0), hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
     ]), WALL);
     for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
       const angle = rad(way);
@@ -149,7 +150,7 @@ export function createHouses(light, kit, solids) {
         const p = inside.toLocal(her.x, her.z);
         return Math.cos(heading) > 0.35 && p.z > W - 0.62 && Math.abs(p.x - inside.gap) < 1.1 ? { house: inside, to: null } : null;
       }
-      const house = houses.find((h) => h.toLocal && Math.hypot(her.x - h.door.x, her.z - h.door.z) < 0.75);
+      const house = houses.find((h) => h.toLocal && Math.hypot(her.x - h.door.x, her.z - h.door.z) < 1.05);
       return house && Math.cos(heading - house.turn) < -0.35 ? { house, to: house } : null;
     },
     update(her) {

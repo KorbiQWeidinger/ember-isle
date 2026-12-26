@@ -17,9 +17,9 @@ function bot() {
   let still = 0;
   const walks = (dt) => {
     const thigh = (thighs[player.form] ??= { bone: null, was: null });
-    town.cast[player.form].actor.root.traverse((o) => !thigh.bone && o.isBone && /UpLeg|rearUpr/.test(o.name) && (thigh.bone = o));
+    thigh.bone ??= town.cast[player.form].actor.root.getDescendants(false).find((o) => /UpLeg|rearUpr/.test(o.name));
     if (!thigh.bone) throw Error(`No thigh in ${player.form}`);
-    const now = thigh.bone.quaternion.toArray();
+    const now = thigh.bone.rotationQuaternion.asArray();
     const moved = thigh.was ? Math.max(...now.map((v, i) => Math.abs(v - thigh.was[i]))) : 1;
     thigh.was = now;
     still = moved < 1e-5 && player.speed > 0.6 && !player.airborne ? still + dt : 0;
@@ -78,8 +78,8 @@ function bot() {
         if (wolf && d < 1.7) wish.strike = i % 7 === 0;
         else if (d > 0.4) {
           const before = window.was ?? player.pos.clone();
-          stuck = before.distanceTo(player.pos) < 0.012 ? stuck + 1 : 0;
-          if (stuck > 25) [aside, stuck, side] = [26, 0, -side];
+          stuck = Math.hypot(before.x - player.pos.x, before.z - player.pos.z) < 0.012 ? stuck + 1 : 0;
+          if (stuck > 25) log.push(`stuck at ${player.pos.x.toFixed(1)}, ${player.pos.z.toFixed(1)} on the way to ${way.x.toFixed(1)}, ${way.z.toFixed(1)}`), [aside, stuck, side] = [26, 0, -side];
           const a = Math.atan2(dx, dz) - cam.yaw + (aside-- > 0 ? side * 1.5 : 0);
           [wish.x, wish.y] = [Math.sin(a), Math.cos(a)];
         }
@@ -94,7 +94,7 @@ function bot() {
       if (now !== last) log.push(`${time.toFixed(0)} s  ${(last = now)}`);
     }
     town.draw();
-    return { log, peak: window.peak / 1048576, chapter: story.chapter, at: player.pos.toArray().map((v) => +v.toFixed(1)), picture: town.renderer.domElement.toDataURL("image/jpeg", 0.85) };
+    return { log, peak: window.peak / 1048576, chapter: story.chapter, at: player.pos.asArray().map((v) => +v.toFixed(1)), picture: town.canvas.toDataURL("image/jpeg", 0.85) };
   };
 }
 

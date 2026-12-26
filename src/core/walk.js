@@ -152,8 +152,9 @@ export function createSolids(scene, havok) {
           last.set(pos.x, 0, pos.z);
           return pos;
         },
-        /** They are somewhere else from now on, and nothing was in between. */
-        put() {
+        /** They are somewhere else from now on, and nothing was in between. high: m, about how high the ground is there. */
+        put(high = walker.ground) {
+          walker.ground = high;
           last.x = NaN;
         },
       };

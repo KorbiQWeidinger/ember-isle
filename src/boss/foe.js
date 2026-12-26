@@ -168,7 +168,7 @@ export function createFoe(game, cast, { radius, health, armour, high, reel = 4, 
       pos.x += Math.sin(foe.heading) * foe.speed * dt;
       pos.z += Math.cos(foe.heading) * foe.speed * dt;
       if (foe.alive && !foe.flying) walker.move(pos, dt);
-      else walker.put();
+      else walker.put(place.floor?.(pos.x, pos.z));
       // He rocks away from a blow.
       rock.vx += (-rock.x * 160 - rock.vx * 13) * dt;
       rock.vz += (-rock.z * 160 - rock.vz * 13) * dt;

@@ -264,7 +264,7 @@ export function createPlayer({ hero, fox, place, fx, sound, rumble, onCold, arro
 
     place(x, z, turn) {
       pos.set(x, 0, z);
-      walker.put();
+      walker.put(place.floor?.(x, z));
       walker.move(pos, 0);
       heading = turn;
       speed = rise = 0;

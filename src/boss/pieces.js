@@ -38,6 +38,7 @@ export function bake(scene, { meshes: [source] }, long = false) {
   const mesh = new Mesh(source.name, scene);
   data.applyToMesh(mesh);
   mesh.material = source.material;
+  mesh.sideOrientation = source.sideOrientation;
   return mesh;
 }
 

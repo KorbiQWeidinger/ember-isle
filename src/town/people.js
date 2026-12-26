@@ -49,7 +49,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
       stand(x, z, y = 0) {
         const spot = y ? { x, z } : place.solids.room(x, z, BROAD, place.floor(x, z));
         pos.set(spot.x, y, spot.z);
-        person.walker.put();
+        person.walker.put(place.floor(x, z));
         person.walker.move(pos, 0);
       },
     };

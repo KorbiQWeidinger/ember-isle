@@ -23,12 +23,12 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
   for (const view of views) {
     const report = await page.evaluate(async (view) => {
       const { town } = window;
-      const { THREE, player, cam, place } = town;
+      const { player, cam, place } = town;
       const wish = { x: 0, y: 0, turn: 0, tilt: 0, looking: false };
       town.input.read = () => ({ ...wish, ...window.pilot?.(town) });
       if (view.hour !== undefined) place.hour = view.hour;
       if (view.at) {
-        player.place(view.at[0], view.at[1], THREE.MathUtils.degToRad(view.turn ?? 180));
+        player.place(view.at[0], view.at[1], ((view.turn ?? 180) * Math.PI) / 180);
         town.step(1 / 60);
         cam.place(player);
       }
@@ -36,15 +36,14 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
       for (let i = 0; i < (view.seconds ?? 0.4) * 60; i++) town.step(1 / 60);
       window.pilot = null;
       if (view.from) {
-        town.camera.position.fromArray(view.from);
-        town.camera.lookAt(...view.to);
-        town.camera.updateMatrixWorld();
+        town.camera.position.set(...view.from);
+        town.camera.setTarget(player.pos.clone().set(...view.to));
         place.update(0.3, town.camera, player.pos);
       }
       town.engine._drawCalls.fetchNewFrame();
       town.draw();
       const [calls, triangles] = [town.engine._drawCalls.current, town.scene.getActiveIndices() / 3];
-      return { note, calls, triangles, at: player.pos.toArray().map((v) => +v.toFixed(1)), inside: place.houses.inside?.id, picture: town.canvas.toDataURL("image/jpeg", 0.9) };
+      return { note, calls, triangles, at: player.pos.asArray().map((v) => +v.toFixed(1)), inside: place.houses.inside?.id, picture: town.canvas.toDataURL("image/jpeg", 0.9) };
     }, view);
     if (view.page) await page.screenshot({ path: path.join(out, `${view.name}.jpg`), type: "jpeg", quality: 90 });
     else fs.writeFileSync(path.join(out, `${view.name}.jpg`), Buffer.from(report.picture.split(",")[1], "base64"));

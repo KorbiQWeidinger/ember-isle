@@ -194,6 +194,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   crystal.position.set(CRYSTAL.x, heart + 1.95, CRYSTAL.z);
   const lampOf = (name, range) => Object.assign(new PointLight(name, Vector3.Zero(), scene), { range, intensity: 0 });
   const glow = lampOf("crystal", 14);
+  glow.excludedMeshes = [gem]; // it is its own light
   for (const [piece, x, z, turn, y = 0] of OUTDOORS) put(piece, [[x, floorAt(x, z) + y, z, rad(turn)]], { stops: measures[piece].y > 1.6 ? WALL | VIEW : WALL }); // the camera stays out of what is tall
 
   // ---- Lanterns: a post on every hook, its lamp burning or dark
@@ -399,8 +400,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       sky.sky(value("sky") + golden * 0.9, value("room"));
       if (golden) for (const [into, much] of [[sun.diffuse, 1], [heaven.diffuse, 0.8], [heaven.groundColor, 0.5]]) blend(into, into, GOLD, golden * much);
       mix(scene.fogColor, "fog");
-      scene.fogStart = value("near");
-      scene.fogEnd = value("far");
+      sky.haze(value("near"), value("far"));
       mix(ring.material.albedoColor, "tint");
       ring.position.x = camera.position.x;
       ring.position.z = camera.position.z;

@@ -5,7 +5,6 @@ import { Color3, CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowG
 export function createLight(scene, { half, far, soft }) {
   scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${import.meta.env.BASE_URL}light/room.env`, scene); // tools/light/room.cjs
   scene.fogMode = Scene.FOGMODE_LINEAR;
-  [scene.fogStart, scene.fogEnd] = [40, 170];
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
   const rim = new DirectionalLight("rim", Vector3.Down(), scene);
   const heaven = new HemisphericLight("heaven", Vector3.Up(), scene);
@@ -47,6 +46,10 @@ export function createLight(scene, { half, far, soft }) {
     sky(strong, shine) {
       heaven.intensity = strong / Math.PI; // Babylon does not share this one out over all directions
       scene.environmentIntensity = shine;
+    },
+    /** From where to where the haze thickens, m. Babylon takes it to the power of 2.2, so it is spread over a longer way. */
+    haze(near, far) {
+      [scene.fogStart, scene.fogEnd] = [near, near + (far - near) * 2.1];
     },
     /** her: where it goes. from: where the sun stands, seen from her. */
     follow({ x, y, z }, from) {
