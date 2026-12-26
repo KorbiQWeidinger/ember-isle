@@ -1,7 +1,7 @@
 // A character on the stage: stands, walks and runs by its speed, and plays one move over that at a time.
 import { clipOf, lengthOf, moves, RATE, thin } from "../core/clips.js";
 import { clamp, lerp, smoothstep } from "../core/numbers.js";
-import { holder } from "../core/space.js";
+import { holder, show } from "../core/space.js";
 
 const UPPER = moves(/Spine|Neck|Head|Shoulder|Arm|Hand/);
 const LEAST = 1e-3; // less than this of a move is not seen
@@ -66,6 +66,13 @@ export function createActor(model, clips, { paces = {}, upper = [], quickest = I
     stance: { on: null, ahead: 0, aside: 0 }, // on: the name of a guard; m/s forwards and to the left
     model,
     actions,
+    /** Is anything of it to be seen? */
+    get seen() {
+      return root.isEnabled(false);
+    },
+    set seen(on) {
+      show(root, on);
+    },
     has: (name) => name in actions,
     length,
     get move() {

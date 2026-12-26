@@ -1,5 +1,5 @@
 // The light that goes with her: sun or moon with its shadow, a rim of light from behind, the sky's glow, and the haze.
-import { CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "./babylon.js";
+import { Color3, CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "./babylon.js";
 
 /** half: m around her that have shadows. far: m the sun reaches. soft: against stripes on slopes. */
 export function createLight(scene, { half, far, soft }) {
@@ -9,7 +9,9 @@ export function createLight(scene, { half, far, soft }) {
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
   const rim = new DirectionalLight("rim", Vector3.Down(), scene);
   const heaven = new HemisphericLight("heaven", Vector3.Up(), scene);
-  heaven.specular.setAll(0);
+  sun.specular = sun.diffuse; // one colour for both
+  rim.specular = rim.diffuse;
+  heaven.specular = Color3.Black();
   Object.assign(sun, { autoUpdateExtends: false, autoCalcShadowZBounds: false, orthoLeft: -half, orthoRight: half, orthoTop: half, orthoBottom: -half, shadowMinZ: 1, shadowMaxZ: far });
   const shadow = new ShadowGenerator(2048, sun);
   shadow.usePercentageCloserFiltering = true;
@@ -25,6 +27,11 @@ export function createLight(scene, { half, far, soft }) {
         if (throws) shadow.addShadowCaster(mesh, false);
         mesh.receiveShadows = catches;
       }
+    },
+    /** How strong the sky's light is: from above and below, and as it shines back from things. */
+    sky(strong, shine) {
+      heaven.intensity = strong / Math.PI; // Babylon does not share this one out over all directions
+      scene.environmentIntensity = shine;
     },
     /** her: where it goes. from: where the sun stands, seen from her. */
     follow({ x, y, z }, from) {

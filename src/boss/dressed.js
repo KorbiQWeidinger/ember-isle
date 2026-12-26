@@ -34,7 +34,8 @@ export async function loadHeroine(stage) {
   ]);
   const skin = her.meshes.find(({ name }) => name === "Heroine");
   her.put();
-  for (const { meshes, root } of garments) {
+  for (const { meshes, root, put } of garments) {
+    put();
     for (const mesh of meshes) fit(mesh, skin);
     root.dispose();
   }

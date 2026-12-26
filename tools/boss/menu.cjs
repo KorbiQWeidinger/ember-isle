@@ -25,12 +25,12 @@ async function tryAll() {
       if (boss.stock.missing) await boss.stock.working;
     }
   });
-  const { ring, menu, belt, player, camera, THREE } = boss;
+  const { ring, menu, belt, player, camera, Vector3 } = boss;
   const view = document.getElementById("view");
   view.setPointerCapture = () => {};
   window.finger = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: "touch", clientX: x, clientY: y, bubbles: true }));
   window.her = () => {
-    const v = new THREE.Vector3(player.pos.x, player.pos.y + 0.7, player.pos.z).project(camera);
+    const v = new Vector3(player.pos.x, player.pos.y + 0.7, player.pos.z).project(camera);
     return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
   };
   const key = (code) => dispatchEvent(new KeyboardEvent("keydown", { code }));

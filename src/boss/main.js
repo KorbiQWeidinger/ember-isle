@@ -3,6 +3,7 @@ import { firstOf } from "../progress.js";
 import { createBelt } from "../items/belt.js";
 import { createPlay } from "../core/play.js";
 import { createStage, open } from "../core/stage.js";
+import { loadSolids } from "../core/walk.js";
 import { address } from "./address.js";
 import { loadCast } from "./cast.js";
 import { createDragon } from "./dragon.js";
@@ -15,8 +16,8 @@ import { createSound } from "./sound.js";
 import { SCENERY, createStory } from "./story.js";
 
 const tune = createLoadingMusic(`${import.meta.env.BASE_URL}loading/loading.mp3`);
-const stage = createStage({ script: import.meta.url, onLoad: tune.warm });
-const { scene, stock, step } = stage;
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 }, onLoad: tune.warm });
+const { stock, step } = stage;
 
 /** What only one part of the fight needs, by file. */
 const SETS = Object.fromEntries(
@@ -39,12 +40,7 @@ const SETS = Object.fromEntries(
   }).flatMap(([set, files]) => files.map((file) => [file, set])),
 );
 const loaded = {}; // the models by file, for the menu
-async function load(path) {
-  const gltf = await stage.loader.loadAsync(address(`${path}.glb`));
-  loaded[path] = gltf.scene;
-  if (SETS[path]) stock.sort(gltf.scene, SETS[path]);
-  return gltf;
-}
+const load = async (path) => (loaded[path] = await stage.load(address(`${path}.glb`), SETS[path]));
 
 const THINGS = ["bow", "arrow", "quiver", "hammer", "lantern", "rune", "pedestal"]; // what she carries, and the stones of the menu
 const TIGHT = 1130 * 1024 * 1024; // bytes on the graphics card above which the open menu makes room for itself
@@ -60,11 +56,12 @@ async function start() {
   const things = Object.fromEntries(THINGS.map((name) => [name, load(`items/${name}`)]));
   /** The room can do without a piece of decoration, the fight cannot do without its ice. */
   const piece = async (folder, name) => {
-    const gltf = await load(`${folder}/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
-    step(gltf && (pieces[name] = gltf.scene));
+    const model = await load(`${folder}/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
+    step(model && (pieces[name] = model));
   };
-  const [cast] = await Promise.all([
-    loadCast({ scene, loader: stage.loader, items: things, load: (file) => load(`characters/${file}`), texture: (path) => stage.skin(address(path), SETS[path]), times, ready: step }),
+  const [cast, solids] = await Promise.all([
+    loadCast({ stage, items: things, load: (file) => load(`characters/${file}`), texture: (path) => stage.skin(address(path), SETS[path]), times, ready: step }),
+    loadSolids(stage.scene),
     ...names.map((name) => piece("temple", name)),
     ...PIECES.map((name) => piece("effects", name)),
     ...Object.values(things).map(async (thing) => step(await thing)),
@@ -72,7 +69,7 @@ async function start() {
   ]);
   sound.start(); // comes when it comes
 
-  const place = createPlace(stage.renderer, scene, { pieces, layout, textures });
+  const place = createPlace(stage, { pieces, layout, textures, solids });
   const belt = createBelt(new URLSearchParams(location.search).has("found") ? { found: { sword: 2 } } : {});
   const game = createPlay(stage, {
     name: "fight", cast, place, pieces, sound, belt, armed: true, dark: 1,
@@ -89,7 +86,7 @@ async function start() {
     foes: () => (story.foe?.alive ? [story.foe] : []),
     solid: () => story.solid,
     update(dt) {
-      for (const one of Object.values(foes)) if (one.actor.root.visible) one.update(dt);
+      for (const one of Object.values(foes)) if (one.actor.seen) one.update(dt);
       game.fx.trail(cast.rival.edge);
     },
     after(real) {

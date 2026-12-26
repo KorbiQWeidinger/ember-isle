@@ -1,69 +1,47 @@
 // Shows an item as a thing one can look at: in the ring around her and in the menu. What she has not found yet is a lump of ice.
-import * as THREE from "three";
+import { colour } from "../core/numbers.js";
+import { twin } from "../core/shade.js";
+import { boxOf, copyOf, holder, meshesOf } from "../core/space.js";
 import { ITEMS } from "./belt.js";
 
-const box = new THREE.Box3();
-const size = new THREE.Vector3();
-const middle = new THREE.Vector3();
-
-/** One copy of a model, its middle at the origin, its longest side 1. Shares its shape and pictures with the original. */
-export function centred(model) {
-  const copy = model.clone(true);
-  copy.position.set(0, 0, 0);
-  copy.rotation.set(0, 0, 0);
-  copy.scale.setScalar(1);
-  copy.updateMatrixWorld(true);
-  box.setFromObject(copy);
-  box.getSize(size);
-  box.getCenter(middle);
-  copy.position.sub(middle);
-  const group = new THREE.Group().add(copy);
-  group.scale.setScalar(1 / Math.max(size.x, size.y, size.z));
-  group.traverse((o) => {
-    o.castShadow = o.receiveShadow = false;
-    o.frustumCulled = false;
-    o.visible = true;
-  });
-  return group;
+/** One copy of a model, its middle at the origin (its foot, if it stands), its longest side 1. Shares its shape and pictures with the original. */
+export function centred({ root }, stands = false) {
+  const copy = copyOf(root);
+  copy.position.setAll(0);
+  const { min, max } = boxOf(copy);
+  const size = max.subtract(min);
+  copy.position.set(-(min.x + max.x) / 2, stands ? 0 : -(min.y + max.y) / 2, -(min.z + max.z) / 2);
+  const inner = holder("centred", root.getScene(), copy);
+  inner.scaling.setAll(1 / (stands ? size.y : Math.max(size.x, size.y, size.z)));
+  for (const mesh of meshesOf(inner)) mesh.alwaysSelectAsActiveMesh = true;
+  return holder("shown", root.getScene(), inner);
+}
+/** It shines in its own colours. light: of what colour, much: how strongly, own: how much of the light around it stays. */
+export function kindle(model, light, much, own = 1) {
+  for (const mesh of meshesOf(model)) {
+    mesh.material = twin(mesh.material, `${mesh.material.name} that shines`);
+    Object.assign(mesh.material, { emissiveTexture: mesh.material.albedoTexture, emissiveColor: colour(light, much), albedoColor: mesh.material.albedoColor.scale(own) });
+  }
+  return model;
 }
 
-/** models(file): the loaded model of a file in public/boss, or nothing. Returns an object about 1 high. */
+/** models(file): the loaded model of a file in public/boss, or nothing. Returns { root, frozen }: a node, its thing about 1 high. */
 export function showItem(id, models, frozen) {
-  const root = new THREE.Group();
   const parts = frozen ? [] : ITEMS[id].models.filter(({ file }) => models(file));
-  for (const { file, size: long = 1, turn = 0, at = [0, 0, 0] } of parts) {
+  const shown = parts.map(({ file, size = 1, turn = 0, at = [0, 0, 0] }) => {
     const part = centred(models(file));
-    part.scale.multiplyScalar(long);
+    part.scaling.setAll(size);
     part.rotation.z = turn;
-    part.position.fromArray(at);
-    root.add(part);
-  }
+    part.position.set(...at);
+    return part;
+  });
   const lump = models("effects/ice-cluster");
-  if (!parts.length && lump) {
-    const ice = centred(lump);
-    ice.scale.multiplyScalar(0.72);
-    root.add(ice);
+  if (!parts.length) {
+    shown.push(centred(lump));
+    shown[0].scaling.setAll(0.72);
   }
-  root.userData.frozen = !parts.length;
-  return root;
+  return { root: holder(id, lump.root.getScene(), ...shown), frozen: !parts.length };
 }
 
 /** A flame that is its own light, 1 high, its foot at the origin. */
-export function showFlame(models) {
-  const source = models("effects/flame-tall");
-  if (!source) return new THREE.Group();
-  const flame = source.clone(true);
-  flame.position.set(0, 0, 0);
-  box.setFromObject(flame);
-  box.getSize(size);
-  flame.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material = o.material.clone();
-    Object.assign(o.material, { emissive: new THREE.Color(1, 1, 1), emissiveMap: o.material.map, emissiveIntensity: 1.3 });
-    o.material.color.multiplyScalar(0.4);
-    o.castShadow = o.receiveShadow = o.frustumCulled = false;
-  });
-  const group = new THREE.Group().add(flame);
-  flame.scale.multiplyScalar(1 / size.y);
-  return group;
-}
+export const showFlame = (models) => kindle(centred(models("effects/flame-tall"), true), 0xffffff, 1.3, 0.4);

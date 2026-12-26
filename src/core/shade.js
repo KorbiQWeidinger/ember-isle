@@ -9,6 +9,7 @@ const PLACES = {
   fragment: {
     pars: "CUSTOM_FRAGMENT_DEFINITIONS", begin: "CUSTOM_FRAGMENT_MAIN_BEGIN",
     albedo: "CUSTOM_FRAGMENT_UPDATE_ALBEDO", // may change surfaceAlbedo; with a picture, albedoTexture and vAlbedoUV are there
+    alpha: "CUSTOM_FRAGMENT_UPDATE_ALPHA", // the same, and alpha
     facing: "CUSTOM_FRAGMENT_BEFORE_LIGHTS", // the same, a little later: normalW and viewDirectionW are there too
     rough: "CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS", // may change metallicRoughness.g; sees only what pars declares
     light: "CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION", // may change finalEmissive
@@ -17,8 +18,9 @@ const PLACES = {
 
 class Shade extends MaterialPluginBase {
   constructor(material, name, { uniforms = {}, pictures = {}, attributes = [], defines = {}, vertex = {}, fragment = {} }) {
-    super(material, name, 200, Object.fromEntries(Object.keys(defines).map((key) => [key, false])), true, false, true);
+    super(material, name, 200, Object.fromEntries(Object.keys(defines).map((key) => [key, false])), false, false, true);
     Object.assign(this, { uniforms, pictures, attributes, flags: defines, code: { vertex, fragment } });
+    this._pluginManager._addPlugin(this); // not before it knows its own lines
     this._enable(true);
   }
   getClassName() {
@@ -58,11 +60,18 @@ export const uniform = (value, type = typeof value === "number" ? "float" : "vec
 
 /**
  * how: { uniforms: { name: uniform() }, pictures: { name: { value: texture } }, attributes: names, defines: { NAME: true },
- *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, facing, rough, light } }
+ *        vertex: { pars, position, normal, world, end }, fragment: { pars, begin, albedo, alpha, facing, rough, light } }
  * Materials that get the same name have to get the same lines.
  */
 export function shade(material, name, how) {
   new Shade(material, name, how);
+  return material;
+}
+
+/** A plain material for a surface that carries Meshy's pictures. more: what else is special about it. */
+export function surface(name, scene, { picture = null, normal = null, rough = 1, ...more } = {}) {
+  const material = Object.assign(new PBRMaterial(name, scene), { albedoTexture: picture, bumpTexture: normal, metallic: 0, roughness: rough, maxSimultaneousLights: 8 }, more);
+  material.invertNormalMapX = material.invertNormalMapY = false; // the pictures are turned over, see stage.surface
   return material;
 }
 

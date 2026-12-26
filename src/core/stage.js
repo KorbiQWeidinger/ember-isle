@@ -11,6 +11,8 @@ import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
+import { keepApart, RING, WORLD } from "./layers.js";
+import { createLight } from "./light.js";
 import { clamp, rad } from "./numbers.js";
 import { meshesOf } from "./space.js";
 import "../boss/boss.css";
@@ -31,10 +33,10 @@ MeshoptCompression._Default = {
 export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) < 1 ? 58 : 46);
 
 /**
- * script: import.meta.url of the page. sees: m the camera sees. bloom: strength and threshold of the glow.
+ * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
  * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, sees = 320, bloom = [0.42, 0.86], onLoad = () => {} }) {
+export function createStage({ script, light, sees = 320, bloom = [0.42, 0.86], onLoad = () => {} }) {
   takeNewest(script);
   const canvas = $("view");
   startOver(canvas);
@@ -44,8 +46,9 @@ export function createStage({ script, sees = 320, bloom = [0.42, 0.86], onLoad =
   scene.clearColor = new Color4(0, 0, 0, 1);
   scene.skipPointerMovePicking = scene.skipPointerDownPicking = scene.skipPointerUpPicking = true;
   scene.detachControl();
+  keepApart(scene);
   const camera = new TargetCamera("eye", new Vector3(0, 1, 5), scene);
-  [camera.minZ, camera.maxZ] = [0.1, sees];
+  Object.assign(camera, { minZ: 0.1, maxZ: sees, layerMask: WORLD | RING });
 
   const finish = new DefaultRenderingPipeline("finish", true, scene, [camera]);
   finish.samples = 4;
@@ -77,6 +80,7 @@ export function createStage({ script, sees = 320, bloom = [0.42, 0.86], onLoad =
 
   const stage = {
     engine, scene, camera, finish, stock, loading, canvas,
+    light: createLight(scene, light),
     /** Calls fn after every change of the size. */
     onResize: (fn) => arranged.push(fn),
 

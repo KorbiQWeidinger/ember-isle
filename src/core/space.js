@@ -1,5 +1,5 @@
 // Things in the world: finding them in a model, copying them, and saying where they are.
-import { Quaternion, TransformNode, Vector3 } from "./babylon.js";
+import { Axis, Matrix, Quaternion, TransformNode, Vector3 } from "./babylon.js";
 
 const ONE = Vector3.One();
 const [parentTurn, unused] = [new Quaternion(), new Vector3()];
@@ -70,4 +70,16 @@ export function many(mesh, places) {
   places.forEach((matrix, i) => matrix.copyToArray(numbers, i * 16));
   mesh.thinInstanceSetBuffer("matrix", numbers, 16, true);
   return mesh;
+}
+/** A direction of the camera in the world: 0 to its right, 1 upwards, 2 back to where it stands. */
+export function eyeAxis(camera, i, into) {
+  const { m } = camera.getViewMatrix(true);
+  return into.set(m[i], m[i + 4], m[i + 8]);
+}
+/** Where a point of the world is, seen from the camera: right, up, and minus the m ahead. */
+export const seenFrom = (camera, x, y, z, into) => Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, camera.getViewMatrix(true), into);
+/** The matrix of something that stands at a place. turn: rad. size: one number or three. */
+export function matrixOf(x, y, z, turn = 0, size = 1) {
+  const [a, b, c] = Array.isArray(size) ? size : [size, size, size];
+  return Matrix.Compose(new Vector3(a, b, c), Quaternion.RotationAxis(Axis.Y, turn), new Vector3(x, y, z));
 }

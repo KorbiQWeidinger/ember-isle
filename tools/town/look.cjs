@@ -41,11 +41,10 @@ const views = JSON.parse(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : l
         town.camera.updateMatrixWorld();
         place.update(0.3, town.camera, player.pos);
       }
-      town.renderer.info.autoReset = false;
-      town.renderer.info.reset();
+      town.engine._drawCalls.fetchNewFrame();
       town.draw();
-      const { calls, triangles } = town.renderer.info.render;
-      return { note, calls, triangles, at: player.pos.toArray().map((v) => +v.toFixed(1)), inside: place.houses.inside?.id, picture: town.renderer.domElement.toDataURL("image/jpeg", 0.9) };
+      const [calls, triangles] = [town.engine._drawCalls.current, town.scene.getActiveIndices() / 3];
+      return { note, calls, triangles, at: player.pos.toArray().map((v) => +v.toFixed(1)), inside: place.houses.inside?.id, picture: town.canvas.toDataURL("image/jpeg", 0.9) };
     }, view);
     if (view.page) await page.screenshot({ path: path.join(out, `${view.name}.jpg`), type: "jpeg", quality: 90 });
     else fs.writeFileSync(path.join(out, `${view.name}.jpg`), Buffer.from(report.picture.split(",")[1], "base64"));

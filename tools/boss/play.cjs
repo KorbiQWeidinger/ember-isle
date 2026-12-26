@@ -36,7 +36,7 @@ const scenario = require("./scenarios.cjs")[name];
       }
       if (!draw) return { log };
       boss.draw();
-      return { log, picture: boss.renderer.domElement.toDataURL("image/jpeg", 0.92), calls: boss.renderer.info.render.calls };
+      return { log, picture: boss.canvas.toDataURL("image/jpeg", 0.92), calls: boss.engine._drawCalls.current };
     }, [frame, shot, shot !== total || shots.includes(total)]);
     frame = shot;
     if (!scenario.quiet) report.log.forEach((line) => console.log(line));

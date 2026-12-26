@@ -7,13 +7,11 @@ const BIG = ["bow", "hammer", "lantern"];
 
 /** onHit(through, at): an arrow has landed. */
 export function createThings({ stage, belt, models, fx, sound, place, onHit }) {
-  const { stock, scene, camera, over } = stage;
+  const { stock, scene, camera, light } = stage;
   // Only what she holds takes room on the graphics card, and what she has found while she chooses
   const here = (id) => !BIG.includes(id) || stock.has(id);
-  const ring = createRing({ belt, models, ready: here });
-  over.scene = ring.scene;
-  over.camera = ring.camera;
-  const arrows = createArrows({ scene, model: models("items/arrow"), fx, sound, place, onHit });
+  const ring = createRing({ scene, camera, belt, models, ready: here });
+  const arrows = createArrows({ light, model: models("items/arrow"), fx, sound, place, onHit });
   const reach = createReach({ scene, camera, belt, models, ready: here, fx, sound });
   let carried = "";
   const things = {
@@ -42,7 +40,6 @@ export function createThings({ stage, belt, models, fx, sound, place, onHit }) {
       if (wishes.strike && belt.hand === "lantern" && able() && !ring.open && belt.slots.includes("sword")) belt.take(belt.slots.indexOf("sword"));
       if (ring.open && !able()) ring.cancel();
       ring.update(real);
-      ring.frame(camera);
     },
   };
   things.carry(false);

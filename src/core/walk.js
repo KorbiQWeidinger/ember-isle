@@ -1,5 +1,7 @@
 // What is solid in the world, and how somebody walks through it. Babylon's physics (Havok) finds every wall, rock and step.
 // Nobody is pushed about by it: it is only asked, so nothing has to be reckoned while everybody stands still.
+import HavokPhysics from "@babylonjs/havok";
+import HAVOK from "@babylonjs/havok/lib/esm/HavokPhysics.wasm?url";
 import {
   HavokPlugin, PhysicsBody, PhysicsCharacterController, PhysicsMotionType, PhysicsRaycastResult, PhysicsShapeBox, PhysicsShapeContainer, PhysicsShapeCylinder,
   PhysicsShapeMesh, Quaternion, TransformNode, Vector3,
@@ -14,6 +16,9 @@ export const GROUND = 1; // it is walked on
 export const WALL = 2; // it stops people
 export const VIEW = 4; // it stops the camera
 const FREE = { supportedState: 0, isSurfaceDynamic: false, averageSurfaceNormal: Vector3.Zero(), averageSurfaceVelocity: Vector3.Zero(), averageAngularSurfaceVelocity: Vector3.Zero() };
+
+/** Loads the physics, 2 MB, and makes a world of solid things. */
+export const loadSolids = async (scene) => createSolids(scene, await HavokPhysics({ locateFile: () => HAVOK }));
 
 /** havok: the loaded engine, from HavokPhysics(). */
 export function createSolids(scene, havok) {

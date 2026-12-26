@@ -80,7 +80,7 @@ function attack(actor, times, clip, lead, extra = {}) {
 }
 
 /** The town loads just the heroine and the fox, and lends her its lamp. The fight also supplies the belt items. */
-export async function loadCast({ stage, light, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
+export async function loadCast({ stage, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
@@ -88,7 +88,7 @@ export async function loadCast({ stage, light, load, items, texture, times, read
   /** Its skin, with a shadow. */
   const skinOf = (model, how) => {
     const skin = createSkin(model, how);
-    light.shade(skin.meshes);
+    stage.light.shade(skin.meshes);
     for (const mesh of skin.meshes) if (mesh.skeleton) mesh.alwaysSelectAsActiveMesh = true; // its box does not follow the moves
     return skin;
   };

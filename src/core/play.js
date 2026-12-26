@@ -1,6 +1,5 @@
 // The game itself, the same in the town and in the final fight: the heroine and what she carries, her blows, the camera, the effects, the
 // menu, and what happens in one moment. What only one part has, its people, enemies and story, comes from that part: see `part`.
-import * as THREE from "three";
 import { createEffects } from "../boss/effects.js";
 import { createHazards } from "../boss/foe.js";
 import { land } from "../boss/hit.js";
@@ -10,12 +9,14 @@ import { SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
+import { Vector3 } from "./babylon.js";
 import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
+import { clamp } from "./numbers.js";
+import { eyeAxis } from "./space.js";
 import { createThings } from "./things.js";
 
 const $ = (id) => document.getElementById(id);
-const { clamp, degToRad } = THREE.MathUtils;
 layMenu();
 
 /**
@@ -34,9 +35,9 @@ layMenu();
  *   rests(): sets of pictures that may go while the menu is open
  */
 export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold }) {
-  const { renderer, scene, camera, world, over, stock } = stage;
+  const { scene, camera, light, stock } = stage;
   const inspect = new URLSearchParams(location.search).has("inspect");
-  const fx = createEffects(scene, pieces);
+  const fx = createEffects(scene, pieces, light);
   if (place.floor) fx.pieces.floor = (x, z) => place.floor(x, z);
   const keep = inspect ? null : keeper(name);
   const veil = { dark, shown: -1 };
@@ -55,11 +56,11 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   const ring = things ? things.ring : { open: false, visible: false };
   const here = things ? things.here : () => true;
   const chooses = () => things && belt.slots.filter((id) => id && belt.strength(id)).length > 1;
-  const input = createInput(renderer.domElement, { ring, her: () => (chooses() ? whereSheIs() : null) });
+  const input = createInput(stage.canvas, { ring, her: () => (chooses() ? whereSheIs() : null) });
   const { rumble } = input;
   const cam = createCamera(camera, place);
   const shake = (power, at) => cam.shake(power, at);
-  const player = createPlayer({ ...cast, arrows: things?.arrows, view: (into) => camera.getWorldDirection(into), place, fx, sound, rumble, onCold });
+  const player = createPlayer({ ...cast, arrows: things?.arrows, view: (into) => eyeAxis(camera, 2, into).negateInPlace(), place, fx, sound, rumble, onCold });
   things?.give(player, input);
   const hazards = createHazards({ player, fx, sound, shake });
 
@@ -72,7 +73,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       const d = away(near) || 1;
       const [x, z] = [(player.pos.x - near.x) / d, (player.pos.z - near.z) / d];
       const high = Math.min(player.form === "hero" ? 0.95 : 0.6, foe.high * 0.75);
-      const at = new THREE.Vector3(near.x + x * near.r * 0.8, player.pos.y + high, near.z + z * near.r * 0.8);
+      const at = new Vector3(near.x + x * near.r * 0.8, player.pos.y + high, near.z + z * near.r * 0.8);
       if (blow.staggers && !foe.open) foe.stagger?.();
       const damage = (player.form === "fox" && foe.melts) || blow.damage;
       const through = foe.hurt(damage * (foe.open ? 1 : (blow.breaks ?? 1)), at);
@@ -81,16 +82,17 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   }
 
   // ---- The menu
-  const middle = new THREE.Vector3();
+  const middle = new Vector3();
   /** Where she is on the screen, or null while she is not herself or cannot move. */
   function whereSheIs() {
     if (menu.open || part.story.watching || player.frozen || player.down || player.form !== "hero") return null;
-    middle.set(player.pos.x, player.ground + player.pos.y + 0.7, player.pos.z).project(camera);
-    const high = (1.5 * innerHeight) / (2 * Math.tan(degToRad(camera.fov / 2)) * camera.position.distanceTo(player.pos));
+    middle.set(player.pos.x, player.ground + player.pos.y + 0.7, player.pos.z);
+    Vector3.TransformCoordinatesToRef(middle, scene.getTransformMatrix(), middle);
+    const high = (1.5 * innerHeight) / (2 * Math.tan(camera.fov / 2) * Vector3.Distance(camera.position, player.pos));
     return { x: (middle.x + 1) * 0.5 * innerWidth, y: (1 - middle.y) * 0.5 * innerHeight, r: clamp(high * 0.42, 34, 90) };
   }
   const menu = createMenu({
-    renderer, belt, models, here, sound,
+    scene, eye: camera, finish: stage.finish, belt, models, here, sound,
     ready: () => stock.has("menu"),
     /** May the menu go? First everything of the world has to be back. */
     leave() {
@@ -107,8 +109,6 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     },
     onClose() {
       stock.giveBack("menu");
-      world.scene = scene;
-      world.camera = camera;
       sound.hush(false);
       $("ember").hidden = false;
     },
@@ -119,11 +119,9 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     if (ring.open) ring.cancel();
     sound.hush(true);
     $("ember").hidden = true;
-    menu.show(scene, camera);
+    menu.show();
     for (const set of part.rests()) stock.rest(set);
     stock.borrow("menu");
-    world.scene = menu.scene;
-    world.camera = menu.camera;
     document.exitPointerLock?.();
   }
   $("ember").addEventListener("click", pause);
@@ -131,7 +129,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
 
   const game = {
     // For the parts, and for tools/ as window.boss and window.town
-    THREE, renderer, scene, camera, composer: stage.composer, stock, cast, place, fx, sound, belt, input, cam, rumble, shake, player, hazards, menu, veil, pause, part, inspect,
+    Vector3, canvas: stage.canvas, engine: stage.engine, scene, camera, stock, cast, place, fx, sound, belt, input, cam, rumble, shake, player, hazards, menu, veil, pause, part, inspect,
     ...(things && { ring, arrows: things.arrows }),
     lent: null, // what the story has given her to carry, instead of what is on her belt
 
@@ -172,8 +170,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     draw() {
       const now = Math.max(veil.dark, part.shade());
       if (now !== veil.shown) $("veil").style.opacity = veil.shown = now;
-      over.enabled = ring.visible && !menu.open;
-      stage.composer.render();
+      scene.render();
     },
     /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */
     async open(window_, ready = async () => {}) {
