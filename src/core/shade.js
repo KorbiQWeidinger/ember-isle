@@ -77,16 +77,19 @@ export function shade(material, name, how) {
   return material;
 }
 
+/** How every material takes the light: from up to eight lamps. That a dent of the normal map cannot mirror what lies below it is left out, nobody sees it. */
+export const lit = (material) => Object.assign(material, { maxSimultaneousLights: 8, useHorizonOcclusion: false });
+
 /** A plain material for a surface that carries Meshy's pictures. more: what else is special about it. */
 export function surface(name, scene, { picture = null, normal = null, rough = 1, ...more } = {}) {
-  const material = Object.assign(new PBRMaterial(name, scene), { albedoTexture: picture, bumpTexture: normal, metallic: 0, roughness: rough, maxSimultaneousLights: 8 }, more);
+  const material = Object.assign(lit(new PBRMaterial(name, scene)), { albedoTexture: picture, bumpTexture: normal, metallic: 0, roughness: rough }, more);
   material.invertNormalMapX = material.invertNormalMapY = false; // the pictures are turned over, see stage.surface
   return material;
 }
 
 /** One more material like this one, with the same pictures but without what shade() has added. */
 export function twin(material, name) {
-  const copy = SerializationHelper.Instanciate(() => new PBRMaterial(name, material.getScene()), material);
+  const copy = lit(SerializationHelper.Instanciate(() => new PBRMaterial(name, material.getScene()), material));
   copy.name = copy.id = name;
   for (const key of ["albedoColor", "emissiveColor"]) copy[key] = material[key].clone();
   return copy;

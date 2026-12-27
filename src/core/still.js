@@ -33,6 +33,12 @@ RegisterMaterialPlugin("still", (material) => {
     fragment: {
       pars: /* glsl */ `
         float skyLight = 1.0;
+        vec3 mirrored(float facing, float rough) {
+          vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+          float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
+          vec2 both = vec2(-1.04, 1.04) * a + r.zw;
+          return vec3(both.y, both.x + both.y, 0.0);
+        }
         #ifdef SKYROOM
           uniform highp sampler3D skyRoom;
         #endif
@@ -63,6 +69,8 @@ RegisterMaterialPlugin("still", (material) => {
       "!info\\.diffuse=computeHemisphericDiffuseLighting\\(preInfo,diffuse(\\d)\\.rgb,light\\d\\.vLightGround\\);": "info.diffuse=computeHemisphericDiffuseLighting(preInfo,diffuse$1.rgb,light$1.vLightGround)*skyLight;",
       "!finalIrradiance\\*=vLightingIntensity\\.z;": "finalIrradiance*=vLightingIntensity.z*skyLight;",
       "!vec3 finalRadianceScaled=finalRadiance\\*vLightingIntensity\\.z;": "vec3 finalRadianceScaled=finalRadiance*vLightingIntensity.z*skyLight;",
+      // How much a surface mirrors, by its angle: reckoned as Karis does it, which costs less than looking it up in Babylon's table
+      "!environmentBrdf=getBRDFLookup\\(NdotV,roughness\\);": "environmentBrdf=mirrored(NdotV, roughness);",
       // What stands still first: where it or the slope already keeps the sun away, nobody asks for the rest
       "!shadow=computeShadowWithPCF3\\((vPositionFromLight\\d.*?)\\);": /* glsl */ `
         #ifdef STILLSHADOW

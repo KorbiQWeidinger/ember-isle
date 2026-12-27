@@ -28,7 +28,7 @@ const END = { x: 42, north: -46, south: 54 }; // where the world ends, deep in t
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
 const HOURS = [
-  { sun: 0xffc98a, power: 5.2, from: [-14, 13, 10], rim: 0x8fa8ff, rimPower: 0.8, above: 0xb4b4f0, below: 0x6a5240, sky: 1.05, fog: 0xd8b4b8, near: 40, far: 175, room: 0.28, tint: 0xffffff },
+  { sun: 0xffc98a, power: 5.2, from: [-14, 13, 10], rim: 0x8fa8ff, rimPower: 0.8, above: 0xb4b4f0, below: 0x6a5240, sky: 1.05, fog: 0xcdb2c8, near: 45, far: 250, room: 0.28, tint: 0xffffff },
   { sun: 0xa9a6f0, power: 1.25, from: [-10, 15, 8], rim: 0x6a7cff, rimPower: 0.9, above: 0x6f6cb8, below: 0x3a3048, sky: 0.95, fog: 0x5a5a92, near: 26, far: 140, room: 0.18, tint: 0x9a94c8 },
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ].map((hour) => Object.assign(hour, Object.fromEntries(["sun", "rim", "above", "below", "tint", "fog"].map((name) => [name, colour(hour[name])]))));

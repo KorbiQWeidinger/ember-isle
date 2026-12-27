@@ -10,6 +10,7 @@ import { createBodies, detailReady } from "./detail.js";
 import { createLight } from "./light.js";
 import { loadModel } from "./models.js";
 import { clamp, rad } from "./numbers.js";
+import { lit } from "./shade.js";
 import { meshesOf } from "./space.js";
 import "../boss/boss.css";
 
@@ -85,7 +86,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
       if (set) stock.sort(container, set);
       // Babylon tells only the materials of the world when a light or the sky's glow comes or goes
       for (const material of [...container.materials]) {
-        material.maxSimultaneousLights = 8;
+        lit(material);
         container.materials.splice(container.materials.indexOf(material), 1);
         scene.addMaterial(material);
       }
