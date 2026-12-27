@@ -2,6 +2,7 @@
 // moved, and how much of the sky each spot sees is reckoned once, while the page loads: under roofs, between houses and in corners it is darker.
 import { Constants, DirectionalLight, RawTexture3D, RegisterMaterialPlugin, ShaderStore, ShadowGenerator, Texture, Vector3, Vector4 } from "./babylon.js";
 import { clamp } from "./numbers.js";
+import { PHONE } from "./phone.js";
 import { shade, uniform } from "./shade.js";
 
 const NOBODY = 0x40000000; // a layer nothing is on: this sun only throws shadows
@@ -89,8 +90,7 @@ export function createStillShadows(scene, { middle: [x, y, z], half }) {
   sun.excludeWithLayerMask = 0;
   sun.includeOnlyWithLayerMask = NOBODY;
   Object.assign(sun, { autoUpdateExtends: false, autoCalcShadowZBounds: false, orthoLeft: -half, orthoRight: half, orthoTop: half, orthoBottom: -half, shadowMinZ: 1, shadowMaxZ: AWAY * 2 });
-  const phone = matchMedia("(pointer: coarse)").matches;
-  const wide = Math.min(phone ? 2048 : 4096, scene.getEngine().getCaps().maxTextureSize);
+  const wide = Math.min(PHONE ? 2048 : 4096, scene.getEngine().getCaps().maxTextureSize);
   const shadow = new ShadowGenerator(wide, sun);
   shadow.usePercentageCloserFiltering = true;
   shadow.bias = 0.0003;

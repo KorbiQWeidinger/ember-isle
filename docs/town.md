@@ -59,4 +59,8 @@ One picture took about 15 to 19 ms on an M4 Pro at 2880 × 1800 (final fight 15)
 - `stage.load` draws Meshy's closed models from outside only. Skinned ones keep both sides, for clothes.
 - `core/walk.js`: what stands still has no speed, which Babylon's character controller asked for hundreds of times for each wolf.
 
+## Phones
+
+A phone throws a page away that holds too much. On touch screens the stock unpacks large pictures at 1024 (normal maps at 512), and a page hands its graphics memory back when it is left. The picture follows the size of the canvas, not of the window: an iPhone tells the window too early when it is turned. `node tools/check/phone.cjs` checks proportions and graphics memory of all pages, and nothing goes live without it.
+
 To measure: open `?inspect&at=town` on a Mac, set the size, call `town.draw()` 30 times and read one pixel. That waits for the graphics card. A hidden tab gives wrong numbers.

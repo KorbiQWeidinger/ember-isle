@@ -1,17 +1,24 @@
 // The pictures of the fight. Unpacked they take over a gigabyte, more than a phone gives to one page. So a model keeps
 // its pictures packed, as they came from the server. They are unpacked one at a time, handed to the graphics card and
-// let go, and only those of the chapters that are near are there. Their quality stays as it is.
+// let go, and only those of the chapters that are near are there. Their quality stays as it is,
+// but a phone gets the large ones smaller, which its small screen does not show.
 import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
 import { RawTexture, Texture } from "../core/babylon.js";
+import { PHONE } from "../core/phone.js";
 
 const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
 const PLAIN = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
-const PACKED = "EXT_texture_webp";
+const PACKED = "EXT_texture_webp"; // most are; the loader asks here for all others too
 const PAUSE = 60; // ms between two pictures during play, so that no picture of the game waits for more than one
 
-async function unpack(blob, flip) {
+/** most: a square picture that is wider gets this width. */
+async function unpack(blob, flip, most) {
   try {
-    return await createImageBitmap(blob, { ...PLAIN, imageOrientation: flip ? "flipY" : "from-image" });
+    const image = await createImageBitmap(blob, { ...PLAIN, imageOrientation: flip ? "flipY" : "from-image" });
+    if (image.width <= most || image.width !== image.height) return image;
+    const less = await createImageBitmap(image, { ...PLAIN, resizeWidth: most, resizeHeight: most, resizeQuality: "medium" });
+    image.close();
+    return less;
   } catch {
     // An older browser: as an ordinary picture, which the graphics card turns over itself
     const image = new Image();
@@ -54,13 +61,13 @@ export function createStock(scene) {
     texture.isBlocking = false;
     empty(texture);
     [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
-    all.set(texture, { blob, set, here: false });
+    all.set(texture, { blob, set, here: false, most: !PHONE ? Infinity : colour ? 1024 : 512 });
     return texture;
   }
   const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
 
   async function bring(texture, one) {
-    const image = await unpack(one.blob, texture.invertY);
+    const image = await unpack(one.blob, texture.invertY, one.most);
     for (const fn of texture.metadata?.seen ?? []) fn(image);
     if (texture.metadata) texture.metadata.seen = [];
     if (wanted(one)) {
@@ -101,7 +108,7 @@ export function createStock(scene) {
 
   // Takes the pictures out of a model without unpacking them, instead of the loader's own way
   unregisterGLTFExtension(PACKED);
-  registerGLTFExtension(PACKED, true, (loader) => ({
+  registerGLTFExtension(PACKED, false, (loader) => ({
     name: PACKED,
     enabled: true,
     dispose() {},
