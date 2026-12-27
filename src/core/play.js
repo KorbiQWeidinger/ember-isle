@@ -182,22 +182,35 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       if ($("veil").style.background !== veil.tint) $("veil").style.background = veil.tint;
       scene.render();
     },
-    /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */
-    /** dive, begins: how the bird comes down to it, see sky.dive(). high: see arrival.js. */
-    async open(window_, { dive = "home", begins, high } = {}) {
-      const down = dive === "home" && (!inspect || new URLSearchParams(location.search).has("arrive")) && loadArrival(stage, high);
+    /**
+     * The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it.
+     * begin(): sets the chapter up, and says how the bird comes down to it: { dive, begins }, see sky.dive().
+     * lands: she may come down as in arrival.js, from so high. asks: which chapter it is one knows only when somebody has chosen.
+     */
+    async open(window_, { begin, lands = true, high, asks = false }) {
+      const down = lands && (!inspect || new URLSearchParams(location.search).has("arrive")) && loadArrival(stage, high);
       let above = null;
+      let how = null;
+      /** The chapter sets itself up, and is light, before anybody looks. */
+      async function set() {
+        how = { dive: "home", ...(await begin()) };
+        if (how.dive !== "home") above = above?.leave() ?? null;
+        game.step(1 / 60);
+        if (above) for (let i = 0; i < 90 && !place.houses?.inside && (i < 10 || veil.dark > 0); i++) game.step(1 / 30);
+      }
       await stage.warm(async () => {
         await menu.warm();
-        above = await down;
-        game.step(1 / 60);
-        // The chapter sets itself up, and is light, before anybody looks
-        if (above) for (let i = 0; i < 90 && !place.houses?.inside && (i < 10 || veil.dark > 0); i++) game.step(1 / 30);
+        above = (await down) || null;
+        await (asks ? game.step(1 / 60) : set());
       }, game.draw);
+      if (asks) {
+        await stage.sky.choice();
+        await set();
+      }
       if (above) arrival = place.houses?.inside ? (above.leave(), null) : above;
       game.draw();
       note(`drawn once, pictures ${Math.round(stock.bytes / 2 ** 20)} MiB`);
-      if (!inspect) await stage.sky.dive(dive, begins);
+      if (!inspect) await stage.sky.dive(how.dive, how.begins);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
       else {
         input.read(0); // what was pressed on the start screen is no wish of hers

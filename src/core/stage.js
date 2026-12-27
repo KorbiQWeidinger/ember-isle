@@ -30,8 +30,10 @@ function belongs({ rootNodes, meshes }, who) {
   return (thing) => mine.has(thing) || Boolean(thing.targetedAnimations && thing.name.startsWith(`${who}|`));
 }
 
+/** Is the picture higher than wide? */
+export const upright = (camera) => camera.getEngine().getAspectRatio(camera) < 1;
 /** The view upwards, in rad, on a wide and on an upright screen. */
-export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) < 1 ? 58 : 46);
+export const viewOf = (camera) => rad(upright(camera) ? 58 : 46);
 
 /**
  * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
@@ -61,8 +63,9 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
     camera.fov = viewOf(camera);
     for (const fn of arranged) fn();
   }
-  addEventListener("resize", resize);
   resize();
+  // Asks the canvas itself: when an iPhone is turned, the window says so before the page has its new size, and the picture stayed distorted
+  new ResizeObserver(resize).observe(canvas);
 
   // ---- Loading, while the bird flies: src/sky/
   note("the game begins to load");

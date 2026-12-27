@@ -8,7 +8,7 @@ There is one sky (`src/sky/`): the Dawnwing flies above the clouds at sunrise. A
 - `dives.js`: when it folds its wings and when all is white. `FALL` is where the bird is in the picture at that moment. The flight ends with it, and the opening (`SC001.js`) and `src/core/arrival.js` begin with it. **Whoever changes one end changes the other, or the bird jumps.**
 - `sky.js` ties it to the pages: `fall()` dives at once, `dive()` waits until the page is ready and the clouds are closed, `plunge()` goes on falling into another page, `ascend()` leaves a page through the clouds.
 
-**Start** begins the opening. **Continue** is only there when a chapter has been kept, and is then chosen first. The page one will most likely want loads behind the flight, and a click dives in the same moment. A Start by mistake costs nothing: the kept chapter stays until she is awake.
+**Start** begins the opening. **Continue** is only there when a chapter has been kept, and is then chosen first. The page one will most likely want loads behind the flight, and a click dives in the same moment. With a saved game in the town both words lead there: it is loaded once, and its chapter is set up only after the choice (`otherOf()` in `progress.js`, `asks` in `play.js`). Two towns, one for each word, were what an iPhone threw away on 2026-12-27. Only from a saved fight does Start load another page. A Start by mistake costs nothing: the kept chapter stays until she is awake.
 
 **Coming back** (`src/core/arrival.js`): out of the clouds with the bird, which flies on, while the camera sinks to where she stands, about 3 s. The world wakes on the way down, so no wolf bites before one sees it. In a room only the clouds open.
 

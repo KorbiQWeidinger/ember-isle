@@ -2,10 +2,10 @@
 // One after the other, as it comes from the server: the clouds, the mountains rise out of them, the bird flies in, the name appears.
 // A small scene that needs nothing of the game: it runs in a worker of its own (worker.js), so that loading cannot make it stutter.
 import { DIVES, FALL, TALL } from "./dives.js";
-import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp.js";
 import { bake } from "../boss/pieces.js";
+import { createStock } from "../boss/stock.js";
 import { createBackdrop } from "../core/backdrop.js";
-import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, TargetCamera, Texture, Vector3 } from "../core/babylon.js";
+import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "../core/babylon.js";
 import { createDawnwing, sway } from "../core/dawnwing.js";
 import { loadModel } from "../core/models.js";
 import { clamp, colour, lerp, near, rad, smoothstep } from "../core/numbers.js";
@@ -40,12 +40,12 @@ function toned({ r, g, b }) {
 }
 
 /**
- * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended.
+ * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended. phone: see phone.js.
  * tell(what): "full" when all of it is loaded, "flown" when the bird is where it belongs and the name can be read. The promise is kept as soon as there are clouds.
  */
-export async function createFlight(canvas, { files, region = "dawn", seed = 0, falling = false, tell = () => {} }) {
+export async function createFlight(canvas, { files, region = "dawn", seed = 0, falling = false, phone, tell = () => {} }) {
   const look = REGIONS[region] ?? REGIONS.dawn;
-  const engine = new Engine(canvas, true, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, audioEngine: false });
+  const engine = new Engine(canvas, true, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, loseContextOnDispose: true, audioEngine: false });
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.skipPointerMovePicking = true;
@@ -66,11 +66,9 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   const inside = uniform(0);
   const deep = Color3.Lerp(colour(look.cloud.dark), colour(look.cloud.bright), 0.18);
 
-  const picture = (name) => new Promise((resolve, reject) => {
-    const texture = new Texture(files[name], scene, { useSRGBBuffer: true, onLoad: () => resolve(texture), onError: (message) => reject(new Error(message)) });
-    texture.gammaSpace = false;
-  });
-  const [sunrise, puffs] = await Promise.all([picture("sunrise"), picture("clouds")]);
+  const stock = createStock(scene, phone);
+  const [sunrise, puffs] = await Promise.all(["sunrise", "clouds"].map((name) => stock.picture(files[name], { turned: true })));
+  await stock.want([]);
 
   const ring = createBackdrop(scene, sunrise, { radius: 900, height: 942, bottom: -400 });
   ring.rotation.y = SUN + SUNRISE;
@@ -297,17 +295,20 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   async function more() {
     const [rocks, model, letters] = ["peaks", "bird", "letters"].map((name) => files[name] && loadModel(files[name], scene));
     raise(await rocks);
+    await stock.want([]);
     await scene.whenReadyAsync();
     loaded.peaks = true;
     (await model).addAllToScene();
     const flying = createDawnwing((await model).rootNodes[0]);
     flying.root.position.copyFrom(here).addInPlace(FROM);
+    await stock.want([]);
     await scene.whenReadyAsync();
     bird = flying;
     loaded.bird = true;
     if (letters) {
       title = createTitle(camera, (await letters).rootNodes[0]);
       title.shown = 0.01;
+      await stock.want([]);
       await scene.whenReadyAsync();
       loaded.name = true;
     }

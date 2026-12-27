@@ -1,21 +1,23 @@
 // The sky between the pages: while a page loads, the Dawnwing flies above the clouds; when it is there, the bird dives and the clouds open.
 // On the start screen it is the picture behind the words. Every page has it, by src/core/page/loading.html. The picture itself is in flight.js, drawn by worker.js,
 // or by the page itself where a browser cannot do that.
+import { onLeave } from "../boss/keep.js";
 import { note } from "../core/page/why.js";
+import { PHONE } from "../core/phone.js";
 import { firstOf } from "../progress.js";
 import { DIVES } from "./dives.js";
 import { createFlightMusic } from "./music.js";
 import { REGIONS, regionOf } from "./regions.js";
 
 const FALLING = "aythra-falling"; // kept from one page to the next: it is in the middle of a dive
-const LATE = 10; // s until a flight that has not begun is given up
+const LATE = 16; // s until a flight that has not begun is given up
 const PATIENCE = 6; // s the opening waits for a bird that is late
 
 const base = import.meta.env.BASE_URL;
 const element = document.getElementById("loading");
 const page = /\/(town|fight)\//.exec(location.pathname)?.[1] ?? "title";
 const params = new URLSearchParams(location.search);
-const still = params.has("inspect") || params.has("still"); // for tools/, which turn the clock by hand
+const still = params.has("inspect"); // for tools/, which turn the clock by hand
 const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
 /** Whether the page before has ended in a dive. */
@@ -41,12 +43,13 @@ function createSky() {
   const come = Object.fromEntries(["there", "full", "flown"].map((step) => [step, new Promise((resolve) => (steps[step] = resolve))]));
 
   const measure = () => {
-    const ratio = Math.min(devicePixelRatio, innerWidth * innerHeight > 1.6e6 ? 1.25 : 1.75);
-    return { width: Math.round(innerWidth * ratio), height: Math.round(innerHeight * ratio) };
+    const { clientWidth: w, clientHeight: h } = element;
+    const ratio = Math.min(devicePixelRatio, w * h > 1.6e6 ? 1.25 : 1.75);
+    return { width: Math.round(w * ratio), height: Math.round(h * ratio) };
   };
-  const resize = () => flight?.say({ say: "size", ...measure() });
+  const sized = new ResizeObserver(() => flight?.say({ say: "size", ...measure() })); // not the window, see stage.js
   function end() {
-    removeEventListener("resize", resize);
+    sized.disconnect();
     flight?.say({ say: "end" });
     flight = null;
   }
@@ -67,7 +70,7 @@ function createSky() {
   }
 
   const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
-  const how = () => ({ ...measure(), files, region, falling, seed: Math.floor(Math.random() * 1000) });
+  const how = () => ({ ...measure(), files, region, falling, phone: PHONE, seed: Math.floor(Math.random() * 1000) });
   /** Beside the page, on a thread of its own. */
   function beside(wrong) {
     const canvas = element.querySelector("canvas");
@@ -103,7 +106,12 @@ function createSky() {
     } catch (error) {
       wrong(error.message);
     }
-    addEventListener("resize", resize);
+    sized.observe(element);
+    onLeave(() => {
+      const { stop } = flight ?? {};
+      end();
+      stop?.(); // the browser may put the page to sleep before the other thread has heard of it
+    });
   }
   if (still) none();
   else begin();
@@ -122,14 +130,18 @@ function createSky() {
     /** Kept when the page behind it is ready. */
     ready: new Promise((resolve) => (done = resolve)),
     ctx: music.ctx,
+    /** The page behind it is ready. Kept when somebody has said where to go: on the start screen that takes a while, elsewhere it is known. */
+    async choice() {
+      note("the game is ready");
+      done();
+      await chosen;
+    },
     /**
      * It dives, as DIVES has it. When the promise is kept, there is nothing but white, and the world may begin behind it.
      * begins(lead): called when it turns downwards, with the s until then.
      */
     async dive(kind, begins = () => {}) {
-      note("the game is ready");
-      done();
-      await chosen;
+      await this.choice();
       if (kind === "opening") await Promise.race([come.flown, pause(PATIENCE)]);
       if (flown) this.fall(kind);
       const left = flown ? Math.max(0, DIVES[kind].white - (performance.now() - begun) / 1000) : 0;

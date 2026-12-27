@@ -25,10 +25,13 @@ function forget() {
 }
 
 let chosen = null;
-/** The start screen says where to begin, before it takes that page in. */
-export function choose(page, chapter) {
-  chosen = { page, chapter };
+/** The start screen says where to begin, before it takes that page in. other: the chapter of the same page that may still be chosen instead. */
+export function choose(page, chapter, other = null) {
+  chosen = { page, chapter, other };
 }
+
+/** The chapter this page may have to begin with after all, once somebody has chosen, or null. */
+export const otherOf = (page) => (chosen?.page === page ? chosen.other : null);
 
 /** Where this page begins: the address says so, or else what was kept. */
 export function firstOf(page) {

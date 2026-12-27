@@ -32,9 +32,12 @@ function go(button) {
   title.classList.add("gone");
   title.querySelector("nav").inert = true;
   // What was kept stays until she is awake: a Start by mistake costs nothing
-  if (button.dataset.do === "start" && kept) return sky.plunge("opening", `${base}${START.page}/?at=${START.chapter}`);
-  sky.fall(next === START ? "opening" : "home");
-  history.replaceState(null, "", `${base}${next.page}/`); // loading the page again leads to where she is
+  const to = button.dataset.do === "start" ? START : next;
+  const anew = to === START && kept ? `?at=${START.chapter}` : "";
+  if (to.page !== next.page) return sky.plunge("opening", `${base}${to.page}/${anew}`);
+  beginAt(to.page, to.chapter);
+  sky.fall(to === START ? "opening" : "home");
+  history.replaceState(null, "", `${base}${to.page}/${anew}`); // loading the page again leads to where she is
   setTimeout(() => title.remove(), 1500);
   document.getElementById("view").focus({ preventScroll: true });
   leave();
@@ -57,9 +60,6 @@ addEventListener("keydown", (e) => {
     go(choices[chosen]);
   }
 });
-// The browser's back button may bring this page back as it was left: in the clouds
-addEventListener("pageshow", (e) => e.persisted && location.reload());
-
 const pad = createGamepad();
 let last = 0;
 let nudged = false;
@@ -77,7 +77,8 @@ function listen(now) {
   requestAnimationFrame(listen);
 }
 
-beginAt(next.page, next.chapter);
+// With a saved game in the town both ways lead there. It is loaded once and can begin with either: a phone has no room for a second one
+beginAt(next.page, next.chapter, kept?.page === START.page ? START.chapter : null);
 sky.full.then(PAGES[next.page]).catch((error) => {
   console.error(error);
   document.getElementById("trouble").hidden = false;

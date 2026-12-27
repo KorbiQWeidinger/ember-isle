@@ -98,8 +98,7 @@ async function start() {
   const begins = firstOf("fight"); // null: she comes here for the first time
   const first = begins ?? "golem";
   await stage.unpack(SCENERY[first]);
-  story.begin(first, begins !== null);
-  await game.open("boss", { high: 0.5 }); // from higher up one would see that nothing lies beyond the walls
+  await game.open("boss", { high: 0.5, begin: () => story.begin(first, begins !== null) }); // from higher up one would see that nothing lies beyond the walls
   Object.assign(game, { foes });
 }
 

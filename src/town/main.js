@@ -13,7 +13,7 @@ import { createCinema } from "../core/cinema.js";
 import { createStage, open } from "../core/stage.js";
 import { loadSolids } from "../core/walk.js";
 import { createBelt } from "../items/belt.js";
-import { firstOf } from "../progress.js";
+import { firstOf, otherOf } from "../progress.js";
 import { ascend } from "../sky/sky.js";
 import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
@@ -39,10 +39,11 @@ const SHEETS = {
 
 async function start() {
   const first = firstOf("town") ?? "wake";
+  const other = otherOf("town");
   const base = import.meta.env.BASE_URL;
   const sound = createSound(camera, stage.sky.ctx);
   const voice = createVoice(sound);
-  const opening = first === "dawn" && loadDawn(stage, base); // only who begins sees it
+  const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
   const heard = opening ? Object.entries(import.meta.glob("./SC001/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
   const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))]);
   const times = await stage.json("characters/clips.json");
@@ -205,10 +206,22 @@ async function start() {
   });
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  if (!["feast", "attack", "doors", "ember"].includes(first)) stock.keep("rooms"); // shut during the attack
-  await Promise.all([stage.unpack(first === "dawn" ? ["dawn"] : first === "wake" || first === "town" ? [] : first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"]), audio]);
-  story.begin(first);
-  await game.open("town", first === "dawn" ? { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) } : {});
+  const NEEDS = { dawn: ["dawn"], wake: [], town: [], morning: ["fox-ice"] };
+  function unpack(chapter) {
+    if (!["feast", "attack", "doors", "ember"].includes(chapter)) stock.keep("rooms"); // shut during the attack
+    return stage.unpack(NEEDS[chapter] ?? ["wolves", "frozen", "fox-ice"]);
+  }
+  await Promise.all([unpack(first), audio]);
+  await game.open("town", {
+    lands: first !== "dawn", asks: other !== null,
+    async begin() {
+      const now = firstOf("town") ?? "wake";
+      if (now !== first) await unpack(now);
+      if (now !== "dawn" && game.dawn) game.dawn = game.dawn.end() ?? null;
+      story.begin(now);
+      return now === "dawn" && { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) };
+    },
+  });
 }
 
 open(start);
