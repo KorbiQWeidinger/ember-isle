@@ -37,6 +37,7 @@ for (const hour of HOURS) hour.fog = hour.fog.toGammaSpace(); // the haze alone 
 const DAWN = { sun: 0xffc387, power: 4.2, from: [3.9, 6.4, 15], rim: 0x9fb0ff, rimPower: 0.9, above: 0xd2c8f6, below: 0x94705e, sky: 1.75, fog: 0xd8c6da, near: 120, far: 1000, room: 0.34, tint: 0xffffff };
 for (const name of ["sun", "rim", "above", "below", "tint"]) DAWN[name] = colour(DAWN[name]);
 DAWN.fog = colour(DAWN.fog).toGammaSpace();
+DAWN.top = colour(0x5495da); // above the painted sunrise it goes on like this
 
 const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
 const GOLD = colour(0xffbd6b);
@@ -358,7 +359,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       const room = houses.inside;
       camera.layerMask = (room ? WORLD & ~OUT : WORLD) | RING;
       if (!room) drift();
-      scene.clearColor.copyFrom((room ? DARK : SKY).toColor4());
+      scene.clearColor.copyFrom((room ? DARK : place.dawn ? DAWN.top : SKY).toColor4());
       // In a room the crystal's light is the daylight that comes in at the door
       glow.position.copyFrom(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
       glow.diffuse = glow.specular = room ? DAY : CROWN;

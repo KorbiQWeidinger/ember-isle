@@ -65,7 +65,7 @@ and saves pictures and a log.
 
 Hits move the colours a step: `skin.js` turns a share of an enemy's ice to fire, the golem's all over his body (`even`). What has frozen on
 the heroine grows small crystals (`skin.rime()`), drawn by `player.js`. Attacks on an area push ice up out of the floor (`zones` in `effects.js`);
-before that only a few tips break through. `loading-music.js` plays while the crystal fills, after the first tap.
+before that only a few tips break through.
 
 ## Memory and loading
 
@@ -77,7 +77,7 @@ beaten, the rival once he has gone, her frozen looks go 4 s after she has thawed
 (about 1,190 MiB at most on 2026-12-24, 1,036 at the start). `boss.stock.bytes` in the console of `/fight/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
-The loading crystal is two pictures of a Meshy model, frozen and burning (`public/loading/`, `src/boss/loading.css`); `--fire` says how full it is.
+While it loads, the Dawnwing flies above the clouds: [start-screen.md](start-screen.md).
 
 In the hall the camera may stand outside the walls. `cut` in `place.js` then leaves out the walls, columns and steps that are nearer to it
 than she is, always whole pieces. So it looks down 40 degrees at most in a fight (`calm` measures it, `pillar` looks at the dragon's fall all around).

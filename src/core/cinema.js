@@ -34,17 +34,20 @@ export function curve(keys, name = "at") {
   };
 }
 
-/** One camera move: { from, to, ride, path: [{ t, from, at, fov }] }. ride: the points are told from somebody who moves: to its left, up, ahead. */
+/**
+ * One camera move: { from, to, ride, path: [{ t, from, at, fov, tall }] }. ride: the points are told from somebody who moves: to its left, up,
+ * ahead. tall: { from, at, fov }, what of it is different on a screen that stands upright.
+ */
 function createShot({ ride, path, ...shot }) {
-  const keys = path.map((key) => ({ ...key, fov: [key.fov ?? 46, 0, 0] }));
-  const ways = ["from", "at", "fov"].map((name) => curve(keys, name));
+  const waysOf = (keys) => ["from", "at", "fov"].map((name) => curve(keys.map((key) => ({ ...key, fov: [key.fov ?? 46, 0, 0] })), name));
+  const [wide, tall] = [waysOf(path), waysOf(path.map((key) => ({ ...key, ...key.tall })))];
   const values = [new Vector3(), new Vector3(), new Vector3()];
   let turn = null; // the camera follows a turn a little later
   return {
     ...shot,
     /** Returns { from, at, fov }. rides: name -> { pos, yaw }. */
-    look(t, dt, rides) {
-      ways.forEach((way, i) => way(t, values[i]));
+    look(t, dt, rides, upright) {
+      (upright ? tall : wide).forEach((way, i) => way(t, values[i]));
       const [from, at, fov] = values;
       if (ride) {
         const { pos, yaw } = rides[ride];
@@ -141,19 +144,20 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
       cam.film = (dt) => {
         const seen = shots.filter((shot) => time >= shot.from && time <= shot.to);
         const [first, next] = seen.length ? seen : [LAST(shots)];
-        const a = first.look(time, dt, rides);
+        const upright = camera.getEngine().getAspectRatio(camera) < 1;
+        const a = first.look(time, dt, rides, upright);
         let fov = a.fov;
         from.copyFrom(a.from);
         at.copyFrom(a.at);
         if (next) { // one move goes over into the other
-          const b = next.look(time, dt, rides);
+          const b = next.look(time, dt, rides, upright);
           const k = smoothstep(time, next.from, first.to);
           Vector3.LerpToRef(from, b.from, k, from);
           Vector3.LerpToRef(at, b.at, k, at);
           fov += (b.fov - fov) * k;
         }
         camera.position.copyFrom(from);
-        camera.fov = rad(fov * (camera.getEngine().getAspectRatio(camera) < 1 ? TALL : 1));
+        camera.fov = rad(fov * (upright ? TALL : 1));
         camera.setTarget(at);
       };
       while (time < sequence.length) {
