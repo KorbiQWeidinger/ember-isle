@@ -1,6 +1,5 @@
 // The heroine as the game shows her: her body and her clothes, all on one skeleton.
-import { Geometry } from "../core/babylon.js";
-import { show } from "../core/space.js";
+import { show, sibling } from "../core/space.js";
 import heroine from "./heroine.json";
 
 /** Leaves out the parts of her body that a garment covers, so that no skin comes through the cloth. */
@@ -27,11 +26,9 @@ function fit(garment, body) {
 
 /** The same body once more, to hide other parts of it. It shares the corners, a phone has no room for them twice. */
 function again(body, name) {
-  const copy = body.clone(name, body.parent);
-  const geometry = new Geometry(name, body.getScene());
-  for (const kind of body.getVerticesDataKinds()) geometry.setVerticesBuffer(body.getVertexBuffer(kind), body.getTotalVertices(), false);
-  geometry.setIndices(body.getIndices().slice(), body.getTotalVertices());
-  geometry.applyToMesh(copy);
+  const copy = sibling(body, name);
+  copy.setIndices(body.getIndices().slice(), body.getTotalVertices());
+  Object.assign(copy, { parent: body.parent, skeleton: body.skeleton });
   return copy;
 }
 
