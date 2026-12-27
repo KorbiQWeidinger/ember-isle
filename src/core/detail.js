@@ -4,7 +4,7 @@ import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { Frustum, Vector3 } from "./babylon.js";
 import { crowd, sibling } from "./space.js";
 
-const PIXEL = 1 / 1400; // rad, about a pixel and a half of a large screen, less than the smoothing of edges hides
+const PIXEL = 1 / 2100; // rad, about one pixel of a large screen: faces are looked at closely
 const ROUGH = 1 / 600; // the same for rocks, walls and other things that nobody knows by heart
 const TURNED = 0.06; // rad and m the camera may move before what it sees is chosen anew
 const BROAD = 1; // m, how near its hands and face may be before its middle is
@@ -26,8 +26,8 @@ function metres(at, uvs, corners) {
   return flat ? Math.sqrt(real / flat) : 0;
 }
 
-/** The triangles of a mesh, and after them the same with fewer: { corners, levels: [{ start, count, off: m }] }. off: how far each may be from Meshy's shape. picture: it has one that must not shift. */
-function coarser(mesh, offs, picture = true) {
+/** The triangles of a mesh, and after them the same with fewer: { corners, levels: [{ start, count, off: m }] }. off: how far each may be from Meshy's shape. picture: it has one that must not shift. seams: they stay as they are. round: m that a wholly turned normal counts for at least. */
+function coarser(mesh, offs, { picture = true, seams = false, round = 0 } = {}) {
   const at = new Float32Array(mesh.getVerticesData("position"));
   const normals = mesh.getVerticesData("normal");
   const uvs = picture ? mesh.getVerticesData("uv") : null;
@@ -37,7 +37,8 @@ function coarser(mesh, offs, picture = true) {
   const painted = uvs ? metres(at, uvs, all[0]) : 0;
   for (const off of offs) {
     const last = all.at(-1);
-    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, more, 5, [off, off, off, painted, painted], null, 0, off, picture ? ["ErrorAbsolute", "Permissive", "RegularizeLight"] : ["ErrorAbsolute"]);
+    const bent = Math.max(off, round);
+    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, more, 5, [bent, bent, bent, painted, painted], null, 0, off, seams ? ["ErrorAbsolute"] : ["ErrorAbsolute", "Permissive", "RegularizeLight"]);
     if (!fewer.length || fewer.length > last.length * 0.8) continue; // not worth a level
     levels.push({ start: levels.at(-1).start + levels.at(-1).count, count: fewer.length, off });
     all.push(fewer);
@@ -54,11 +55,11 @@ function pick(mesh, { start, count }) {
 const coarseEnough = (levels, away) => levels.findLastIndex(({ off }) => off <= away * PIXEL);
 
 /** Gives a body coarser levels. Its copies have them too. */
-function slim(meshes, offs = [0.0012, 0.005, 0.015]) {
+function slim(meshes, offs = [0.0012, 0.004, 0.012]) {
   for (const mesh of meshes) {
     const { geometry } = mesh;
     if (geometry.levels || mesh.subMeshes.length !== 1) continue;
-    const { corners, levels } = coarser(mesh, offs);
+    const { corners, levels } = coarser(mesh, offs, { seams: true, round: 0.02 }); // or skin and scales would tear when they move
     geometry.levels = levels;
     const [whole] = levels;
     geometry.getTotalIndices = () => whole.count; // whoever does not ask for a level gets all of Meshy's triangles, once
@@ -68,7 +69,7 @@ function slim(meshes, offs = [0.0012, 0.005, 0.015]) {
 }
 /** Leaves out for good what nobody would miss. off: m its shape may change. */
 export function thinOut(mesh, off) {
-  const { corners, levels } = coarser(mesh, [off], false);
+  const { corners, levels } = coarser(mesh, [off], { picture: false, seams: true });
   const { start, count } = levels.at(-1);
   mesh.setIndices(corners.slice(start, start + count));
 }

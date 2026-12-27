@@ -48,3 +48,15 @@ The camera rises where the ground rises behind her (`rise` in `src/core/camera.j
 ## Trying it out
 
 `node tools/town/look.cjs <folder> <views>` takes pictures without a graphics card; see the top of the file.
+
+## What keeps it fast
+
+One picture took about 15 to 19 ms on an M4 Pro at 2880 × 1800 (final fight 15), and takes 4 to 5 since PR 94. Town and fight share all of it:
+
+- `core/still.js`: shadows of what stands still are drawn once (`stands: true` in `light.shade`), only people and wolves are drawn anew. `createSky` reckons while loading how much sky each corner sees. Lamps that are out or far away cost nothing.
+- `core/detail.js`: `strew` draws only those copies the camera sees, coarser from afar. People and dragons get coarser levels with their seams kept, or their skin tears. Moving water gets none.
+- `core/finish.js`: the glow is made from ever smaller pictures.
+- `stage.load` draws Meshy's closed models from outside only. Skinned ones keep both sides, for clothes.
+- `core/walk.js`: what stands still has no speed, which Babylon's character controller asked for hundreds of times for each wolf.
+
+To measure: open `?inspect&at=town` on a Mac, set the size, call `town.draw()` 30 times and read one pixel. That waits for the graphics card. A hidden tab gives wrong numbers.
