@@ -9,6 +9,7 @@ import { SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
+import { loadArrival } from "./arrival.js";
 import { Vector3 } from "./babylon.js";
 import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
@@ -128,6 +129,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   }
   $("ember").addEventListener("click", pause);
   let running = false;
+  let arrival = null; // while the camera comes down to her, see arrival.js
   /** Nobody looks at the page. While it is still loading, the menu waits until the game is there. */
   const leaves = () => running && document.hidden && !inspect && !part.filming() && pause();
   document.addEventListener("visibilitychange", leaves);
@@ -152,7 +154,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       things?.update(real, wishes, { player, foe, able: () => Boolean(whereSheIs()) });
       $("ember").classList.toggle("on", input.device === "touch" && !part.filming());
       $("ember").classList.toggle("fight", Boolean(foe?.alive) || ring.open);
-      const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1);
+      const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1) * (arrival?.pace ?? 1);
       standstill -= real;
       part.before(real);
       story.update(dt, wishes);
@@ -165,6 +167,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       hazards.update(dt);
       fx.update(dt);
       cam.update(real, { player, foes: part.foes(), partner: part.partner(), input: wishes });
+      if (arrival && !arrival.update(real)) arrival = null;
       part.after(real);
       place.update(dt, camera, part.focus(), fx.pieces);
       fx.pieces.flush(dt);
@@ -179,12 +182,18 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       scene.render();
     },
     /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */
-    /** dive, begins: how the bird comes down to it, see sky.dive(). */
-    async open(window_, { dive = "home", begins } = {}) {
+    /** dive, begins: how the bird comes down to it, see sky.dive(). high: see arrival.js. */
+    async open(window_, { dive = "home", begins, high } = {}) {
+      const down = dive === "home" && (!inspect || new URLSearchParams(location.search).has("arrive")) && loadArrival(stage, high);
+      let above = null;
       await stage.warm(async () => {
         await menu.warm();
+        above = await down;
         game.step(1 / 60);
+        // The chapter sets itself up, and is light, before anybody looks
+        if (above) for (let i = 0; i < 90 && !place.houses?.inside && (i < 10 || veil.dark > 0); i++) game.step(1 / 30);
       }, game.draw);
+      if (above) arrival = place.houses?.inside ? (above.leave(), null) : above;
       game.draw();
       if (!inspect) await stage.sky.dive(dive, begins);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });

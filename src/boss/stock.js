@@ -149,7 +149,7 @@ export function createStock(scene) {
     /** This set is needed until it is given back. */
     borrow(set) {
       borrowed.add(set);
-      bringAll();
+      return bringAll();
     },
     /** Only these of her things are needed now. */
     carry(sets) {
