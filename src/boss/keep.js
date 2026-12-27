@@ -4,6 +4,7 @@
 export function takeNewest(script) {
   if (!import.meta.env.PROD) return;
   const mine = new URL(script).pathname.split("/").pop();
+  if (![...document.scripts].some((one) => one.src.includes(mine))) return; // the start screen took this in and looks after itself
   fetch(location.href, { cache: "no-cache" })
     .then((r) => (r.ok ? r.text() : mine))
     .then((page) => {

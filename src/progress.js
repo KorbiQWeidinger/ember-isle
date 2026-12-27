@@ -24,8 +24,15 @@ function forget() {
   }
 }
 
+let chosen = null;
+/** The start screen says where to begin, before it takes that page in. */
+export function choose(page, chapter) {
+  chosen = { page, chapter };
+}
+
 /** Where this page begins: the address says so, or else what was kept. */
 export function firstOf(page) {
+  if (chosen) return chosen.page === page ? chosen.chapter : null;
   const params = new URLSearchParams(location.search);
   if (params.has("at")) return params.get("at");
   const kept = params.has("inspect") ? null : progress();

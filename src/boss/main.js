@@ -8,16 +8,14 @@ import { address } from "./address.js";
 import { loadCast } from "./cast.js";
 import { createDragon } from "./dragon.js";
 import { createGolem } from "./golem.js";
-import { createLoadingMusic } from "./loading-music.js";
 import { PIECES } from "./pieces.js";
 import { createPlace } from "./place.js";
 import { createRival } from "./rival.js";
 import { createSound } from "./sound.js";
 import { SCENERY, createStory } from "./story.js";
 
-const tune = createLoadingMusic(`${import.meta.env.BASE_URL}loading/loading.mp3`);
-const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 }, onLoad: tune.warm });
-const { stock, step } = stage;
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 } });
+const { stock } = stage;
 
 /** What only one part of the fight needs, by file. */
 const SETS = Object.fromEntries(
@@ -49,23 +47,22 @@ async function start() {
   const [layout, times] = await Promise.all([stage.json("temple/layout.json"), stage.json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "sky-evening", "sky-morning", "emblem", "emblem-glow"];
-  stage.expect(names.length + PIECES.length + THINGS.length + pictures.length + 5 + 140); // and about 140 pictures to unpack
-  const sound = createSound(stage.camera, tune.ctx);
+  const sound = createSound(stage.camera, stage.sky.ctx);
   const pieces = {};
   const textures = {};
   const things = Object.fromEntries(THINGS.map((name) => [name, load(`items/${name}`)]));
   /** The room can do without a piece of decoration, the fight cannot do without its ice. */
   const piece = async (folder, name) => {
     const model = await load(`${folder}/${name}`).catch((error) => (console.warn(`No ${name}:`, error.message), null));
-    step(model && (pieces[name] = model));
+    if (model) pieces[name] = model;
   };
   const [cast, solids] = await Promise.all([
-    loadCast({ stage, items: things, load: (file) => load(`characters/${file}`), texture: (path) => stage.skin(address(path), SETS[path]), times, ready: step }),
+    loadCast({ stage, items: things, load: (file) => load(`characters/${file}`), texture: (path) => stage.skin(address(path), SETS[path]), times }),
     loadSolids(stage.scene),
     ...names.map((name) => piece("temple", name)),
     ...PIECES.map((name) => piece("effects", name)),
-    ...Object.values(things).map(async (thing) => step(await thing)),
-    ...pictures.map(async (name) => step((textures[name] = await stage.surface(address(`temple/${name}.webp`), SETS[`temple/${name}.webp`])))),
+    ...Object.values(things),
+    ...pictures.map(async (name) => (textures[name] = await stage.surface(address(`temple/${name}.webp`), SETS[`temple/${name}.webp`]))),
   ]);
   sound.start(); // comes when it comes
 
@@ -102,7 +99,7 @@ async function start() {
   const first = begins ?? "golem";
   await stage.unpack(SCENERY[first]);
   story.begin(first, begins !== null);
-  await game.open("boss", async () => tune.end());
+  await game.open("boss");
   Object.assign(game, { foes });
 }
 

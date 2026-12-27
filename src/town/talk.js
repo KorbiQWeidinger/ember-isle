@@ -12,9 +12,6 @@ export function createVoice(sound) {
         durations.set(id, await sound.loadLine(id, url));
       })]);
     },
-    get hasOpening() {
-      return [1, 2, 3, 4].every((n) => durations.has(`pro-${n}`));
-    },
     get speaking() {
       return left > 0;
     },

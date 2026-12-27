@@ -13,7 +13,7 @@ import { createStage, open } from "../core/stage.js";
 import { loadSolids } from "../core/walk.js";
 import { createBelt } from "../items/belt.js";
 import { firstOf } from "../progress.js";
-import "./town.css";
+import { ascend } from "../sky/sky.js";
 import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
 import { floorAt } from "./levels.js";
@@ -25,7 +25,7 @@ import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
 
 const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035 }, sees: 600, bloom: [1.1, 0.9] });
-const { scene, camera, stock, step } = stage;
+const { scene, camera, stock } = stage;
 const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
 const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
 /** The sheets with the pieces of the town, and what they belong to on the graphics card. */
@@ -34,47 +34,11 @@ const SHEETS = {
   "gorge-inn": "gorge", "gorge-hall": "gorge", "gorge-mill": "gorge", "gorge-rocks": "gorge", "gorge-bridge": "gorge", "gorge-floor": "gorge", "gorge-things": "gorge",
 };
 
-/** A fresh tab may need a gesture before the first whispered line: the loading picture waits for one. */
-async function firstTouch(sound) {
-  const { loading } = stage;
-  loading.setAttribute("role", "button");
-  loading.setAttribute("aria-label", "Start Ember Isle");
-  loading.tabIndex = 0;
-  loading.classList.add("ready");
-  loading.focus({ preventScroll: true });
-  const gestures = new AbortController();
-  await new Promise((resolve) => {
-    for (const type of ["click", "touchend", "keydown", "pointerup"]) {
-      addEventListener(type, (event) => {
-        if (type === "keydown" && ["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
-        resolve();
-      }, { signal: gestures.signal });
-    }
-    function check() {
-      if (gestures.signal.aborted) return;
-      const pads = navigator.getGamepads?.() ?? [];
-      if (sound.ctx.state === "running" ||
-          Array.from(pads).some((pad) => pad?.buttons.some((b) => b.pressed))) resolve();
-      else requestAnimationFrame(check);
-    }
-    check();
-  });
-  gestures.abort();
-  await Promise.race([sound.ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 750))]);
-  loading.classList.remove("ready");
-  loading.tabIndex = -1;
-  stage.canvas.focus({ preventScroll: true });
-  loading.setAttribute("aria-hidden", "true");
-}
-
 async function start() {
-  const sound = createSound(camera);
+  const sound = createSound(camera, stage.sky.ctx);
   const voice = createVoice(sound);
   const audio = Promise.all([sound.start(), voice.load()]);
   const times = await stage.json("characters/clips.json");
-  stage.expect(7 + PIECES.length + Object.keys(SHEETS).length + CROWD.length + 8 + 40);
-  const glb = (url, set) => stage.load(url, set).then(step);
-  const skin = (url, set) => stage.skin(url, set).then(step);
   const loaded = {}; // what the menu shows, by file
   const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
   const setOf = (path) => (/-frozen/.test(path) ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always");
@@ -82,19 +46,19 @@ async function start() {
   const people = {}; // name -> the sheet they are on
   let pole; // Berta's
   const [cast, solids, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
-    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, ready: step, who: ["hero", "fox"] }),
+    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"] }),
     loadSolids(scene),
-    glb(address("characters/rival.glb"), "sabri"),
-    glb(town("wolf.glb"), "wolves"),
-    Promise.all(Object.entries(SHEETS).map(([name, set]) => glb(town(`${name}.glb`), set))),
-    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url).then(step)),
-    skin(town("wolf-white.webp"), "wolves"),
-    skin(address("characters/rival-ember.webp"), "memory"),
-    ...PIECES.map(async (name) => (pieces[name] = await glb(address(`effects/${name}.glb`)))),
-    ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu").then(step)),
-    ...["spike", "icicle"].map(async (name) => (pieces[name] = await glb(address(`temple/${name}.glb`)))),
+    stage.load(address("characters/rival.glb"), "sabri"),
+    stage.load(town("wolf.glb"), "wolves"),
+    Promise.all(Object.entries(SHEETS).map(([name, set]) => stage.load(town(`${name}.glb`), set))),
+    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
+    stage.skin(town("wolf-white.webp"), "wolves"),
+    stage.skin(address("characters/rival-ember.webp"), "memory"),
+    ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`)))),
+    ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu")),
+    ...["spike", "icicle"].map(async (name) => (pieces[name] = await stage.load(address(`temple/${name}.glb`)))),
     ...CROWD.map(async (name) => {
-      const sheet = await glb(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
+      const sheet = await stage.load(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
       for (const move of sheet.moves) people[move.name.split("|")[0]] = sheet;
       pole ??= find(sheet.root, "pole_0");
     }),
@@ -135,7 +99,7 @@ async function start() {
     sabri: { show: (on) => (sabri.seen = on) },
     become: false, // she turns into the fox without being asked
   });
-  const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
+  const story = createStory(game, () => ascend(`${import.meta.env.BASE_URL}fight/`));
 
   // Through a door: dark, the other side, light again
   const DOOR = 0.24; // s for each half
@@ -232,7 +196,7 @@ async function start() {
   if (!["feast", "attack", "doors", "ember"].includes(first)) stock.keep("rooms"); // shut during the attack
   await Promise.all([stage.unpack(first === "wake" || first === "town" ? [] : first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"]), audio]);
   story.begin(first);
-  await game.open("town", async () => first === "wake" && voice.hasOpening && sound.ctx.state !== "running" && firstTouch(sound));
+  await game.open("town");
 }
 
 open(start);

@@ -6,6 +6,7 @@ import { createStock } from "../boss/stock.js";
 import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createLight } from "./light.js";
+import { sky } from "../sky/sky.js";
 import { loadModel } from "./models.js";
 import { clamp, rad } from "./numbers.js";
 import { meshesOf } from "./space.js";
@@ -30,9 +31,8 @@ export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) 
 
 /**
  * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
- * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], onLoad = () => {} }) {
+export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86] }) {
   takeNewest(script);
   const canvas = $("view");
   startOver(canvas);
@@ -68,14 +68,11 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
   addEventListener("resize", resize);
   resize();
 
-  // ---- Loading: an ember that fills with light
+  // ---- Loading, while the bird flies: src/sky/
   const stock = createStock(scene);
-  const loading = $("loading");
-  let done = 0;
-  let all = 1;
 
   const stage = {
-    engine, scene, camera, finish, stock, loading, canvas,
+    engine, scene, camera, finish, stock, sky, canvas,
     light: createLight(scene, light),
     /** Calls fn after every change of the size. */
     onResize: (fn) => arranged.push(fn),
@@ -109,22 +106,8 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
       };
     },
 
-    /** One thing more is there. Hands on what it is given. */
-    step(x) {
-      done++;
-      const k = Math.min(1, done / all);
-      loading.style.setProperty("--fire", `${(100 * k).toFixed(1)}%`);
-      onLoad(k);
-      return x;
-    },
-    /** How many things will come. The pictures that are unpacked at the end can only be guessed. */
-    expect: (count) => (all = count),
     /** Unpacks the pictures of these sets and all that belong to none. */
-    unpack(sets) {
-      const coming = stock.want(sets, stage.step);
-      all = done + stock.missing;
-      return coming;
-    },
+    unpack: (sets) => stock.want(sets),
     json: (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`)))),
     /** A picture that repeats over a surface. What is no measure, such as a normal map, is in colour. */
     async surface(url, set) {
@@ -151,11 +134,6 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
       await scene.whenReadyAsync(true);
       draw();
       undo();
-    },
-    /** The loading picture goes. quick: at once. */
-    show(quick = false) {
-      loading.classList.add("done");
-      setTimeout(() => loading.remove(), quick ? 0 : 2300);
     },
     /** From now on the clock runs. */
     run(step, draw) {

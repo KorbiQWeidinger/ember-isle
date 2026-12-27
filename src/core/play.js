@@ -176,16 +176,20 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       scene.render();
     },
     /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */
-    async open(window_, ready = async () => {}) {
+    /** dive, begins: how the bird comes down to it, see sky.dive(). */
+    async open(window_, { dive = "home", begins } = {}) {
       await stage.warm(async () => {
         await menu.warm();
         game.step(1 / 60);
       }, game.draw);
       game.draw();
-      if (!inspect) await ready();
-      stage.show(inspect);
+      if (!inspect) await stage.sky.dive(dive, begins);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
-      else stage.run(game.step, game.draw);
+      else {
+        input.read(0); // what was pressed on the start screen is no wish of hers
+        stage.run(game.step, game.draw);
+      }
+      stage.sky.clear(inspect);
       running = true;
       leaves();
     },
