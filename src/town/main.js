@@ -4,7 +4,7 @@ import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { PIECES } from "../boss/pieces.js";
 import { createSound } from "../boss/sound.js";
-import { CreateGround } from "../core/babylon.js";
+import { CreateGround, CreatePlane } from "../core/babylon.js";
 import { clamp, colour, flat } from "../core/numbers.js";
 import { createPlay } from "../core/play.js";
 import { surface, twin } from "../core/shade.js";
@@ -18,11 +18,14 @@ import { ascend } from "../sky/sky.js";
 import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
 import { floorAt } from "./levels.js";
+import { createCats } from "./cats.js";
 import { createDawn, loadDawn } from "./dawn.js";
+import { createMorning } from "./morning.js";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
 import { SC001 } from "./SC001.js";
+import { SC002 } from "./SC002.js";
 import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
@@ -30,11 +33,13 @@ import { createWolves } from "./wolves.js";
 const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035, place: { middle: [0, 2, 0], half: 36 } }, sees: 600, bloom: [1.1, 0.9] });
 const { scene, camera, stock } = stage;
 const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
+const NIGHT = "night"; // the pictures of her nightclothes, "props": what is not needed before somebody plays, see stock.js
 const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
 /** The sheets with the pieces of the town, and what they belong to on the graphics card. */
 const SHEETS = {
   "house-1": "rooms", "house-2": "town", plants: "town", trees: "town", indoors: "town", outdoors: "town", rooms: "rooms",
   "gorge-inn": "gorge", "gorge-hall": "gorge", "gorge-mill": "gorge", "gorge-rocks": "gorge", "gorge-bridge": "gorge", "gorge-floor": "gorge", "gorge-things": "gorge", "bell-gate": "town",
+  "healer-props": "props", "morning-props": "props",
 };
 
 async function start() {
@@ -44,22 +49,24 @@ async function start() {
   const sound = createSound(camera, stage.sky.ctx);
   const voice = createVoice(sound);
   const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
-  const heard = opening ? Object.entries(import.meta.glob("./SC001/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
+  const heard = opening ? Object.entries(import.meta.glob("./SC00*/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
   const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))]);
   const times = await stage.json("characters/clips.json");
   const loaded = {}; // what the menu shows, by file
   const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
-  const setOf = (path) => (/-frozen/.test(path) ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always");
+  // How she and the fox look in the cold: until the attack nobody sees that
+  const setOf = (path) => (/-frozen/.test(path) ? "frozen" : /(fox|heroine)-ice/.test(path) ? "fox-ice" : "always");
   const pieces = {};
   const people = {}; // name -> the sheet they are on
   let pole; // Berta's
-  const [cast, solids, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
-    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"] }),
+  const [cast, solids, rival, wolf, cat, sheets, meadow, earth, planks, morning, sky, white, ember] = await Promise.all([
+    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"], night: opening ? NIGHT : null }),
     loadSolids(scene),
     stage.load(address("characters/rival.glb"), "sabri"),
     stage.load(town("wolf.glb"), "wolves"),
+    stage.load(town("cat.glb"), "props"),
     Promise.all(Object.entries(SHEETS).map(([name, set]) => stage.load(town(`${name}.glb`), set))),
-    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
+    ...[...["meadow", "earth", "planks", "morning"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
     stage.skin(town("wolf-white.webp"), "wolves"),
     stage.skin(address("characters/rival-ember.webp"), "memory"),
     ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`)))),
@@ -86,6 +93,9 @@ async function start() {
   const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
   boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
   kit.floor = [pattern(boards)];
+  const view = CreatePlane("view", { width: 2, height: 1.65 }, scene); // what one sees out of an open window
+  view.material = surface("view", scene, { picture: morning, unlit: true, backFaceCulling: false, fogEnabled: false });
+  kit.view = [pattern(view)];
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight
   const place = createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
   // The belt of the final fight, still empty: in the menu what she has not been given yet lies in ice
@@ -95,6 +105,7 @@ async function start() {
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
   cast.hero.lend(place.inHand);
   const crowd = createPeople(stage, { make, scenes, place, voice, pole });
+  const cats = createCats(stage, () => cat.copy());
   const wolves = createWolves(game, stage, () => wolf.copy(), white);
   const { root, meshes, moves } = rival.copy();
   const sabri = createActor(root, moves);
@@ -103,18 +114,24 @@ async function start() {
   sabri.seen = false;
   const can = { sword: false, fox: false }; // both come in the course of the story
   Object.assign(game, {
-    crowd, wolves, voice, lines, can,
+    crowd, cats, wolves, voice, lines, can,
     sabri: { show: (on) => (sabri.seen = on) },
     become: false, // she turns into the fox without being asked
+    /** What she wears: day or night. */
+    dress(name) {
+      stock[name === "night" ? "keep" : "drop"](NIGHT);
+      cast.hero.dress(name);
+    },
   });
   const cinema = createCinema(camera, cam, { sound, say: (line) => voice.say(line), hush: () => voice.stop() });
   const dawn = opening && createDawn(stage, Object.assign(game, { crowd }), await opening, make("jory"), SC001);
   Object.assign(game, { cinema, dawn });
+  game.morning = dawn && createMorning(stage, game, kit, SC002);
   const story = createStory(game, () => ascend(`${import.meta.env.BASE_URL}fight/`));
 
   // Through a door: dark, the other side, light again
   const DOOR = 0.24; // s for each half
-  let passage = null; // { house, to, time, there }
+  let passage = null; // { to, at, turn, time, there }
   let held = null; // { yaw, x, y }: the stick still means what it meant before the door, until it is let go
   function pass(dt) {
     const { houses } = place;
@@ -129,10 +146,10 @@ async function start() {
     passage.time += dt;
     if (!passage.there && passage.time >= DOOR) {
       passage.there = true;
-      const { house, to } = passage;
+      const { to, at, turn } = passage;
       houses.enter(to);
-      const at = to ? house.hall : house.out;
-      player.place(at.x, at.z, to ? Math.PI : house.turn);
+      player.place(at.x, at.z, turn);
+      if (to?.id !== "loft") game.dress("day");
       houses.arrive(player.pos);
       held = { yaw: cam.yaw, x: 0, y: 0 };
       cam.place(player, to ? 0 : undefined);
@@ -160,7 +177,7 @@ async function start() {
     story,
     foe: () => wolves.nearest(),
     foes: () => (can.sword && !story.watching ? wolves.alive : []),
-    solid: () => crowd.solid,
+    solid: () => [...crowd.solid, ...cats.solid],
     partner: () => crowd.partner,
     before(real) {
       if (can.sword && !belt.strength("sword")) belt.find("sword", 2);
@@ -192,13 +209,16 @@ async function start() {
       door = pass(real);
       free(dt);
       wolves.update(dt);
+      if (!place.furnished && stock.has("props")) place.furnish();
+      if (place.furnished) cats.update(dt, cinema.focus ?? player.pos);
+      if (place.houses.inside) place.houses.breathe(dt);
       crowd.update(dt, cinema.focus ? { pos: cinema.focus, ground: 0 } : player);
-      if (cinema.running) game.dawn?.update(dt, cinema.time);
+      if (cinema.running) (cinema.running === SC002 ? game.morning : game.dawn)?.update(dt, cinema.time);
       if (sabri.seen) sabri.update(dt, 0);
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
     shade: () => door,
-    focus: () => cinema.focus ?? player.pos,
+    focus: () => (place.houses.inside ? null : cinema.focus) ?? player.pos,
     filming: () => Boolean(cinema.running),
     fires: () => place.crackles,
     wind: () => (place.houses.inside ? 0.05 : 0.16),
@@ -206,7 +226,7 @@ async function start() {
   });
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  const NEEDS = { dawn: ["dawn"], wake: [], town: [], morning: ["fox-ice"] };
+  const NEEDS = { dawn: ["dawn", "above"], wake: [], town: [], morning: ["fox-ice"] };
   function unpack(chapter) {
     // Shut during the attack. The opening does not see them either, and needs the room for itself: they come when it is over
     stock[["dawn", "feast", "attack", "doors", "ember"].includes(chapter) ? "drop" : "keep"]("rooms");
@@ -223,6 +243,7 @@ async function start() {
       return now === "dawn" && { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) };
     },
   });
+  if (!game.dawn) stock.keep("props"); // only now that the start screen has given back its room, the opening fetches them itself
 }
 
 open(start);

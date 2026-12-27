@@ -1,18 +1,19 @@
 // What happens in the town, from the evening she wakes up to the morning after. Written like the final fight: one routine
 // per chapter, each `yield` waits for the next frame. The scenes and lines are described in docs/town.md.
 import { Quaternion, Vector3 } from "../core/babylon.js";
-import { clamp, lerp, smoothstep } from "../core/numbers.js";
+import { clamp, lerp, rad, smoothstep } from "../core/numbers.js";
 import { show, turnOf, whereIs } from "../core/space.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { floorAt } from "./levels.js";
-import { LIGHT } from "./dawn.js";
 import { SC001 } from "./SC001.js";
-import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
+import { SC002 } from "./SC002.js";
+import { BASE, BED, CRYSTAL, GATE, HOOKS, NEST, POST, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const HOOK = HOOKS.find((h) => h.empty);
 const ENOUGH = 5; // conversations until the feast can begin
+const MORNING = 90; // s until the light of the opening has become the light of the day
 const BURN = ["mill", "workshop"]; // houses that burn in the attack
 const FORGE = { x: 9.9, z: -5.6 }; // where Kol stands in front of it
 
@@ -120,22 +121,27 @@ export function createStory(game, leave) {
   }
 
   const CHAPTERS = {
-    /** The opening: the Dawnwing comes down to the town, the bell rings, the gate opens. What happens is in SC001.js. Then, for now, the old beginning. */
+    /** The opening: the Dawnwing comes down to the town, the bell rings, the gate opens (SC001.js), the village awakens and Ylvi with it (SC002.js). */
     *dawn() {
-      const { cinema, dawn } = game;
+      const { cinema, dawn, morning } = game;
       lookOn(true);
-      const home = houses.find("home").toWorld(0, 0);
-      player.place(home.x, home.z, 0); // far away from all of it
-      const skipped = yield* cinema.run(SC001, tell, dawn);
-      const from = veil.dark;
-      veil.tint = LIGHT;
-      yield* wait(skipped ? 0.5 : 0.2, (k) => (veil.dark = lerp(from, 1, k)));
+      const skipped = (yield* cinema.run(SC001, tell, dawn)) || (yield* cinema.run(SC002, tell, morning));
+      if (skipped) yield* dark(1, 0.4);
       dawn.end();
+      morning.end();
       cinema.end();
-      game.dawn = null;
+      game.dawn = game.morning = null;
+      const loft = houses.find("loft").toWorld(...NEST.stand);
+      player.place(loft.x, loft.z, rad(NEST.turn));
+      player.rest = null;
+      cam.place(player, 0);
+      place.dawn = 1;
       stock.keep("rooms");
-      chapter = SC001.checkpoint;
-      yield* CHAPTERS[chapter]();
+      while (!stock.has("night", "props", "rooms")) yield;
+      chapter = "town";
+      if (skipped) yield* dark(0, 0.6);
+      lookOn(false);
+      yield* CHAPTERS.town();
     },
 
     /** Three knocks out of an old evening wake her. The bed beside hers is made, and empty. */
@@ -183,6 +189,7 @@ export function createStory(game, leave) {
     /** Free to explore. The evening comes a little further with everyone she has listened to. */
     *town() {
       chapter = "town";
+      game.cats.out = true;
       const table = houses.find("inn").toWorld(-3.3, 0.3);
       const keeper = who("ferenc");
       const soup = keeper.lines.findIndex((l) => l.id === "fer-6");
@@ -196,7 +203,9 @@ export function createStory(game, leave) {
           remembered = true;
           yield* CHAPTERS.memory();
         }
-        place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, tell.dt * 0.25);
+        // First the morning of the opening goes over into the day, then the day into the evening
+        if (place.dawn) place.dawn = Math.max(0, place.dawn - tell.dt / MORNING);
+        else place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, tell.dt * 0.25);
         yield;
       }
       crowd.greets = false;
@@ -211,7 +220,7 @@ export function createStory(game, leave) {
         const [p, to] = [at(x, z), at(tx, tz)];
         return Object.assign(crowd.put(id, p.x, p.z, looksAt(p.x, p.z, to.x, to.z)), { house: "inn" });
       };
-      const { hour } = place;
+      const { hour, dawn } = place;
       const music = sound.music;
       const keeper = who("ferenc");
       const home = [keeper.pos.x, keeper.pos.z, keeper.rest];
@@ -223,7 +232,7 @@ export function createStory(game, leave) {
       stock.rest("gorge");
       stock.want(["memory", "sabri"]);
       while (stock.missing) yield;
-      place.hour = 0;
+      place.hour = place.dawn = 0;
       place.golden = 1;
       sound.music = "music-thaw";
       const smith = stand("korbi", -1.95, 0.75, -3.6, 0.4);
@@ -256,7 +265,7 @@ export function createStory(game, leave) {
         yield;
       } while (stock.missing);
       place.golden = 0;
-      place.hour = hour;
+      Object.assign(place, { hour, dawn });
       sound.music = music;
       Object.assign(crowd.put("ferenc", ...home), { house: "inn" });
       cam.show({ from: at(-0.6, 2.35, 1.75), at: at(-3.1, 0.1, 1.15), rate: 0.25 }, true);
@@ -276,8 +285,10 @@ export function createStory(game, leave) {
       stock.want(["wolves", "frozen", "fox-ice"]);
       lookOn(true);
       yield* dark(1);
+      game.cats.out = false;
       gather();
       place.hour = 1;
+      place.dawn = 0;
       place.gate = 0;
       player.place(HOOK.x + 1.9, HOOK.z + 2.7, looksAt(HOOK.x + 1.9, HOOK.z + 2.7, HOOK.x, HOOK.z));
       cam.place(player);

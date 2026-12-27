@@ -44,6 +44,7 @@ export function createStock(scene, phone = PHONE) {
   const asleep = new Set(); // sets that are away for the moment, although the world needs them
   let awake = true; // or on their way back
   let carried = []; // the sets of what she holds or looks at
+  let asked = []; // sets in the order somebody asked for them: they come in this order
   let working = null;
 
   // Babylon does not draw a thing at all while one of its pictures is away. So each has a single dot until its own is there
@@ -64,6 +65,7 @@ export function createStock(scene, phone = PHONE) {
     all.set(texture, { blob, set, here: false, most: !phone ? Infinity : colour ? 1024 : 512 });
     return texture;
   }
+  const ask = (...sets) => (asked = [...asked.filter((set) => !sets.includes(set)), ...sets]);
   const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
 
   async function bring(texture, one) {
@@ -81,7 +83,7 @@ export function createStock(scene, phone = PHONE) {
   async function work(step) {
     const failed = new Set();
     for (;;) {
-      const next = [...all].find(([texture, one]) => !one.here && wanted(one) && !failed.has(texture));
+      const [next] = [...all].filter(([texture, one]) => !one.here && wanted(one) && !failed.has(texture)).sort(([, a], [, b]) => asked.indexOf(a.set) - asked.indexOf(b.set));
       if (!next) break;
       await bring(...next).catch((error) => {
         console.warn("A picture is missing:", error.message);
@@ -139,6 +141,7 @@ export function createStock(scene, phone = PHONE) {
     /** These sets are needed now or soon, all others go. step: called after each picture. Returns a promise of all being there. */
     want(sets, step) {
       near = new Set(sets);
+      ask(...sets);
       clear();
       return bringAll(step);
     },
@@ -146,6 +149,7 @@ export function createStock(scene, phone = PHONE) {
     keep(set) {
       if (kept.has(set)) return;
       kept.add(set);
+      ask(set);
       bringAll();
     },
     /** This set is never needed again. */
@@ -156,6 +160,7 @@ export function createStock(scene, phone = PHONE) {
     /** This set is needed until it is given back. */
     borrow(set) {
       borrowed.add(set);
+      ask(set);
       return bringAll();
     },
     /** Only these of her things are needed now. */

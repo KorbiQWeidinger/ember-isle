@@ -36,7 +36,7 @@ export function curve(keys, name = "at") {
 
 /**
  * One camera move: { from, to, ride, path: [{ t, from, at, fov, tall }] }. ride: the points are told from somebody who moves: to its left, up,
- * ahead. tall: { from, at, fov }, what of it is different on a screen that stands upright.
+ * ahead; a ride with into(place) turns a place of its own room into one of the world. tall: { from, at, fov }, what of it is different on a screen that stands upright.
  */
 function createShot({ ride, path, ...shot }) {
   const waysOf = (keys) => ["from", "at", "fov"].map((name) => curve(keys.map((key) => ({ ...key, fov: [key.fov ?? 46, 0, 0] })), name));
@@ -49,7 +49,8 @@ function createShot({ ride, path, ...shot }) {
     look(t, dt, rides, upright) {
       (upright ? tall : wide).forEach((way, i) => way(t, values[i]));
       const [from, at, fov] = values;
-      if (ride) {
+      if (rides[ride]?.into) for (const one of [from, at]) rides[ride].into(one);
+      else if (ride) {
         const { pos, yaw } = rides[ride];
         turn = turn === null ? yaw : turn + Math.atan2(Math.sin(yaw - turn), Math.cos(yaw - turn)) * near(shot.lag ?? 2.6, dt);
         const [s, c] = [Math.sin(turn), Math.cos(turn)];
@@ -113,7 +114,7 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
     },
     /**
      * Plays it, as a part of a story: yield* cinema.run(...). tell: from telling.js.
-     * scene: { rides: { name: { pos, yaw } }, does: { name(value) }, tracks: { name(k, t) } }: what its events, tracks and rides mean.
+     * scene: { rides: { name: { pos, yaw } or { into(place) } }, does: { name(value) }, tracks: { name(k, t) } }: what its events, tracks and rides mean.
      */
     *run(sequence, tell, { rides = {}, does = {}, tracks = {} } = {}) {
       running = sequence;

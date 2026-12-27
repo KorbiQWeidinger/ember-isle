@@ -15,7 +15,7 @@ import { createGround } from "./ground.js";
 import { planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
 import { floorAt, nextTo, ROOMS, topAt, walks } from "./levels.js";
-import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, POST } from "./plan.js";
+import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, PAVED, POST } from "./plan.js";
 import { createWoods, outdoors } from "./woods.js";
 
 const BUILT = ["cliff-long", "stairs", "bridge", "plaza"]; // one piece of each sheet of the gorge
@@ -24,7 +24,7 @@ const SOLID = {
   "cliff-low": WALL | VIEW, "cliff-long": WALL | VIEW, "cliff-tall": WALL | VIEW, palisade: WALL | VIEW, bridge: GROUND | WALL, base: GROUND | WALL,
   boulders: WALL, "stone-wall": WALL, railing: WALL, "crystal-foot": WALL,
 };
-const PAVED = 0.05; // m the stones and the grass lie above the ground they are laid on
+const LATE = ["herb-rail", "herb-bed", "strange-pots"]; // their pictures come after the start, see furnish()
 const END = { x: 42, north: -46, south: 54 }; // where the world ends, deep in the woods
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
@@ -41,7 +41,7 @@ for (const name of ["sun", "rim", "above", "below", "tint"]) DAWN[name] = colour
 DAWN.fog = colour(DAWN.fog).toGammaSpace();
 DAWN.top = colour(0x5495da); // above the painted sunrise it goes on like this
 
-const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
+export const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
 const GOLD = colour(0xffbd6b);
 const [SKY, DARK] = [colour(0x4d58b0), colour(0x0a0706)];
 const CROWN = colour(0xff8a3c); // the crystal's light
@@ -144,17 +144,23 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
 
   const houses = createHouses(sky, kit, solids);
   const strewn = createStrewn();
+  const late = [];
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
   const put = (piece, spots, { stops = SOLID[piece] } = {}) => {
     const [pattern] = kit[piece];
     const places = spots.map(([x, y, z, turn, size]) => matrixOf(x, y, z, turn, size));
     if (stops) solids.model(pattern, places, stops);
-    const { meshes } = strewn.add(strew([{ mesh: pattern, from: 0 }], places, piece === "stream" ? { offs: [] } : {}));
+    const all = strewn.add(strew([{ mesh: pattern, from: 0 }], places, { ...(piece === "stream" && { offs: [] }), ...(LATE.includes(piece) && { most: 0 }) }));
+    const { meshes } = all;
     sky.shade(meshes, { throws: false });
     // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
     const caster = many(sibling(pattern), places);
     caster.layerMask = 0;
     sky.shade([caster], { catches: false, stands: true });
+    if (LATE.includes(piece)) {
+      show(caster, false);
+      late.push(() => (show(caster, true), (all.most = Infinity)));
+    }
     return meshes;
   };
   const one = (piece) => {
@@ -175,7 +181,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   const woods = createWoods(sky, strewn, kit, ground, houses, free);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
   // What lies out of doors gets snow. One material for each sheet
-  for (const material of new Set([...BUILT, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
+  for (const material of new Set([...BUILT, "palisade", "stall", "herb-rail"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
   const { x, z } = stream.getBoundingInfo().boundingBox.maximum;
   flow(stream.material, woods.time, { x, y: z });
@@ -300,6 +306,13 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
 
   const place = {
     ground, woods, strewn, houses, sun, crystal, lamps, inHand, glow, solids,
+    furnished: false,
+    /** What came late is there now. */
+    furnish() {
+      place.furnished = true;
+      for (const appear of late) appear();
+      sky.still.again();
+    },
     /** The lamp for the empty hook. */
     last: {
       mesh: last,
@@ -330,6 +343,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       fires.set(houses.find(id), k);
     },
     fires,
+    lamp: { x: 0, y: 0, z: 0, strong: 0 }, // a fire behind a window, for a sequence
     // These sources make sound only. They never grant warmth like a fight bowl.
     // Hearth and forge are twice as loud as a bowl: she stands further away, and music would cover them.
     get crackles() {
@@ -344,7 +358,8 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     },
     bowls: [], // fires she can warm herself at
     hour: 0,
-    dawn: false, // the morning of the opening, whatever the hour
+    day: 1, // how bright the daylight is that comes in at an open window
+    dawn: 0, // the morning of the opening, whatever the hour: 1 until it goes over into the day
     ring, // the painted mountains
     golden: 0, // the light of the memory
     snow: 0,
@@ -368,17 +383,21 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       const room = houses.inside;
       camera.layerMask = (room ? WORLD & ~OUT : WORLD) | RING;
       if (!room) drift();
-      scene.clearColor.copyFrom((room ? DARK : place.dawn ? DAWN.top : SKY).toColor4());
-      // In a room the crystal's light is the daylight that comes in at the door
-      glow.position.copyFrom(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
+      scene.clearColor.copyFrom((room ? DARK : ring.isEnabled() ? SKY : DAWN.top).toColor4());
+      // In a room the crystal's light is the daylight that comes in at the door or the window
+      glow.position.copyFrom(room ? room.day : crystal.position);
       glow.diffuse = glow.specular = room ? DAY : CROWN;
-      glow.intensity = room ? 11 : 36 * place.ember;
+      glow.intensity = room ? (room.sun ? 4 * place.day : 11) : 36 * place.ember;
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: flat(house, her) })).sort((a, b) => a.d - b.d);
       fireLights.forEach((l, i) => {
         const f = near[i];
         l.intensity = f ? 2 * f.k * (32 + 4 * Math.sin(time * 11 + i) + 3 * Math.sin(time * 23 + i)) : 0;
         if (f) l.position.copyFrom(f.house.front(0, f.house.half[1] + 1.7, f.house.y + f.house.high * 0.84));
       });
+      if (!room && place.lamp.strong && !near.length) {
+        fireLights[0].position.copyFrom(place.lamp);
+        fireLights[0].intensity = place.lamp.strong * (1 + 0.1 * Math.sin(time * 11) + 0.06 * Math.sin(time * 23));
+      }
       // In a room the outdoor lights are free. Use one in the stove mouth.
       if (room?.hearth) {
         const { x, y, z } = room.hearth;
@@ -406,22 +425,23 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       flakes.mesh.isVisible = place.snow > 0 && !room;
       const level = floorAt(her.x, her.z);
       flakes.fall(time * 0.6, { x: her.x, y: level, z: her.z });
-      const [a, b, k] = place.dawn ? [DAWN, DAWN, 0] : [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
+      const [a, b, k] = place.dawn ? [DAWN, HOURS[0], 1 - place.dawn] : [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const mix = (into, name) => blend(into, a[name], b[name], k);
       const value = (name) => lerp(a[name], b[name], k);
       const { golden } = place;
       mix(sun.diffuse, "sun");
-      sun.intensity = value("power") * (room ? 0.5 : 1) + golden * 1.4;
-      sky.follow({ x: her.x, y: level, z: her.z }, a.from.map((v, i) => lerp(v, b.from[i], k) * 1.4));
+      sun.intensity = value("power") * (room && !room.sun ? 0.5 : 1) + golden * 1.4;
+      sky.follow({ x: her.x, y: level, z: her.z }, room?.sun?.map((v) => v * 1.4) ?? a.from.map((v, i) => lerp(v, b.from[i], k) * 1.4));
       mix(rim.diffuse, "rim");
       rim.intensity = value("rimPower");
       mix(heaven.diffuse, "above");
       mix(heaven.groundColor, "below");
-      sky.sky(value("sky") + golden * 0.9, value("room"));
+      sky.sky((value("sky") + golden * 0.9) * (room?.sun ? 0.6 + 0.4 * place.day : 1), value("room"));
       if (golden) for (const [into, much] of [[sun.diffuse, 1], [heaven.diffuse, 0.8], [heaven.groundColor, 0.5]]) blend(into, into, GOLD, golden * much);
       mix(scene.fogColor, "fog");
       sky.haze(value("near"), value("far"));
       mix(ring.material.albedoColor, "tint");
+      mix(kit.view[0].material.albedoColor, "tint");
       ring.position.x = camera.position.x;
       ring.position.z = camera.position.z;
       crystal.rotation.y += dt * 0.5;

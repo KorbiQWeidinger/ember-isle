@@ -52,10 +52,39 @@
     },
     {
       "picture": "project files, aythra/pictures/sunrise-above-clouds-panorama-tileable.png",
-      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds cut out of it",
+      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds and the view out of the bedroom window cut out of it",
       "files": [
         "public/sky/sunrise.webp",
-        "public/sky/clouds.webp"
+        "public/sky/clouds.webp",
+        "public/town/morning.webp"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Ylvis_Nightclothes_Set_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only taken apart, reduced and fitted to Ylvi's skeleton",
+      "files": [
+        "public/heroine/nightclothes.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Stylized_Fantasy_Standing_Cat_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only reduced and rigged; its closed eyes are its own fur, and the second cat is the same model dyed by a shader",
+      "files": [
+        "public/town/cat.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Village_Morning_Props_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only taken apart and reduced; the static sleeping cat of the sheet is left out",
+      "files": [
+        "public/town/morning-props.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Healers_Cottage_Props_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only taken apart and reduced",
+      "files": [
+        "public/town/healer-props.glb"
       ]
     }
   ],

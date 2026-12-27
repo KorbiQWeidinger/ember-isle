@@ -1,4 +1,5 @@
 // The heroine as the game shows her: her body and her clothes, all on one skeleton.
+import { show, sibling } from "../core/space.js";
 import heroine from "./heroine.json";
 
 /** Leaves out the parts of her body that a garment covers, so that no skin comes through the cloth. */
@@ -23,23 +24,44 @@ function fit(garment, body) {
   garment.parent = body.parent;
 }
 
-/** Returns { root, moves: name -> clip, nodes: name -> joint }. */
-export async function loadHeroine(stage) {
-  const [her, regions, ...garments] = await Promise.all([
-    stage.load(heroine.body),
-    fetch(heroine.regions).then((r) => r.json()),
-    ...heroine.wears.map(({ asset }) => stage.load(asset)),
-  ]);
+/** The same body once more, to hide other parts of it. It shares the corners, a phone has no room for them twice. */
+function again(body, name) {
+  const copy = sibling(body, name);
+  copy.setIndices(body.getIndices().slice(), body.getTotalVertices());
+  Object.assign(copy, { parent: body.parent, skeleton: body.skeleton });
+  return copy;
+}
+
+/** Loads what she wears: { regions, garments, covered }. set: of pictures, see stock.js. */
+async function wardrobe(stage, { regions, wears }, set) {
+  const [hides, ...garments] = await Promise.all([fetch(regions).then((r) => r.json()), ...wears.map(({ asset }) => stage.load(asset, set))]);
+  return { regions: hides, garments, covered: wears.map(({ covers }) => covers) };
+}
+
+/** night: the set of pictures of her nightclothes, or null without them. Returns { root, moves: name -> clip, nodes: name -> joint, dress }. */
+export async function loadHeroine(stage, night = null) {
+  const [her, ...clothes] = await Promise.all([stage.load(heroine.body), wardrobe(stage, heroine), night && wardrobe(stage, heroine.night, night)]);
   const skin = her.meshes.find(({ name }) => name === "Heroine");
+  const [day, asleep] = clothes.filter(Boolean).map(({ regions, garments, covered }, i) => {
+    return { body: i ? again(skin, `${skin.name} at night`) : skin, regions, garments, covered };
+  });
   her.put();
-  for (const { meshes, root, put } of garments) {
-    put();
-    for (const mesh of meshes) fit(mesh, skin);
-    root.dispose();
+  const outfits = Object.fromEntries(Object.entries({ day, night: asleep }).filter(([, outfit]) => outfit).map(([name, { body, regions, garments, covered }]) => {
+    for (const { meshes, root, put } of garments) {
+      put();
+      for (const mesh of meshes) fit(mesh, skin);
+      root.dispose();
+    }
+    cover(body, regions, covered);
+    return [name, [body, ...garments.flatMap(({ meshes }) => meshes)]];
+  }));
+  /** name: day or night. */
+  function dress(name) {
+    for (const [outfit, meshes] of Object.entries(outfits)) for (const mesh of meshes) show(mesh, outfit === name);
   }
-  cover(skin, regions, heroine.wears.map(({ covers }) => covers));
+  dress("day");
   return {
-    root: her.root,
+    root: her.root, dress,
     moves: Object.fromEntries(Object.entries(heroine.moves).map(([name, clip]) => [name, her.moves.find((one) => one.name === clip)])),
     nodes: new Map(her.root.getDescendants(false).map((node) => [node.name, node])),
   };

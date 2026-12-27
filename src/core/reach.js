@@ -6,7 +6,7 @@ import { find, turnOf, turnRound, whereIs } from "./space.js";
 
 const [shoulder, elbow, wrist, goal, a, b, axis] = Array.from({ length: 7 }, () => new Vector3());
 
-const LEGS = ["UpLeg", "Leg", "Foot"];
+export const LEGS = ["UpLeg", "Leg", "Foot"];
 
 /** Turns a joint so that the direction from it to `from` points to `to`. */
 function aim(node, at, from, to) {
@@ -19,7 +19,7 @@ function aim(node, at, from, to) {
 }
 
 /** model: a body with the usual joints. limb: arms, or legs with LEGS. Returns reach(side, at, k): "Left" or "Right", a place in the world, and how firmly, 0 to 1. Call it after the body has moved. */
-function createReach(model, limb = ["Arm", "ForeArm", "Hand"]) {
+export function createReach(model, limb = ["Arm", "ForeArm", "Hand"]) {
   const arms = Object.fromEntries(["Left", "Right"].map((side) => [side, limb.map((part) => find(model, new RegExp(`${side}${part}$`)))]));
   return (side, at, k = 1) => {
     if (k <= 0) return;
@@ -67,8 +67,9 @@ export function createHold(model, { thick = 0.03 } = {}) {
   const hands = Object.fromEntries(["Left", "Right"].map((side) => {
     const one = (name) => find(model, new RegExp(`${side}Hand${name}$`));
     const fingers = ["Index", "Middle", "Ring", "Pinky"].map((name) => [1, 2, 3].map((n) => one(name + n)).filter(Boolean)).filter((joints) => joints.length);
-    const [hand, first, last] = [one(""), one("Index1"), one("Pinky1")];
-    const thumb = one("Thumb1");
+    const [hand, thumb] = [one(""), one("Thumb1")];
+    // The small girl has one finger and a thumb
+    const [first, last] = one("Index1") ? [one("Index1"), one("Pinky1")] : [thumb, one("Middle1")];
     const rest = [thumb, ...fingers.flat()].filter(Boolean).map((joint) => ({ joint, lies: joint.rotationQuaternion.clone() }));
     return [side, { hand, fingers, thumb, rest, first, last, long: 0.8 * Vector3.Distance(whereIs(hand, a), Vector3.Center(whereIs(first, b), whereIs(last, goal))) }];
   }));
