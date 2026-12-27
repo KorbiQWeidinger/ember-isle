@@ -6,7 +6,7 @@ import { createPlace } from "../boss/place.js";
 import { createSound } from "../boss/sound.js";
 import { PointLight, Vector3 } from "../core/babylon.js";
 import { clamp, colour, go as towards, rad, smoothstep } from "../core/numbers.js";
-import { createStage, open } from "../core/stage.js";
+import { createStage, open, upright } from "../core/stage.js";
 import { createGamepad } from "../gamepad.js";
 import { progress } from "../progress.js";
 import "./title.css";
@@ -70,8 +70,6 @@ addEventListener("keydown", (e) => {
     go(choices[chosen]);
   }
 });
-// The browser's back button may bring this page back as it was left: dark
-addEventListener("pageshow", (e) => e.persisted && location.reload());
 
 // ---- Loading
 const PICTURES = ["floor-court", "floor-court-normal", "floor-snow", "floor-snow-normal", "backdrop", "sky-evening", "sky-morning", "emblem", "emblem-glow"];
@@ -135,7 +133,7 @@ async function start() {
     dragon.look = gone ? null : { yaw: Math.sin(time * 0.31) * 0.16, pitch: 0.04 + Math.sin(time * 0.47) * 0.05 };
     dragon.update(dt, 0);
     // The camera breathes a little, and goes towards them at the end
-    const view = VIEWS[innerWidth < innerHeight ? "high" : "wide"];
+    const view = VIEWS[upright(camera) ? "high" : "wide"];
     from.set(...view.from);
     at.set(...view.at);
     if (!calm) {

@@ -122,6 +122,7 @@ export function strew(patterns, places, { tints = null, most = Infinity, offs = 
       }
     }
   }
+  patterns[0].mesh.refreshBoundingInfo(); // it may have been scaled since it was loaded, and what is thought too small vanishes
   const { centerWorld, radiusWorld } = patterns[0].mesh.getBoundingInfo().boundingSphere;
   const scale = new Vector3();
   const spots = places.map((matrix, i) => {
