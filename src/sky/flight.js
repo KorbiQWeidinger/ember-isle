@@ -1,32 +1,46 @@
 // The Dawnwing above an endless sea of clouds at sunrise. It flies while the world loads, and dives when the world is there.
 // A small scene that needs nothing of the game: it runs in a worker of its own (worker.js), so that loading cannot make it stutter.
-import { DIVES } from "./dives.js";
+import { DIVES, FALL, TALL } from "./dives.js";
 import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp.js";
 import { bake } from "../boss/pieces.js";
 import { createBackdrop } from "../core/backdrop.js";
-import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Matrix, Quaternion, Scene, TargetCamera, Texture, Vector3 } from "../core/babylon.js";
+import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Scene, TargetCamera, Texture, Vector3 } from "../core/babylon.js";
 import { createDawnwing, sway } from "../core/dawnwing.js";
 import { loadModel } from "../core/models.js";
 import { clamp, colour, lerp, near, rad, smoothstep } from "../core/numbers.js";
 import { shade, uniform } from "../core/shade.js";
-import { crowd, find, sibling } from "../core/space.js";
+import { find } from "../core/space.js";
 import { REGIONS } from "./regions.js";
-import { cloudKinds } from "./clouds.js";
+import { CLOUDS, createClouds } from "./clouds.js";
 import { createTitle } from "./title.js";
 
 const SUN = rad(-14); // where it stands, to the right of the way ahead
 const SUNRISE = Math.PI; // where the sun is in the painted picture
 const DECK = -36; // m: how far below the bird the clouds lie
 const SPEED = 12; // m/s
+const EXPOSURE = 1.05;
+const GUSTS = 150; // m
 
-/** canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. */
-export async function createFlight(canvas, { files, region = "dawn", seed = 0 }) {
+/** What the picture makes of a colour: the background is not drawn, so it has to be told. Khronos' neutral tone mapping. */
+function toned({ r, g, b }) {
+  const low = Math.min(r, g, b);
+  const less = low < 0.08 ? low - 6.25 * low * low : 0.04;
+  const c = [r - less, g - less, b - less];
+  const peak = Math.max(...c);
+  if (peak < 0.76) return new Color3(...c);
+  const now = 1 - 0.0576 / (peak - 0.52);
+  const pale = 1 - 1 / (0.15 * (peak - now) + 1);
+  return new Color3(...c.map((v) => lerp((v * now) / peak, now, pale)));
+}
+
+/** canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended. */
+export async function createFlight(canvas, { files, region = "dawn", seed = 0, falling = false }) {
   const look = REGIONS[region] ?? REGIONS.dawn;
   const engine = new Engine(canvas, true, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, audioEngine: false });
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.skipPointerMovePicking = true;
-  Object.assign(scene.imageProcessingConfiguration, { toneMappingEnabled: true, toneMappingType: ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL, exposure: 1.05 });
+  Object.assign(scene.imageProcessingConfiguration, { toneMappingEnabled: true, toneMappingType: ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL, exposure: EXPOSURE });
   const camera = new TargetCamera("eye", new Vector3(0, 1, -4), scene);
   Object.assign(camera, { minZ: 0.1, maxZ: 1200, updateUpVectorFromRotation: true });
 
@@ -43,11 +57,11 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
   const inside = uniform(0);
   const deep = Color3.Lerp(colour(look.cloud.dark), colour(look.cloud.bright), 0.18);
 
-  const picture = new Promise((resolve, reject) => {
-    const texture = new Texture(files.sunrise, scene, { useSRGBBuffer: true, onLoad: () => resolve(texture), onError: (message) => reject(new Error(message)) });
+  const picture = (name) => new Promise((resolve, reject) => {
+    const texture = new Texture(files[name], scene, { useSRGBBuffer: true, onLoad: () => resolve(texture), onError: (message) => reject(new Error(message)) });
     texture.gammaSpace = false;
   });
-  const [model, clouded, rocks, letters, sunrise] = await Promise.all([...["bird", "clouds", "peaks", "letters"].map((name) => files[name] && loadModel(files[name], scene)), picture]);
+  const [model, rocks, letters, sunrise, puffs] = await Promise.all([...["bird", "peaks", "letters"].map((name) => files[name] && loadModel(files[name], scene)), picture("sunrise"), picture("clouds")]);
 
   const ring = createBackdrop(scene, sunrise, { radius: 900, height: 942, bottom: -400 });
   ring.rotation.y = SUN + SUNRISE;
@@ -62,7 +76,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
         float to = max(dot(d, ringSun), 0.0);
         surfaceAlbedo *= ringTint;
         surfaceAlbedo = mix(surfaceAlbedo, ringMist, ringHaze * low);
-        surfaceAlbedo = mix(surfaceAlbedo, ringDeep, smoothstep(-0.16, -0.34, d.y)); // below there are only clouds
+        surfaceAlbedo = mix(surfaceAlbedo, ringDeep, smoothstep(-0.26, -0.42, d.y)); // below there are only clouds
         surfaceAlbedo += ringGlow * (0.12 * pow(to, 6.0) + 0.3 * pow(to, 60.0));
         surfaceAlbedo = mix(surfaceAlbedo, ringWhite, ringInside);
       }`,
@@ -72,74 +86,60 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
   model.addAllToScene();
   const bird = createDawnwing(model.rootNodes[0]);
 
-  // The three clouds, each in layers from far to near: only what lies in one layer is sorted by itself
-  const eye = uniform(new Vector3());
-  const kinds = cloudKinds(scene, clouded.rootNodes[0], look, { toSun, white, inside, eye });
-
   // ---- Where the clouds are: a near field and a far one, that come round again far behind what one can see
   const chance = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7 + seed) * 43758.5453; return x - Math.floor(x); };
   const clouds = [];
-  /** wide, high: its measures, m. kind: 0 flat, 1 tower, 2 puff. */
-  const add = (kind, wide, high, place) => {
-    const n = clouds.length;
-    const { x, y, z } = kinds[kind].half;
-    clouds.push({ kind, sx: wide / (2 * x), sy: high / (2 * y), sz: (wide / (2 * z)) * [0.62, 0.9, 0.85][kind], turn: chance(n, 7) * 6.28, drift: chance(n, 8) - 0.5, ...place });
-  };
-  const field = (wide, long, cell, from, high, y = 0, big = 1) => {
-    const [across, along] = [Math.round(wide / cell), Math.round(long / cell)];
-    for (let i = 0; i < across * along; i++) {
+  /** across, long: m, how far the field reaches. cell: m between two. wide: m, the smallest and the largest. */
+  const field = (across, long, cell, wide) => {
+    const [columns, rows] = [Math.round(across / cell), Math.round(long / cell)];
+    for (let i = 0; i < columns * rows; i++) {
       const n = clouds.length;
-      const size = big * cell * lerp(0.7, 2.5, chance(n, 1) ** 1.8);
-      const kind = chance(n, 9) < 0.45 ? 0 : chance(n, 9) < 0.62 ? 1 : 2;
-      const tall = size * [0.4, 0.62, 0.55][kind] * lerp(0.8, 1.2, chance(n, 6));
-      add(kind, size, tall, { x: ((i % across) + 0.5 + 0.8 * (chance(n, 2) - 0.5)) * cell - wide / 2, z: (Math.floor(i / across) + chance(n, 3)) * cell, long, from, y: DECK - 8 + y + high * (chance(n, 4) - 0.6) - 0.6 * tall });
+      const size = lerp(...wide, chance(n, 1) ** 1.6);
+      clouds.push({
+        kind: Math.floor(chance(n, 5) * CLOUDS), turned: chance(n, 6) < 0.5 ? -1 : 1, wide: size, drift: chance(n, 8) - 0.5, long,
+        x: ((i % columns) + 0.5 + 0.9 * (chance(n, 2) - 0.5)) * cell - across / 2, y: DECK - 0.26 * size + 7 * (chance(n, 4) - 0.5), way: (Math.floor(i / columns) + chance(n, 3)) * cell, z: 0,
+      });
     }
   };
-  field(300, 260, 21, -40, 9);
-  field(200, 200, 26, -30, 8, -13, 1.6); // a second layer, for whoever looks down
-  field(1200, 500, 54, 200, 16);
-  // Single towers beside the way
-  for (let i = 0; i < 12; i++) {
-    const n = clouds.length;
-    const size = lerp(34, 74, chance(n, 1));
-    add(1, size * 1.2, size, { x: (i % 2 ? 1 : -1) * lerp(62, 190, chance(n, 2)), z: (i + chance(n, 3)) * 56, long: 672, from: -20, y: DECK - 0.35 * size });
-  }
-  const LAYERS = [420, 250, 150, 85, 40, 0]; // m from the eye
-  const layers = LAYERS.map((from, i) => ({
-    from: from * from,
-    drawn: kinds.map(({ mesh }) => {
-      const one = crowd(sibling(mesh), clouds.length);
-      one.mesh.alphaIndex = i;
-      return one;
-    }),
-  }));
+  field(520, 330, 34, [44, 104]);
+  field(1100, 640, 62, [90, 210]);
+  // And what flies past while it falls through the white
+  const gusts = Array.from({ length: 30 }, (_, i) => {
+    const [a, r] = [chance(i, 41) * 6.28, lerp(14, 60, chance(i, 42))];
+    return { kind: i % CLOUDS, turned: i % 2 ? 1 : -1, wide: lerp(36, 80, chance(i, 43)), side: Math.sin(a) * r, ahead: 6 + Math.cos(a) * r, from: chance(i, 44) * GUSTS, x: 0, y: 0, z: 0, thick: 0 };
+  });
+  const murk = uniform(0);
+  const sea = createClouds(scene, puffs, look, clouds.length + gusts.length, { white, inside: murk });
 
   rocks.addAllToScene();
   rocks.rootNodes[0].setEnabled(false);
   // Summits that reach through the clouds, and pass by
   scene.fogMode = Scene.FOGMODE_LINEAR;
-  scene.fogColor = colour(look.mist).toGammaSpace();
-  [scene.fogStart, scene.fogEnd] = [60, 1000];
-  const PEAKS = [["peak-c", -330, 0, 230, 0.4], ["peak-a", 250, 170, 220, 2.8], ["peak-b", -190, 380, 205, 1.2], ["peak-d", 420, 520, 195, 4], ["peak-c", 210, 690, 195, 3.4], ["peak-a", -400, 820, 240, 5.4], ["peak-b", 330, 930, 215, 0.2]];
+  scene.fogColor = Color3.Lerp(colour(look.mist), deep, 0.4).toGammaSpace();
+  [scene.fogStart, scene.fogEnd] = [160, 1900];
+  // Light from the side, or one would not see their rock: only for them
+  const flank = new DirectionalLight("flank", new Vector3(-0.8, -0.42, 0.42).normalize(), scene);
+  flank.diffuse = colour(look.sun);
+  flank.specular = Color3.Black();
+  flank.intensity = look.power * 0.8;
+  const PEAKS = [["peak-c", -300, 0, 250, 0.4], ["peak-a", 290, 170, 200, 2.8], ["peak-b", -260, 380, 190, 1.2], ["peak-d", 380, 520, 230, 4], ["peak-c", 240, 700, 230, 3.4], ["peak-a", -390, 780, 230, 5.4], ["peak-b", 400, 930, 210, 0.2]];
   const LONG = 1080; // m until they come round again
   const summits = PEAKS.map(([name, x, z, high, turn]) => {
     const mesh = bake(scene, { meshes: [find(rocks.rootNodes[0], name)] });
     mesh.scaling.setAll(high);
     mesh.rotation.y = turn;
-    mesh.position.set(x, DECK - high * 0.72, 0);
+    mesh.position.x = x;
     mesh.alwaysSelectAsActiveMesh = true;
-    return { mesh, z };
+    return { mesh, high, z };
   });
-
-  const order = clouds.map((cloud) => ({ cloud, z: 0, d: 0 }));
-  const [matrix, size, at, turned] = [new Matrix(), new Vector3(), new Vector3(), new Quaternion()];
 
   let time = 40 + (seed % 100); // s it has flown
   let way = seed % 500; // m it has flown
   let pace = SPEED;
-  let dive = null; // { time, look, fold, white, deep, from }
+  let dive = null; // { time, fold, white, deep }
   let depth = 0; // m it has gone down
   let sink = 0; // m/s
+  let steady = 1; // how much it swings from side to side
   const here = new Vector3();
   const [goal, aim, seen] = [new Vector3(), new Vector3(), new Vector3()];
   const tone = new Color3();
@@ -150,24 +150,23 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     const k = dive ? dive.time : 0;
     if (dive) dive.time += dt;
     const folded = dive ? smoothstep(k, dive.fold, dive.fold + 0.7) : 0;
+    bird.fall = dive ? smoothstep(k, dive.fold, dive.fold + 1.4) : 0;
     const free = dive ? 1 - smoothstep(k, 0, dive.fold) : 1;
     // Long glides, now and then a few strong strokes that carry it higher, and a small swoop
     const mood = sway(time * 0.42, 2 + seed);
     const climbing = smoothstep(mood, 0.12, 0.55);
     bird.effort = climbing * lerp(0.75, 1, 0.5 + 0.5 * sway(time * 0.9, 9)) * free;
     bird.fold = Math.max(folded, 0.28 * smoothstep(-mood, 0.5, 0.85) * free);
-    const looking = dive ? smoothstep(k, dive.look, dive.look + 0.5) * (1 - folded) : 0;
-    bird.gaze.pitch = 0.75 * looking;
-    bird.gaze.yaw = 0.35 * looking;
     if (dive) {
       const fall = dive.white - dive.fold;
-      const s = Math.max(0, k - dive.fold - 0.15);
-      sink = (3 * dive.deep * s * s) / fall ** 3; // so that it has gone `deep` m when all is white
+      const s = clamp(k - dive.fold, 0, fall);
+      sink = (2 * dive.deep * s) / fall ** 2; // so that it has gone `deep` m when all is white
       depth += sink * dt;
     }
     pace += (SPEED + 1.5 * climbing + 7 * folded - pace) * near(1.5, dt);
     way += pace * dt;
-    here.set(5.5 * sway(time * 0.27, 4 + seed), 2.4 * sway(time * 0.42 - 0.9, 2 + seed) + 0.5 * sway(time * 0.8, 6) - depth, way);
+    if (dive) steady = 1 - smoothstep(k, 0, dive.white * 0.8);
+    here.set(5.5 * sway(time * 0.27, 4 + seed) * steady, (2.4 * sway(time * 0.42 - 0.9, 2 + seed) + 0.5 * sway(time * 0.8, 6)) * steady - depth, way);
     bird.go(here, dt);
     bird.update(dt);
   }
@@ -196,34 +195,46 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     seen.x += (aim.x - seen.x) * (first ? 1 : near(5, dt));
     seen.y += (aim.y + depth - seen.y) * (first ? 1 : near(7, dt));
     camera.setTarget(goal.set(seen.x, seen.y - depth, aim.z));
+    // At last it is seen as the world will see it
+    const close = dive ? smoothstep(dive.time, dive.fold, dive.white - 0.4) : 0;
+    if (close) {
+      camera.fov = lerp(camera.fov, rad(FALL.fov * (tall ? TALL : 1)), close);
+      Vector3.LerpToRef(camera.position, goal.set(...FALL.from).addInPlace(here), close, camera.position);
+      Vector3.LerpToRef(aim.set(seen.x, seen.y - depth, aim.z), goal.set(...FALL.at).addInPlace(here), close, goal);
+      camera.setTarget(goal);
+    }
     first = false;
   }
 
   function sky() {
-    inside.value = dive ? smoothstep(dive.time, dive.white - 0.8, dive.white) : 0;
+    inside.value = dive ? smoothstep(dive.time, dive.white - 1.1, dive.white) : 0;
+    murk.value = 0.72 * inside.value;
+    if (dive) [scene.fogStart, scene.fogEnd] = [lerp(160, 5, 1 - steady), lerp(1900, 60, 1 - steady)]; // the cloud closes in
     Color3.LerpToRef(deep, white, inside.value, tone);
-    scene.clearColor.copyFrom(tone.toGammaSpace().toColor4(1));
+    scene.clearColor.copyFrom(toned(tone.scale(EXPOSURE)).toGammaSpace().toColor4(1));
     const { x, y, z } = camera.position;
-    eye.value.copyFrom(camera.position);
     ring.position.set(x, clamp(y * 0.9, -20, 5), z);
     const round = (at, from, long) => way + from + ((((at - way - from) % long) + long) % long);
-    for (const { mesh, z: at } of summits) mesh.position.z = round(at, -140, LONG);
-    for (const one of order) {
-      const { cloud } = one;
-      one.z = round(cloud.z, cloud.from, cloud.long);
-      one.d = (cloud.x - x) ** 2 + (cloud.y - y) ** 2 + (one.z - z) ** 2;
+    for (const { mesh, high, z: at } of summits) {
+      mesh.position.z = round(at, -140, LONG);
+      // Far ahead they rise out of the clouds
+      mesh.position.y = DECK - high * lerp(0.3, 1.05, smoothstep(mesh.position.z - z, 560, LONG - 150));
     }
-    order.sort((a, b) => b.d - a.d);
-    let layer = 0;
-    for (const { cloud, z: far, d } of order) {
-      while (d < layers[layer].from) layer++;
-      const breath = 1 + 0.05 * Math.sin(time * 0.3 + cloud.turn * 5);
-      Quaternion.RotationYawPitchRollToRef(cloud.turn + time * 0.02 * cloud.drift, 0, 0, turned);
-      Matrix.ComposeToRef(size.set(cloud.sx * breath, cloud.sy, cloud.sz * breath), turned, at.set(cloud.x + time * 0.4 * cloud.drift, cloud.y, far), matrix);
-      layers[layer].drawn[cloud.kind].put(matrix);
+    for (const cloud of clouds) {
+      cloud.z = round(cloud.way, 0, cloud.long);
+      sea.put(cloud);
+      cloud.x += 0.0004 * cloud.drift * cloud.wide;
     }
-    for (const { drawn } of layers) for (const one of drawn) one.flush();
+    if (inside.value) for (const gust of gusts) {
+      const up = (gust.from + depth * 1.3) % GUSTS;
+      Object.assign(gust, { x: here.x + gust.side, y: here.y - GUSTS + 30 + up, z: here.z + gust.ahead, thick: 0.8 * inside.value * smoothstep(up, 0, 30) });
+      sea.put(gust);
+    }
+    sea.draw(camera);
   }
+
+  flank.includedOnlyMeshes = summits.map(({ mesh }) => mesh);
+  sun.excludedMeshes = flank.includedOnlyMeshes;
 
   const flight = {
     engine, scene, bird, camera, white: look.white,
@@ -248,6 +259,11 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     draw: () => scene.render(),
     dispose: () => engine.dispose(),
   };
+  if (falling) {
+    named = false;
+    dive = { ...DIVES.opening, time: DIVES.opening.white };
+    depth = dive.deep;
+  }
   flight.step(0);
   for (let i = 0; i < 30; i++) flight.step(1 / 30); // so that nothing swings into place in the first picture
   await scene.whenReadyAsync();

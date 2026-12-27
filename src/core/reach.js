@@ -6,6 +6,8 @@ import { find, turnRound, whereIs } from "./space.js";
 
 const [shoulder, elbow, wrist, goal, a, b, axis] = Array.from({ length: 7 }, () => new Vector3());
 
+export const LEGS = ["UpLeg", "Leg", "Foot"];
+
 /** Turns a joint so that the direction from it to `from` points to `to`. */
 function aim(node, at, from, to) {
   from.subtractToRef(at, a).normalize();
@@ -16,9 +18,9 @@ function aim(node, at, from, to) {
   turnRound(node, axis.scaleInPlace(1 / long), Math.atan2(long, Vector3.Dot(a, b)));
 }
 
-/** model: a body with the usual joints. Returns reach(side, at, k): "Left" or "Right", a place in the world, and how firmly, 0 to 1. Call it after the body has moved. */
-export function createReach(model) {
-  const arms = Object.fromEntries(["Left", "Right"].map((side) => [side, ["Arm", "ForeArm", "Hand"].map((part) => find(model, new RegExp(`${side}${part}$`)))]));
+/** model: a body with the usual joints. limb: arms, or legs with LEGS. Returns reach(side, at, k): "Left" or "Right", a place in the world, and how firmly, 0 to 1. Call it after the body has moved. */
+export function createReach(model, limb = ["Arm", "ForeArm", "Hand"]) {
+  const arms = Object.fromEntries(["Left", "Right"].map((side) => [side, limb.map((part) => find(model, new RegExp(`${side}${part}$`)))]));
   return (side, at, k = 1) => {
     if (k <= 0) return;
     const [upper, lower, hand] = arms[side];

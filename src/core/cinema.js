@@ -2,6 +2,7 @@
 // nothing but data (docs/cinematics.md), such as src/town/SC001.js. What its events mean is told by the place that plays it.
 import { Vector3 } from "./babylon.js";
 import { clamp, near, rad, smoothstep } from "./numbers.js";
+import { TALL } from "../sky/dives.js";
 import "./cinema.css";
 
 const HOLD = 0.7; // s a button is held to skip
@@ -152,7 +153,7 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
           fov += (b.fov - fov) * k;
         }
         camera.position.copyFrom(from);
-        camera.fov = rad(fov * (camera.getEngine().getAspectRatio(camera) < 1 ? 1.26 : 1));
+        camera.fov = rad(fov * (camera.getEngine().getAspectRatio(camera) < 1 ? TALL : 1));
         camera.setTarget(at);
       };
       while (time < sequence.length) {

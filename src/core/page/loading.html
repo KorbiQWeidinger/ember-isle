@@ -1,2 +1,8 @@
 <div id="veil"></div>
 <div id="loading" class="loading" role="img" aria-label="Loading"><canvas aria-hidden="true"></canvas></div>
+<script>
+  // Before the first picture: a page that is fallen into begins in the white, see src/sky/sky.js
+  try {
+    if (sessionStorage.getItem("aythra-falling") !== null) document.getElementById("loading").classList.add("falling");
+  } catch {}
+</script>

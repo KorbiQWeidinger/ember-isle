@@ -1,7 +1,8 @@
 /* The flight that lies over a page while it loads: first the colours of the sky, then the picture, at last nothing but cloud, which opens. */
-.loading { --white: #fdebd8; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: linear-gradient(#a99fdb, #f2b9b4 34%, #f7cfb4 48%, #cfc3e6 74%, #b7aedd); transition: opacity 1.5s ease-in-out; }
+.loading { --white: #fdebd8; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: linear-gradient(#a99fdb, #f2b9b4 34%, #f7cfb4 48%, #cfc3e6 74%, #b7aedd); transition: opacity 1s ease-in-out; }
 .loading::after { content: ""; position: absolute; inset: 0; background: var(--white); opacity: 0; transition: opacity .25s; }
-.loading.white::after { opacity: 1; }
+.loading.white:not(.there)::after { opacity: 1; }
+.loading.falling { background: var(--white); }
 .loading canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s ease-out; }
 .loading.there canvas { opacity: 1; }
 .loading.done { opacity: 0; pointer-events: none; }

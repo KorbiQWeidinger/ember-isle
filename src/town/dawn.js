@@ -5,15 +5,15 @@ import { bake } from "../boss/pieces.js";
 import { createBackdrop } from "../core/backdrop.js";
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
 import { curve } from "../core/cinema.js";
-import { createDawnwing, sway } from "../core/dawnwing.js";
+import { createDawnwing, STANDS, sway } from "../core/dawnwing.js";
 import { lerp, rad, smoothstep, wrap } from "../core/numbers.js";
-import { createLook, createReach } from "../core/reach.js";
+import { createLook, createReach, LEGS } from "../core/reach.js";
 import { shade, uniform } from "../core/shade.js";
 import { crowd, find, inWorld, matrixOf, sibling, turnRound, whereIs } from "../core/space.js";
-import { cloudKinds } from "../sky/clouds.js";
+import { CLOUDS, createClouds } from "../sky/clouds.js";
 import { REGIONS } from "../sky/regions.js";
 import { createTitle } from "../sky/title.js";
-import { BARRED, LEANS } from "./gate.js";
+import { BARRED, LAID } from "./gate.js";
 import { landAt, offGround, offStream } from "./levels.js";
 import { GATE, TOWER } from "./plan.js";
 
@@ -23,15 +23,14 @@ const LAND = 900; // m, how far this one does
 const PEAKS = [["peak-c", -300, -430, 300, 0.4], ["peak-a", 60, -560, 380, 2.8], ["peak-b", 330, -400, 280, 1.2], ["peak-d", -560, -120, 330, 4], ["peak-a", 590, -60, 330, 5.2], ["peak-d", -180, -700, 420, 1.9], ["peak-b", -520, 330, 260, 3.3], ["peak-c", 480, 420, 250, 2.2]];
 const SUN = new Vector3(0.24, 0.34, 0.92).normalize(); // to where it stands in the painted sky
 export const LIGHT = "#fff0d8"; // the sun one walks into at the end
-const SIZE = 1.6; // of the Dawnwing, so that it is seen well beside a house
 const NODDING = 0.013; // m the corners of his mouth go up
 
 /** What the opening loads: from public/town/ and public/sky/. */
 export async function loadDawn(stage, base) {
   const load = (path) => stage.load(`${base}${path}`, SET);
-  const names = { bird: "sky/dawnwing.glb", clouds: "sky/clouds.glb", peaks: "sky/peaks.glb", letters: "sky/letters.glb", ram: "town/ram.glb", keeper: "town/bellkeeper.glb", songbird: "town/songbird.glb" };
-  const [sunrise, ...models] = await Promise.all([stage.surface(`${base}sky/sunrise.webp`, SET), ...Object.values(names).map(load)]);
-  return { sunrise, ...Object.fromEntries(Object.keys(names).map((name, i) => [name, models[i]])) };
+  const names = { bird: "sky/dawnwing.glb", peaks: "sky/peaks.glb", letters: "sky/letters.glb", ram: "town/ram.glb", keeper: "town/bellkeeper.glb", songbird: "town/songbird.glb" };
+  const [sunrise, clouds, ...models] = await Promise.all([...["sunrise", "clouds"].map((name) => stage.surface(`${base}sky/${name}.webp`, SET)), ...Object.values(names).map(load)]);
+  return { sunrise, clouds, ...Object.fromEntries(Object.keys(names).map((name, i) => [name, models[i]])) };
 }
 
 /** How high the land is beyond the valley: rolling hills, higher towards the mountains. */
@@ -95,57 +94,47 @@ export function createDawn(stage, game, models, guard, sequence) {
   for (const [name, x, z, high, turn] of PEAKS) {
     const mesh = bake(scene, { meshes: [find(models.peaks.root, name)] });
     mesh.scaling.setAll(high);
-    mesh.position.set(x, hills(x, z) - high * 0.34, z);
+    mesh.position.set(x, hills(x, z) - high * 0.3, z);
     mesh.rotation.y = turn;
   }
 
-  // ---- Clouds one falls out of, and the mist of the morning over the woods and the water
-  const eye = uniform(new Vector3());
-  const look = REGIONS.dawn;
-  const white = Color3.FromHexString(look.white).toLinearSpace();
-  const sorted = (look, thick, soft, spots) => {
-    const kinds = cloudKinds(scene, models.clouds.root, look, { toSun: SUN, white, inside: uniform(0), eye, thick, soft });
-    const drawn = kinds.map(({ mesh }) => crowd(sibling(mesh), spots.length));
-    return { kinds, drawn, spots };
-  };
-  const misty = uniform(0); // the mist is something to look down on: down in the town the air is clear
-  const high = sorted(look, uniform(0.96), 0, Array.from({ length: 34 }, (_, i) => {
-    const [a, r] = [chance(i, 11) * 6.28, lerp(26, 210, chance(i, 12))];
-    const size = lerp(34, 92, chance(i, 13));
-    return { kind: i % 3, x: -10 + Math.sin(a) * r * 1.4, y: lerp(112, 140, chance(i, 14)), z: 190 + Math.cos(a) * r * 0.7, size, flat: [0.4, 0.62, 0.5][i % 3] };
-  }));
-  const mist = sorted({ ...look, cloud: { bright: 0xffeedd, dark: 0xecd2d6, edge: 0xffdcb0 } }, misty, 1, Array.from({ length: 60 }, (_, i) => {
-    const [a, r] = [chance(i, 21) * 6.28, lerp(46, 330, chance(i, 22))];
-    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
-    return { kind: i % 2 ? 0 : 2, x, y: hills(x, z) + lerp(2, 9, chance(i, 24)), z, size: lerp(60, 170, chance(i, 23)), flat: 0.15 };
-  }));
-  for (const [i, { drawn }] of [mist, high].entries()) for (const one of drawn) one.mesh.alphaIndex = 10 + i;
-  function drift() {
-    eye.value.copyFrom(camera.position);
-    misty.value = lerp(0.08, 0.62, smoothstep(camera.position.y, 16, 74));
-    for (const { kinds, drawn, spots } of [mist, high]) {
-      for (const spot of spots) spot.d = (spot.x - camera.position.x) ** 2 + (spot.y - camera.position.y) ** 2 + (spot.z - camera.position.z) ** 2;
-      spots.sort((a, b) => b.d - a.d);
-      for (const { kind, x, y, z, size, flat: tall } of spots) {
-        const { half } = kinds[kind];
-        drawn[kind].put(matrixOf(x + time * 0.7, y, z, x, [size / (2 * half.x), (size * tall) / (2 * half.y), (size * 0.8) / (2 * half.z)]));
-      }
-      for (const one of drawn) one.flush();
+  // ---- Clouds one falls out of, and a few banks of mist far away before the mountains
+  const white = Color3.FromHexString(REGIONS.dawn.white).toLinearSpace();
+  const banks = Array.from({ length: 58 }, (_, i) => {
+    const one = { kind: Math.floor(chance(i, 15) * CLOUDS), turned: chance(i, 16) < 0.5 ? -1 : 1 };
+    if (i < 26) {
+      const [a, r] = [chance(i, 11) * 6.28, lerp(30, 190, chance(i, 12))];
+      return { ...one, wide: lerp(50, 110, chance(i, 13)), x: -10 + Math.sin(a) * r * 1.4, y: lerp(108, 138, chance(i, 14)), z: 190 + Math.cos(a) * r * 0.7, thick: 0.9 };
     }
+    const [a, r] = [Math.PI + (chance(i, 21) - 0.5) * 3.6, lerp(330, 520, chance(i, 22))];
+    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+    const wide = lerp(130, 290, chance(i, 23));
+    return { ...one, wide, x, y: hills(x, z) + wide * 0.16, z, thick: 0.7 };
+  });
+  const clouds = createClouds(scene, models.clouds, REGIONS.dawn, banks.length, { white, near: [10, 60], far: [700, 1100] });
+  clouds.mesh.alphaIndex = 10;
+  function drift(dt) {
+    for (const one of banks) {
+      one.x += 0.7 * dt;
+      clouds.put(one);
+    }
+    clouds.draw(camera);
   }
 
   // ---- The Dawnwing
   const bird = createDawnwing(models.bird.put());
-  bird.root.scaling.setAll(SIZE);
+  bird.root.scaling.setAll(sequence.bird);
   light.shade(models.bird.meshes);
   const beam = gate.aloft(...TOWER.beam);
-  const way = curve(sequence.flight.map((key) => (key.at === "beam" ? { ...key, at: beam.asArray() } : key)));
+  beam.y += STANDS * sequence.bird;
+  const way = curve(sequence.flight.map((key) => (key.above === undefined ? key : { ...key, at: [beam.x, beam.y + key.above, beam.z] })));
   const here = new Vector3();
   let stroke = false;
   function fly(dt) {
     const t = time;
     way(t, here);
-    bird.fold = 1 - smoothstep(t, 5.9, 7);
+    bird.fall = 1 - smoothstep(t, 6, 7.1);
+    bird.fold = 1 - smoothstep(t, 6.1, 7.1);
     bird.flare = smoothstep(t, 21.1, 21.9) * (1 - smoothstep(t, 22.4, 22.8));
     bird.perch = smoothstep(t, 22.3, 22.9);
     const strong = Math.max(smoothstep(t, 6.6, 7) * (1 - smoothstep(t, 8.2, 8.9)), 0.8 * smoothstep(t, 11.6, 12) * (1 - smoothstep(t, 13, 13.5)), 0.7 * smoothstep(t, 17, 17.5) * (1 - smoothstep(t, 18.4, 18.8)));
@@ -154,7 +143,7 @@ export function createDawn(stage, game, models, guard, sequence) {
     bird.gaze.pitch = 0.25 * smoothstep(t, 13, 14) * (1 - smoothstep(t, 21, 22));
     bird.go(here, dt, TOWER_YAW);
     bird.update(dt);
-    if (bird.stroke !== stroke && (stroke = !stroke) && t < 22.6 && t > 8.4) sound.play("SC001/wings", { volume: 0.55 * bird.strength, vary: 0.12, gap: 0.1 });
+    if (bird.stroke !== stroke && (stroke = !stroke) && t < 22.6 && t > 8.4) sound.play("SC001/wings", { volume: 0.22 * bird.strength, vary: 0.12, gap: 0.1 });
     riding.yaw = Math.atan2(way(t + 0.12, ahead).x - way(t - 0.12, behind).x, ahead.z - behind.z);
   }
   const [ahead, behind] = [new Vector3(), new Vector3()];
@@ -168,7 +157,7 @@ export function createDawn(stage, game, models, guard, sequence) {
     light.shade(meshes);
     for (const mesh of meshes) mesh.alwaysSelectAsActiveMesh = true;
     const actor = createActor(root, moves, { paces });
-    return { actor, root: actor.root, reach: createReach(root), look: createLook(root), head: find(root, /Head$/), back: [/Spine$/, /Spine1$/].map((name) => find(root, name)) };
+    return { actor, root: actor.root, reach: createReach(root), step: createReach(root, LEGS), feet: ["Left", "Right"].map((side) => [side, find(root, new RegExp(`${side}Foot$`)), new Vector3()]), look: createLook(root), head: find(root, /Head$/), back: [/Spine$/, /Spine1$/].map((name) => find(root, name)) };
   };
   const keeper = body({ ...models.keeper, root: models.keeper.put() });
   gate.aloft(...TOWER.stand, keeper.root.position);
@@ -179,7 +168,7 @@ export function createDawn(stage, game, models, guard, sequence) {
   const jory = body(guard, { walk: 1.35 });
 
   // ---- What the tracks of the sequence move
-  let time = sequence.from;
+  let time = null; // s of the sequence
   let notice = 0;
   let smile = 0;
   let grasp = 0;
@@ -187,6 +176,10 @@ export function createDawn(stage, game, models, guard, sequence) {
   let glance = 0;
   let hands = 0;
   let lift = 0;
+  let carry = 0;
+  let lower = 0;
+  let rise = 0;
+  let back = 0;
   let lean = 0;
   let push = 0;
   let rung = null; // s when the bell was struck
@@ -216,37 +209,48 @@ export function createDawn(stage, game, models, guard, sequence) {
     for (const [i, { node, rest }] of smiles.entries()) node.position.set(rest.x + (i ? -1 : 1) * NODDING * 0.5 * smile, rest.y + NODDING * smile, rest.z);
   }
 
-  /** The two at the gate: they look at each other, take the bar, lean it aside and push the leaves open. */
+  /** Bends the knees by so many m, and the soles stay where they are. */
+  function kneel(one, deep) {
+    if (deep <= 0) return;
+    for (const [, foot, at] of one.feet) whereIs(foot, at);
+    one.root.position.y -= deep;
+    for (const [side, , at] of one.feet) one.step(side, at);
+  }
+  /** The two at the gate: they look at each other, take the bar, carry it aside, lay it down, come back and push the leaves open. */
+  const [HALF, APART] = [0.86, 0.85]; // m from the middle of the bar to each of them, and from the bar to their feet
   function opening(dt) {
-    const up = smoothstep(lift, 0, 0.3);
-    const aside = smoothstep(lift, 0.26, 1);
     const { bar } = gate;
-    for (const key of ["x", "y", "z", "tilt"]) bar[key] = lerp(BARRED[key], LEANS[key], aside);
-    bar.y += 0.3 * up * (1 - aside) + 0.35 * Math.sin(aside * Math.PI);
-    bar.z += -0.5 * up * (1 - aside) - 0.3 * Math.sin(aside * Math.PI);
+    const slow = smoothstep(carry, 0, 1);
+    bar.x = lerp(BARRED.x, LAID.x, slow);
+    bar.z = lerp(BARRED.z - 0.35 * lift, LAID.z, slow);
+    bar.turn = LAID.turn * smoothstep(carry, 0.2, 1);
+    bar.y = lerp(lerp(BARRED.y + 0.26 * lift, 1.02, smoothstep(carry, 0, 0.45)), LAID.y, lower) + 0.02 * Math.abs(Math.sin(carry * 14)) * (1 - lower);
     place.gate = 0.62 * push * push * (1.6 - 0.6 * push);
 
     const walk = 1.35 * push * push * (1.6 - 0.6 * push);
-    ram.root.position.set(GATE.x - 0.86 - 0.35 * aside * (1 - lean), 0, GATE.z - 0.42 - 0.35 * up * (1 - lean) + walk);
-    jory.root.position.set(GATE.x + 0.86, 0, GATE.z - 0.35 - 0.3 * up * (1 - lean) + walk);
-    ram.root.rotation.y = 0.32 * glance - 0.5 * Math.sin(aside * Math.PI);
-    jory.root.rotation.y = -0.32 * glance;
-    const pace = push > 0.02 ? 0.62 : 0;
-    ram.actor.update(dt, pace);
-    jory.actor.update(dt, pace);
-    const weight = lean * (0.36 - 0.1 * push);
-    bend(ram, weight + 0.16 * hands * (1 - up));
-    bend(jory, weight + 0.12 * hands * (1 - up));
-    ram.look(whereIs(jory.head, spot), glance);
-    jory.look(whereIs(ram.head, spot), glance);
-
-    // Hands on the bar, then on the wood of the leaves
-    const onBar = (x, into) => into.set(GATE.x + bar.x + Math.cos(bar.tilt) * x, bar.y - 0.12 * Math.cos(bar.tilt) + Math.sin(bar.tilt) * x, GATE.z + bar.z - 0.16);
-    const [holds, helps] = [hands * (1 - lean), hands * (1 - smoothstep(aside, 0.12, 0.4))];
-    ram.reach("Left", onBar(lerp(-0.45, 0.25, aside), spot), holds);
-    ram.reach("Right", onBar(lerp(-1.2, -0.45, aside), spot), holds);
-    jory.reach("Left", onBar(1.2, spot), helps);
-    jory.reach("Right", onBar(0.5, spot), helps);
+    const [s, c] = [Math.sin(bar.turn), Math.cos(bar.turn)];
+    const low = lower * (1 - rise);
+    const hold = hands * (1 - smoothstep(rise, 0, 0.3));
+    for (const [one, side, other] of [[ram, -1, jory], [jory, 1, ram]]) {
+      // As long as they hold the bar they stand as it lies; then each goes back to a leaf
+      const x = lerp(bar.x + side * HALF * c - APART * s, side * HALF, back);
+      const z = lerp(bar.z - side * HALF * s - APART * c, -0.4, back) + walk;
+      const { position, rotation } = one.root;
+      const gone = Math.hypot(GATE.x + x - position.x, GATE.z + z - position.z) / Math.max(dt, 1e-3);
+      const [dx, dz] = [side * HALF - (LAID.x + side * HALF * Math.cos(LAID.turn)), -0.4 - LAID.z];
+      position.set(GATE.x + x, 0, GATE.z + z);
+      rotation.y = -side * 0.32 * glance + bar.turn * (1 - back) + 0.75 * Math.sin(carry * Math.PI) + (Math.atan2(dx, dz) - LAID.turn) * Math.sin(Math.min(1, back * 1.15) * Math.PI) ** 0.6;
+      one.actor.update(dt, dt ? Math.min(gone, 2.6) : 0);
+      kneel(one, 0.46 * low);
+      bend(one, lean * (0.36 - 0.1 * push) + 0.12 * hold * (1 - lift) + 0.8 * low);
+      one.look(whereIs(other.head, spot), glance);
+      // Hands under the bar, over it when it lies, then on the wood of the leaves
+      for (const [hand, out] of [["Left", 0.3], ["Right", -0.3]]) {
+        const along = side * HALF + out;
+        spot.set(GATE.x + bar.x + along * c - 0.13 * s, bar.y + lerp(-0.12, 0.08, lower), GATE.z + bar.z - along * s - 0.13 * c);
+        one.reach(hand, spot, hold);
+      }
+    }
     if (!lean) return;
     gate.update(place.gate);
     const [east, west] = gate.leaves;
@@ -328,10 +332,11 @@ export function createDawn(stage, game, models, guard, sequence) {
         pull = 1 - k;
         grasp = 1 - smoothstep(k, 0.55, 1);
       },
-      glance: (k) => (glance = k), unglance: (k) => (glance = 1 - k), hands: (k) => (hands = k), lift: (k) => (lift = k), lean: (k) => (lean = k), push: (k) => (push = k), sunlight: (k) => Object.assign(game.veil, { tint: LIGHT, dark: k }),
+      glance: (k) => (glance = k), unglance: (k) => (glance = 1 - k), hands: (k) => (hands = k), lift: (k) => (lift = k), carry: (k) => (carry = k), lower: (k) => (lower = k), rise: (k) => (rise = k), back: (k) => (back = k), lean: (k) => (lean = k), push: (k) => (push = k), sunlight: (k) => Object.assign(game.veil, { tint: LIGHT, dark: k }),
     },
     /** now: s of the sequence. After everybody else has moved, before the camera. */
     update(dt, now) {
+      if (time === null) for (time = now - 2; time < now - 1 / 30; time += 1 / 30) fly(1 / 30); // it is falling already
       time = now;
       fly(dt);
       ringing(dt);
@@ -340,7 +345,7 @@ export function createDawn(stage, game, models, guard, sequence) {
       title.update(dt);
       ground.drift.value += dt * 0.004;
       ring.position.set(camera.position.x, 0, camera.position.z);
-      drift();
+      drift(dt);
     },
     /** Everything is again as the game knows it. */
     end() {
@@ -351,7 +356,7 @@ export function createDawn(stage, game, models, guard, sequence) {
       kept.guard.gone = false;
       people.blind = people.quiet = false;
       place.gate = 1;
-      Object.assign(gate, { swing: 0, pull: 0, bar: { ...LEANS } });
+      Object.assign(gate, { swing: 0, pull: 0, bar: { ...LAID } });
       for (const one of added) if (!one.isDisposed()) one.dispose(true);
       for (const { container } of Object.values(models)) container?.dispose();
       stage.stock.forget(SET);

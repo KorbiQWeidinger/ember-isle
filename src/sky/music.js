@@ -1,4 +1,4 @@
-// What one hears above the clouds: calm music, the air, and now and then a stroke of the wings. Browsers stay silent until the first
+// What one hears above the clouds: calm music and, very softly, the air. Browsers stay silent until the first
 // tap, click or key: all of it waits until then. If nobody touches anything while the page loads, it is never heard.
 const START = 7.46; // s, the music goes round from START to END without a seam
 const END = 42.8;
@@ -26,18 +26,11 @@ export function createFlightMusic(folder) {
     source.start(); // the clock of ctx stands still until the first tap
   }
   get("flight").then(() => round("flight", 0.5, START, END));
-  get("wind").then(() => round("wind", 2.2, 0.2, 15.8));
-  get("wing");
+  get("wind").then(() => round("wind", 0.6, 0.2, 15.8));
   out.gain.setTargetAtTime(1, 0.1, 0.8);
 
   return {
     ctx,
-    stroke(strength = 1) {
-      if (over || !buffers.wing || ctx.state !== "running") return;
-      const source = new AudioBufferSourceNode(ctx, { buffer: buffers.wing, playbackRate: 0.92 + Math.random() * 0.2 });
-      source.connect(new GainNode(ctx, { gain: 0.7 * strength })).connect(out);
-      source.start();
-    },
     /** Fades out, under what comes next. The clock goes on, for the game's own sound. */
     end(seconds = 2) {
       if (over) return;

@@ -29,7 +29,6 @@ async function begin({ canvas, width, height, ...rest }) {
   let last = performance.now();
   let slow = 0;
   let share = 1; // fewer pixels when the graphics card cannot keep up
-  let stroke = false;
   size = { width, height };
   let shown = "";
   (function frame() {
@@ -43,7 +42,6 @@ async function begin({ canvas, width, height, ...rest }) {
     if (wanted !== shown) flight.resize(...(shown = wanted).split(" ").map(Number));
     flight.step(Math.min(real, 1 / 20));
     flight.draw();
-    if (flight.bird.stroke !== stroke && (stroke = !stroke)) postMessage("stroke");
     next(frame);
   })();
 }

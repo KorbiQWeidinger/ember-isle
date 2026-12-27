@@ -5,6 +5,7 @@ import { DIVES } from "./dives.js";
 import { createFlightMusic } from "./music.js";
 import { REGIONS, regionOf } from "./regions.js";
 
+const FALLING = "aythra-falling"; // kept from one page to the next: it is in the middle of a dive
 const PATIENCE = 6; // s the opening waits for a bird that is late
 
 const base = import.meta.env.BASE_URL;
@@ -14,9 +15,22 @@ const params = new URLSearchParams(location.search);
 const still = params.has("inspect") || params.has("still"); // for tools/, which turn the clock by hand
 const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+/** Whether the page before has ended in a dive. */
+function fell() {
+  try {
+    const falling = sessionStorage.getItem(FALLING) !== null;
+    sessionStorage.removeItem(FALLING);
+    return falling;
+  } catch {
+    return false;
+  }
+}
+
 function createSky() {
+  const falling = fell();
   const region = regionOf(page, firstOf(page) ?? (page === "town" ? "dawn" : null));
   element.style.setProperty("--white", REGIONS[region].white);
+  element.classList.toggle("falling", falling);
   const music = createFlightMusic(`${base}sky/`);
   let worker = null;
   let here = false; // the bird can be seen
@@ -41,13 +55,12 @@ function createSky() {
       worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }) => {
         if (data === "there") arrive((here = true)), element.classList.add("there");
-        else if (data === "stroke") music.stroke();
         else if (data.trouble) console.warn("No flight:", data.trouble), arrive(), end();
       };
       worker.onerror = (event) => (console.warn("No flight:", event.message), arrive(), end());
       const offscreen = canvas.transferControlToOffscreen();
-      const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.glb", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
-      worker.postMessage({ say: "begin", canvas: offscreen, ...measure(), files, region, seed: Math.floor(Math.random() * 1000) }, [offscreen]);
+      const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
+      worker.postMessage({ say: "begin", canvas: offscreen, ...measure(), files, region, falling, seed: Math.floor(Math.random() * 1000) }, [offscreen]);
       addEventListener("resize", resize);
     } catch (error) {
       console.warn("No flight:", error.message);
@@ -55,6 +68,7 @@ function createSky() {
     }
   } else arrive();
 
+  let begun = falling ? 0 : null; // when the dive began, ms
   let chosen = null; // the start screen waits here until somebody says where to go
   return {
     region,
@@ -66,24 +80,40 @@ function createSky() {
     async dive(kind, begins = () => {}) {
       await chosen;
       if (kind === "opening") await Promise.race([there, pause(PATIENCE)]);
-      begins(here ? DIVES[kind].white : 0);
-      music.end(kind === "opening" ? 3.2 : 2);
-      if (here) {
-        worker?.postMessage({ say: "dive", kind });
-        await pause(DIVES[kind].white);
-      }
+      if (here) this.fall(kind);
+      const left = here ? Math.max(0, DIVES[kind].white - (performance.now() - begun) / 1000) : 0;
+      begins(left);
+      music.end(kind === "opening" ? 1.6 : 2);
+      await pause(left);
       element.classList.add("white");
+    },
+    /** It dives at once, whether the world is there or not: then it goes on falling through the white. */
+    fall(kind) {
+      if (begun !== null) return;
+      begun = performance.now();
+      worker?.postMessage({ say: "unname" });
+      worker?.postMessage({ say: "dive", kind });
+    },
+    /** It goes on falling on the next page. */
+    async plunge(kind, href) {
+      this.fall(kind);
+      await pause(DIVES[kind].white);
+      try {
+        sessionStorage.setItem(FALLING, "");
+      } catch {
+        // Then it flies there once more
+      }
+      location.href = href;
     },
     /** It goes on flying, however ready the world is, until this promise is kept. */
     until(promise) {
       chosen = promise;
-      promise.then(() => worker?.postMessage({ say: "unname" }));
     },
     /** The clouds open. quick: at once. */
     clear(quick = false) {
       element.classList.add("white", "done");
       music.end(1);
-      setTimeout(() => (end(), element.remove()), quick ? 0 : 1700);
+      setTimeout(() => (end(), element.remove()), quick ? 0 : 1300);
     },
   };
 }

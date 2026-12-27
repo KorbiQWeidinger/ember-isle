@@ -3,7 +3,7 @@
 import { clamp } from "../core/numbers.js";
 import { createGamepad } from "../gamepad.js";
 import { choose as beginAt, progress } from "../progress.js";
-import { ascend, sky } from "../sky/sky.js";
+import { sky } from "../sky/sky.js";
 import "../boss/boss.css";
 import "./title.css";
 
@@ -32,7 +32,8 @@ function go(button) {
   title.inert = true;
   title.classList.add("gone");
   // What was kept stays until she is awake: a Start by mistake costs nothing
-  if (button.dataset.do === "start" && kept) return ascend(`${base}${START.page}/?at=${START.chapter}`);
+  if (button.dataset.do === "start" && kept) return sky.plunge("opening", `${base}${START.page}/?at=${START.chapter}`);
+  sky.fall(next === START ? "opening" : "home");
   history.replaceState(null, "", `${base}${next.page}/`); // loading the page again leads to where she is
   setTimeout(() => title.remove(), 1500);
   document.getElementById("view").focus({ preventScroll: true });

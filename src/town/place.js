@@ -34,7 +34,7 @@ const HOURS = [
 for (const hour of HOURS) hour.fog = hour.fog.toGammaSpace(); // the haze alone is told as painters write it
 
 /** The morning of the opening: the sun stands low before the gate. */
-const DAWN = { sun: 0xffc387, power: 4.2, from: [3.9, 6.4, 15], rim: 0x9fb0ff, rimPower: 0.9, above: 0xd2c8f6, below: 0x94705e, sky: 1.75, fog: 0xf2c9b4, near: 70, far: 480, room: 0.34, tint: 0xffffff };
+const DAWN = { sun: 0xffc387, power: 4.2, from: [3.9, 6.4, 15], rim: 0x9fb0ff, rimPower: 0.9, above: 0xd2c8f6, below: 0x94705e, sky: 1.75, fog: 0xd8c6da, near: 120, far: 1000, room: 0.34, tint: 0xffffff };
 for (const name of ["sun", "rim", "above", "below", "tint"]) DAWN[name] = colour(DAWN[name]);
 DAWN.fog = colour(DAWN.fog).toGammaSpace();
 

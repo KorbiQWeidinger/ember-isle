@@ -18,7 +18,6 @@
       "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
       "korbi": "project files, Meshy_AI_Dwarf_Character_and_Clouds_20261226_image-to-3d-texture.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
       "files": [
-        "public/sky/clouds.glb",
         "public/town/bellkeeper.glb",
         "public/town/songbird.glb"
       ]
@@ -46,9 +45,10 @@
     },
     {
       "picture": "project files, aythra/pictures/sunrise-above-clouds-panorama-tileable.png",
-      "korbi": "sent by Korbi on 2026-12-26, only scaled",
+      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds cut out of it",
       "files": [
-        "public/sky/sunrise.webp"
+        "public/sky/sunrise.webp",
+        "public/sky/clouds.webp"
       ]
     }
   ],
@@ -66,6 +66,13 @@
       "count": 1,
       "as": "carrier",
       "why": "the points of that same surface"
+    },
+    {
+      "file": "src/sky/clouds.js",
+      "shape": "CreatePlane",
+      "count": 1,
+      "as": "carrier",
+      "why": "carries the clouds cut out of Korbi's painted sunrise"
     }
   ]
 }

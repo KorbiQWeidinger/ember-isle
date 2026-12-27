@@ -2,10 +2,16 @@
 // src/core/cinema.js, and what every field is for in docs/cinematics.md. Seconds from the beginning of the dive, metres, y as it is in the world.
 // Up to second 5.2 it is told by the flight above the clouds (src/sky/), then the clouds open on the valley.
 
+import { FALL } from "../sky/dives.js";
+
+const BIRD = 1.6; // how large the Dawnwing is, so that it is seen well beside a house
+const seen = (place) => place.map((v) => v * BIRD);
+
 export const SC001 = {
   id: "SC001",
+  bird: BIRD,
   from: 5.2, // the first second in the valley
-  length: 30,
+  length: 33.4,
   checkpoint: "wake", // the chapter that follows, also for whoever skips it
   music: "theme",
   volume: 1,
@@ -13,17 +19,19 @@ export const SC001 = {
 
   /** The way of the Dawnwing. */
   flight: [
-    { t: 5, at: [-9, 128, 219] }, { t: 6.1, at: [-10, 106, 198] }, { t: 7.4, at: [-12, 91, 176] }, { t: 9.2, at: [-17, 77, 144] }, { t: 11.2, at: [-23, 60, 108] },
+    { t: 3, at: [-9, 178, 262] }, { t: 5, at: [-9, 132, 222] }, { t: 6.3, at: [-9.4, 104, 196] }, { t: 7.5, at: [-12, 91, 174] }, { t: 9.2, at: [-17, 77, 144] }, { t: 11.2, at: [-23, 60, 108] },
     { t: 13, at: [-23, 44, 76] }, { t: 14.6, at: [-14, 30, 49] }, { t: 16, at: [-1, 20.5, 26] }, { t: 17.2, at: [8, 15.5, 9] }, { t: 18.3, at: [8.5, 13, -3.5] },
-    { t: 19.3, at: [1.5, 11, -9.5] }, { t: 20.2, at: [-5, 9.4, -5.5] }, { t: 21, at: [-5.4, 7.6, 2] }, { t: 21.7, at: [-3, 5.9, 8.4] }, { t: 22.4, at: "beam", rest: true },
+    { t: 19.3, at: [1.5, 11, -9.5] }, { t: 20.2, at: [-5, 9.4, -5.5] }, { t: 21, at: [-5.4, 7.9, 2] }, { t: 21.65, at: [-3, 6.8, 8.4] }, // `above`: m over where it sits on the beam
+    { t: 22.15, above: 0.62 }, { t: 22.55, above: 0, rest: true },
   ],
 
   camera: [
     { // behind the bird, further and further away
       from: 5, to: 21.9, ride: "dawnwing", lag: 2.4,
       path: [
-        { t: 5.2, from: [0.4, 3, -2.4], at: [0, -1.6, 3], fov: 54 },
-        { t: 6.6, from: [0.9, 1.6, -3.9], at: [0, -0.7, 6], fov: 52 },
+        { t: 5.2, from: seen(FALL.from), at: seen(FALL.at), fov: FALL.fov, rest: true }, // as the flight above the clouds has ended
+        { t: 6.1, from: seen(FALL.from), at: seen(FALL.at), fov: FALL.fov, rest: true },
+        { t: 7.6, from: [0.6, 1.5, -4], at: [0, -0.8, 6], fov: 50 },
         { t: 9, from: [-0.8, 1.3, -4.3], at: [0.2, -1.2, 9], fov: 46 },
         { t: 12.4, from: [-1.3, 1.7, -4.4], at: [0.4, -1.8, 9], fov: 46 },
         { t: 15, from: [-1.6, 2.2, -5.2], at: [0.4, -2.2, 7], fov: 52 },
@@ -33,36 +41,38 @@ export const SC001 = {
       ],
     },
     { // on the tower, down to the gate and into the light
-      from: 20.6, to: 30,
+      from: 20.6, to: 33.4,
       path: [
         { t: 20.6, from: [-3.3, 5.9, 8.4], at: [0.2, 4.7, 15], fov: 44 },
         { t: 22.2, from: [-2.3, 5.4, 10.6], at: [0.4, 4.55, 14.9], fov: 42 },
         { t: 23, from: [-1.7, 5.05, 11.8], at: [0.3, 4.6, 15.3], fov: 40 },
         { t: 24.3, from: [-1.8, 5, 11.6], at: [0.15, 4.75, 15.4], fov: 41 },
         { t: 25.5, from: [-2.9, 4.6, 10.7], at: [-1, 4.3, 16.2], fov: 43 },
-        { t: 26.8, from: [-4.3, 2.9, 11.6], at: [-4.6, 1.95, 20.4], fov: 44 },
-        { t: 28.4, from: [-4.9, 1.9, 13.8], at: [-5, 1.75, 21], fov: 44 },
-        { t: 30, from: [-5, 1.7, 17.2], at: [-5, 2, 24], fov: 48 },
+        { t: 26.7, from: [-4.4, 2.9, 11.6], at: [-4.6, 1.8, 20.4], fov: 44 },
+        { t: 28.5, from: [-5.7, 1.95, 15.6], at: [-2.9, 1.05, 19.8], fov: 48 },
+        { t: 30.6, from: [-5.6, 1.85, 16], at: [-4.3, 1.4, 20.6], fov: 48 },
+        { t: 33.4, from: [-5, 1.75, 17.4], at: [-5, 2, 24], fov: 48 },
       ],
     },
   ],
   /** Where the light and the most detail are. */
   focus: [
-    { t: 5, at: [-6, 0, 24] }, { t: 15, at: [-3, 0, 12] }, { t: 18.5, at: [0, 2, 0] }, { t: 20.5, at: [-2, 0, 10] }, { t: 22, at: [-1.5, 0, 14] }, { t: 26, at: [-3, 0, 17] }, { t: 30, at: [-5, 0, 21] },
+    { t: 5, at: [-6, 0, 24] }, { t: 15, at: [-3, 0, 12] }, { t: 18.5, at: [0, 2, 0] }, { t: 20.5, at: [-2, 0, 10] }, { t: 22, at: [-1.5, 0, 14] }, { t: 26, at: [-3, 0, 17] }, { t: 33.4, at: [-5, 0, 21] },
   ],
 
   /** Sounds. `at` is a place in the world, without it they are everywhere. */
   sounds: [
-    { t: 0.1, name: "dive", volume: 0.9 }, { t: 1.75, name: "feathers", volume: 0.8 },
-    { t: 6.3, name: "wings", volume: 1 },
-    { t: 13.4, name: "village", volume: 0.75 },
-    { t: 15.1, name: "birds", volume: 0.5 },
-    { t: 22.25, name: "land", volume: 1 },
-    { t: 23.3, name: "rope", volume: 0.9 },
-    { t: 23.95, name: "bell", volume: 1.15 },
-    { t: 24.35, name: "birds", volume: 0.45 },
-    { t: 26.6, name: "bar", volume: 1 },
-    { t: 27.9, name: "gate", volume: 1.1 },
+    // One thing at a time, and the music above all
+    { t: 0.1, name: "dive", volume: 0.35 },
+    { t: 6.3, name: "wings", volume: 0.5 },
+    { t: 13.4, name: "village", volume: 0.4 },
+    { t: 15.1, name: "birds", volume: 0.25 },
+    { t: 22.4, name: "land", volume: 0.7 },
+    { t: 23.3, name: "rope", volume: 0.7 },
+    { t: 23.95, name: "bell", volume: 1.1 },
+    { t: 26.65, name: "bar", volume: 0.8 },
+    { t: 29.15, name: "bar", volume: 0.7, rate: 0.82 },
+    { t: 31.1, name: "gate", volume: 1 },
   ],
 
   events: [
@@ -79,12 +89,13 @@ export const SC001 = {
     { from: 23.1, to: 23.45, do: "grasp" },
     { from: 23.45, to: 24, do: "pull" },
     { from: 24.1, to: 25.2, do: "release" },
-    { from: 25.95, to: 26.35, do: "glance" }, { from: 26.75, to: 27.05, do: "unglance" },
-    { from: 26.15, to: 26.7, do: "hands" },
-    { from: 26.7, to: 27.9, do: "lift", soft: false },
-    { from: 27.75, to: 28.1, do: "lean" },
-    { from: 28, to: 30.3, do: "push", soft: false },
-    { from: 29.3, to: 30, do: "sunlight" },
+    { from: 25.8, to: 26.1, do: "glance" }, { from: 26.35, to: 26.6, do: "unglance" },
+    { from: 26.2, to: 26.6, do: "hands" },
+    { from: 26.6, to: 27.05, do: "lift" }, { from: 26.95, to: 28.6, do: "carry", soft: false }, { from: 28.5, to: 29.2, do: "lower" },
+    { from: 29.3, to: 29.8, do: "rise" }, { from: 29.65, to: 31, do: "back" },
+    { from: 30.85, to: 31.2, do: "lean" },
+    { from: 31.1, to: 33.6, do: "push", soft: false },
+    { from: 32.6, to: 33.4, do: "sunlight" },
   ],
   lines: [], // nobody speaks in this sequence
 };

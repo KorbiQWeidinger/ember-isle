@@ -10,9 +10,9 @@ const OUT = 1.05; // m the leaves hang before its middle, and open to the road
 const HINGE = 2.06; // m from the middle
 const WIDE = 1.75; // rad they open
 const BAR = [0.96, 0.5, 0.42];
-/** Where the bar is: across the leaves, or leaning on the post while the gate is open. x, y, z from the gate; tilt: rad. */
-export const BARRED = { x: 0, y: 1.8, z: 0.46, tilt: 0 };
-export const LEANS = { x: -2.35, y: 1.76, z: -1.5, tilt: 1.44 };
+/** Where the bar is: across the leaves, or on the ground beside the gate while that is open. x, y, z from the gate; turn: rad. */
+export const BARRED = { x: 0, y: 1.8, z: 0.46, turn: 0 };
+export const LAID = { x: 3, y: 0.16, z: -1.7, turn: 0.42 };
 
 /** kit: with the pieces of bell-gate.glb. */
 export function createGate(scene, sky, kit, solids) {
@@ -50,7 +50,7 @@ export function createGate(scene, sky, kit, solids) {
 
   const gate = {
     frame, leaves, tower, bell, rope,
-    bar: { ...LEANS },
+    bar: { ...LAID },
     swing: 0, // rad the bell hangs aside
     pull: 0, // m the rope has been drawn down
     /** A place in the bell chamber, in the world. */
@@ -59,9 +59,9 @@ export function createGate(scene, sky, kit, solids) {
     update(open) {
       for (const { leaf, side } of leaves) leaf.rotation.y = Math.PI + side * open * WIDE;
       shut.there = open < 0.5;
-      const { x, y, z, tilt } = gate.bar;
+      const { x, y, z, turn } = gate.bar;
       bar.position.set(GATE.x + x, y, GATE.z + z);
-      bar.rotation.set(0, 0, tilt);
+      bar.rotation.set(0, turn, 0);
       bell.rotation.x = gate.swing;
       const [rx, ry, rz] = TOWER.rope;
       rope.position.set(rx, ry - gate.pull, rz);

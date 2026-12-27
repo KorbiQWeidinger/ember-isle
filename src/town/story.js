@@ -524,8 +524,9 @@ export function createStory(game, leave) {
       leader.speed = 0;
       yield* say("att-12", kol);
       const [other] = wolves.come([[10.2, -11.4]]);
+      other.heading = looksAt(other.pos.x, other.pos.z, kol.pos.x, kol.pos.z); // straight at him, or it runs into the rocks beside its way
       other.run((function* () {
-        while (Math.hypot(other.pos.x - kol.pos.x, other.pos.z - kol.pos.z) > 0.9) {
+        for (let t = 0; t < 2 && Math.hypot(other.pos.x - kol.pos.x, other.pos.z - kol.pos.z) > 0.9; t += other.dt) {
           other.turn(9, looksAt(other.pos.x, other.pos.z, kol.pos.x, kol.pos.z));
           other.speed = 9;
           yield;

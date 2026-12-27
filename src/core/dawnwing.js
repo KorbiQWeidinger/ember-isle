@@ -4,6 +4,9 @@ import { Quaternion, Vector3 } from "./babylon.js";
 import { clamp, lerp, near, smoothstep, wrap } from "./numbers.js";
 import { find, holder } from "./space.js";
 
+/** From the middle of its body down to its soles when it stands, by its size. */
+export const STANDS = 0.422;
+const PLUNGE = -0.62; // rad it points down when it falls
 const PRONE = 1.05; // rad its body leans forwards in flight; the model stands upright
 const JOINTS = ["body", "neck", "head", "crestL", "crestR", "tail", ...["L", "R"].flatMap((s) => ["arm", "fore", "hand", "leg", "foot"].map((part) => part + s)), ...["L", "R"].flatMap((s) => [1, 2, 3].map((i) => `plume${s}${i}`))];
 
@@ -14,6 +17,7 @@ export const sway = (t, seed = 0) => (Math.sin(t + seed * 1.7) + Math.sin(t * 0.
  * model: the root of dawnwing.glb. Returns the bird: `root` is what to place and turn.
  *   effort   0 glides, 1 beats its wings with all its strength      fold   0 to 1, wings drawn in for a dive
  *   flare    0 to 1, brakes before it lands                          perch  0 to 1, stands on its feet with closed wings
+ *   fall     0 to 1, drops like a stone, always in the same pose
  *   gaze     { yaw, pitch }, where it looks, on top of its own small movements. pitch > 0: down
  */
 export function createDawnwing(model) {
@@ -47,7 +51,7 @@ export function createDawnwing(model) {
   const speed = new Vector3();
 
   const bird = {
-    root, effort: 0.3, fold: 0, flare: 0, perch: 0, gaze: { yaw: 0, pitch: 0 },
+    root, effort: 0.3, fold: 0, flare: 0, perch: 0, fall: 0, gaze: { yaw: 0, pitch: 0 },
     /** Down in this moment: the wings push against the air. */
     get stroke() {
       return strength > 0.15 && Math.cos(beat) < 0;
@@ -74,9 +78,9 @@ export function createDawnwing(model) {
       slow.yaw += wrap(goal - slow.yaw) * near(still ? 5 : 7, dt);
       const turning = wrap(slow.yaw - before) / dt;
       const flying = (1 - bird.perch) * (1 - 0.7 * bird.flare);
-      const climb = still ? 0 : Math.atan2(speed.y, Math.max(flat, 0.5));
+      const climb = lerp(still ? 0 : Math.atan2(speed.y, Math.max(flat, 0.5)), PLUNGE, bird.fall);
       slow.pitch += (climb * flying - slow.pitch) * near(6, dt);
-      slow.roll += (clamp(-turning * 0.62, -0.95, 0.95) * flying - slow.roll) * near(3.2, dt);
+      slow.roll += (clamp(-turning * 0.62, -0.95, 0.95) * flying * (1 - bird.fall) - slow.roll) * near(3.2, dt);
       root.position.copyFrom(at);
       Quaternion.RotationYawPitchRollToRef(slow.yaw, -slow.pitch, slow.roll, root.rotationQuaternion);
     },
@@ -123,7 +127,7 @@ export function createDawnwing(model) {
       }
       // The head stays level while the body moves, and looks about in small, quick turns
       const glance = Math.tanh(4 * sway(time * 0.55, 23)) * Math.tanh(3 * sway(time * 0.31, 29));
-      slow.look += (bird.gaze.yaw + glance * lerp(0.22, 0.5, perch) - slow.look) * near(7, dt);
+      slow.look += (bird.gaze.yaw + glance * lerp(0.22, 0.5, perch) * (1 - bird.fall) - slow.look) * near(7, dt);
       slow.nod += (bird.gaze.pitch + 0.08 * sway(time * 0.8, 31) - slow.nod) * near(6, dt);
       const lying = PRONE * air * (1 - 0.62 * flare) ;
       const lift = -0.43 * lying - 0.03 * swing * wave(0.4);

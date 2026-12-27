@@ -1,61 +1,85 @@
-// Korbi's three clouds as something soft: for the flight above them and for the mist in the valley.
-import { bake } from "../boss/pieces.js";
-import { Color3, Material, PBRMaterial } from "../core/babylon.js";
+// Clouds out of Korbi's painted sunrise: single ones cut out of the picture, on plain surfaces that turn to whoever looks.
+// They come up out of the haze far away and melt before one is in them, so none of them ever appears or vanishes.
+import { Color3, CreatePlane, Material, Matrix, PBRMaterial, Vector3 } from "../core/babylon.js";
 import { colour } from "../core/numbers.js";
 import { shade, uniform } from "../core/shade.js";
-import { find } from "../core/space.js";
+import { crowd } from "../core/space.js";
 
-/** Soft at the edge and lit from where the sun stands. half: its measures from the middle, m. */
-function dress(mesh, half, look, { toSun, white, inside, eye, thick, soft }) {
-  const scene = mesh.getScene();
-  mesh.material = Object.assign(new PBRMaterial(mesh.name, scene), {
-    unlit: true, transparencyMode: Material.MATERIAL_ALPHABLEND, disableDepthWrite: true, fogEnabled: false, albedoColor: Color3.White(),
+const [ACROSS, DOWN] = [4, 2]; // clouds in the picture
+export const CLOUDS = ACROSS * DOWN;
+const HIGH = 0.68; // of one, by its width
+
+/**
+ * picture: clouds.webp. look: a region, see regions.js. most: how many. inside, thick: uniforms, 1 when there is nothing but white; how thick they are.
+ * near: from where to where one melts before the eye, m. far: from where to where it comes out of the haze, m.
+ * Returns { mesh, put({ x, y, z, wide, kind, turned, thick }), draw(camera) }: draw sorts whatever was put, from far to near.
+ */
+export function createClouds(scene, picture, look, most, { white, inside = uniform(0), thick = uniform(1), near = [14, 70], far = [380, 620] }) {
+  const sheet = CreatePlane("clouds", { size: 1 }, scene);
+  sheet.material = Object.assign(new PBRMaterial("clouds", scene), {
+    unlit: true, transparencyMode: Material.MATERIAL_ALPHABLEND, disableDepthWrite: true, fogEnabled: false, backFaceCulling: false, albedoColor: Color3.White(),
   });
-  shade(mesh.material, "cloud", {
+  const { tint = 0xffffff, grey = 0 } = look.cloud;
+  shade(sheet.material, "clouds", {
     uniforms: {
-      cloudBright: uniform(colour(look.cloud.bright)), cloudDark: uniform(colour(look.cloud.dark)), cloudEdge: uniform(colour(look.cloud.edge)),
-      cloudFar: uniform(colour(look.mist)), cloudSun: uniform(toSun), cloudEye: eye, cloudWhite: uniform(white), cloudInside: inside, cloudHalf: uniform(half), cloudThick: thick, cloudSoft: uniform(soft),
+      cloudTint: uniform(colour(tint)), cloudGrey: uniform(grey), cloudMist: uniform(colour(look.mist)), cloudWhite: uniform(white), cloudInside: inside, cloudThick: thick,
+      cloudNear: uniform({ x: near[0], y: near[1] }, "vec2"), cloudFar: uniform({ x: far[0], y: far[1] }, "vec2"),
     },
+    pictures: { cloudPicture: { value: picture } },
     vertex: {
-      pars: "varying vec3 cloudNormal; varying vec3 cloudRound; varying vec3 cloudAt;",
-      end: "cloudNormal = mat3(finalWorld) * normal; cloudRound = mat3(finalWorld) * ((position - vec3(0.0, cloudHalf.y * 0.7, 0.0)) / cloudHalf); cloudAt = (finalWorld * vec4(position, 1.0)).xyz;",
+      pars: "varying vec4 cloudAt;",
+      // What stands where the depth of a flat thing would be: which cloud, turned over or not, how thick
+      end: /* glsl */ `{
+        vec3 which = finalWorld[2].xyz;
+        vec2 at = vec2(position.x * which.y + 0.5, position.y + 0.5);
+        cloudAt = vec4((vec2(mod(which.x, ${ACROSS}.0), ${DOWN - 1}.0 - floor(which.x / ${ACROSS}.0)) + at) / vec2(${ACROSS}.0, ${DOWN}.0), which.z, gl_Position.w);
+      }`,
     },
     fragment: {
-      pars: "varying vec3 cloudNormal; varying vec3 cloudRound; varying vec3 cloudAt;",
+      pars: "varying vec4 cloudAt; uniform sampler2D cloudPicture;",
       alpha: /* glsl */ `{
-        vec3 n = normalize(cloudNormal);
-        vec3 toEye = cloudEye - cloudAt;
-        float away = length(toEye);
-        toEye /= away;
-        // Its lumps are seen in the light, its outline melts away
-        float facing = clamp(0.55 * dot(n, toEye) + 0.6 * dot(normalize(cloudRound), toEye), 0.0, 1.0);
-        float up = 0.5 + 0.5 * n.y;
-        float lit = 0.5 + 0.5 * dot(n, cloudSun);
-        vec3 c = mix(cloudDark, cloudBright, smoothstep(0.2, 0.95, up * 0.68 + lit * 0.36));
-        float against = pow(max(dot(-toEye, cloudSun), 0.0), 3.0);
-        c = mix(c, cloudEdge, (0.2 + 0.6 * against) * pow(lit, 1.6) * (0.45 + 0.55 * pow(1.0 - facing, 1.5)));
-        float far = smoothstep(70.0, 460.0, away);
-        c = mix(c, mix(cloudFar, cloudEdge * 1.05, 0.7 * pow(max(dot(-toEye, cloudSun), 0.0), 10.0)), far * 0.85);
+        vec4 painted = texture2D(cloudPicture, cloudAt.xy);
+        float away = cloudAt.w;
+        vec3 c = mix(painted.rgb, vec3(dot(painted.rgb, vec3(0.3, 0.55, 0.15))), cloudGrey) * cloudTint;
+        c = mix(c, cloudMist, 0.6 * smoothstep(cloudFar.x * 0.2, cloudFar.y, away));
         surfaceAlbedo = mix(c, cloudWhite, cloudInside);
-        float soft = max(cloudSoft, smoothstep(110.0, 12.0, away)); // what is close has no edge at all
-        alpha = smoothstep(0.1 + 0.26 * soft, 0.72 + 0.3 * soft, facing) * smoothstep(1.5, 13.0, away) * (1.0 - smoothstep(520.0, 740.0, away)) * cloudThick;
+        alpha = painted.a * cloudAt.z * cloudThick * smoothstep(cloudNear.x, cloudNear.y, away) * (1.0 - smoothstep(cloudFar.x, cloudFar.y, away));
       }`,
     },
   });
-}
-
-/**
- * The flat one, the tower and the puff, not to be seen themselves: [{ mesh, half }]. look: a region, see regions.js. toSun: a direction.
- * white: the colour inside a cloud. inside: uniform, 1 when there is nothing but that. eye: uniform, the camera's place. thick: uniform, 0 to 1. soft: 0 has an outline, 1 has none.
- */
-export function cloudKinds(scene, model, look, { toSun, white, inside, eye, thick = uniform(1), soft = 0 }) {
-  return ["cloud-flat", "cloud-tower", "cloud-puff"].map((name) => {
-    const mesh = bake(scene, { meshes: [find(model, name)] });
-    mesh.name = name;
-    const { minimum, maximum } = mesh.getBoundingInfo();
-    const half = maximum.subtract(minimum).scaleInPlace(0.5);
-    dress(mesh, half, look, { toSun, white, inside, eye, thick, soft });
-    mesh.isVisible = false;
-    return { mesh, half };
-  });
+  const drawn = crowd(sheet, most);
+  const all = Array.from({ length: most }, () => ({ at: new Vector3(), d: 0 }));
+  let n = 0;
+  const [ahead, right, up] = [new Vector3(), new Vector3(), new Vector3()];
+  const matrix = new Matrix();
+  return {
+    mesh: sheet,
+    put(cloud) {
+      if (n === most) return;
+      const one = all[n++];
+      one.at.set(cloud.x, cloud.y, cloud.z);
+      one.cloud = cloud;
+    },
+    draw(camera) {
+      camera.getForwardRay().direction.normalizeToRef(ahead);
+      // Upright however the camera leans, and lying before whoever looks straight down
+      right.set(-ahead.z, 0, ahead.x).normalize();
+      Vector3.CrossToRef(right, ahead, up);
+      for (let i = 0; i < most; i++) all[i].d = i < n ? Vector3.Dot(all[i].at.subtract(camera.position), ahead) : -Infinity;
+      all.sort((a, b) => b.d - a.d);
+      for (const { at, cloud, d } of all) {
+        if (d < near[0]) break;
+        if (d > far[1]) continue;
+        const { wide, kind, turned = 1, thick: much = 1 } = cloud;
+        const high = wide * HIGH;
+        matrix.setRowFromFloats(0, right.x * wide, right.y * wide, right.z * wide, 0);
+        matrix.setRowFromFloats(1, up.x * high, up.y * high, up.z * high, 0);
+        matrix.setRowFromFloats(2, kind, turned, much, 0);
+        matrix.setRowFromFloats(3, at.x, at.y, at.z, 1);
+        drawn.put(matrix);
+      }
+      drawn.flush();
+      n = 0;
+    },
+  };
 }
