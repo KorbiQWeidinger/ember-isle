@@ -33,7 +33,7 @@ export const SC003 = {
     { piece: "map", at: [-2.4, 1.6, -0.75], reach: 1.5, thought: "SC003_THOUGHT_002" },
     { piece: "stones", at: [-0.2, 1.3, -2.35], reach: 1.35, thought: "SC003_THOUGHT_003" },
     { piece: "drawing", at: [-2.4, 1.5, -1.6], reach: 1.4, thought: "SC003_THOUGHT_004", look: { from: [-1.35, 1.6, -1.45], at: [-2.4, 1.5, -1.6] } },
-    { piece: "portrait", at: [0.75, 0.9, -1.9], reach: 1.2, thought: "SC003_THOUGHT_005" },
+    { piece: "portrait", at: [0.85, 0.7, -0.75], reach: 1, thought: "SC003_THOUGHT_005" },
     { piece: "view", at: [-1.25, 1.35, -2.45], stand: [-1.25, -1.75], reach: 0.95, thought: "SC003_THOUGHT_006", look: { from: [-0.98, 1.62, -0.62], at: [-1.3, 1.42, -2.65], parts: 0.8 } },
   ],
   /** Her clothes. on: the piece with them; off: the same without, once she wears them. Until Meshy's rack is there they lie in her chest. */

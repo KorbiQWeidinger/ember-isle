@@ -188,7 +188,7 @@ export function createFirst(game) {
     const k = Math.random();
     const aside = () => (Math.random() - 0.5) * lerp(0.9, 1.5, k);
     const p = up([-1.25 + 2.1 * k + aside(), 1.75 - 1.35 * k + aside() * 0.6, -2.2 + 3 * k + aside() * 0.5]);
-    fx.mote(p, { x: 0.02 + 0.03 * Math.random(), y: -0.012, z: 0.03 * (Math.random() - 0.3) }, 0.006 + 0.005 * Math.random(), 7);
+    fx.mote(p, { x: 0.02 + 0.03 * Math.random(), y: -0.012, z: 0.03 * (Math.random() - 0.3) }, 0.004 + 0.003 * Math.random(), 7);
   }
 
   // ---- Oruun at his table
@@ -214,7 +214,7 @@ export function createFirst(game) {
     old.nod(0.3 * (1 - notices));
     whereIs(her.head, spot).y += 0.05;
     old.look(spot, notices * 0.95);
-    smile += ((far < smiles ? 1 : 0.25 * notices) - smile) * near(2.2, dt);
+    smile += ((far < smiles ? 1 : 0.25 * notices) - smile) * near(3, dt);
     game.smile?.(smile);
   }
 
@@ -268,7 +268,7 @@ export function createFirst(game) {
       words.task("");
       marks.set("task", "");
       // He has looked up and smiles: the camera goes a little nearer to see it, while she may walk on. Here the story goes on with the next assignment
-      cam.show({ from: home.toWorld(-0.95, 1.95, 1.62), at: home.toWorld(-1.5, 0.27, 1.3), rate: 1.1 });
+      cam.show({ from: home.toWorld(-0.6, 1.15, 1.46), at: home.toWorld(-1.5, 0.3, 1.24), rate: 1.6 });
       yield* tell.wait(4);
       cam.show(null);
       marks.set("greeted");
