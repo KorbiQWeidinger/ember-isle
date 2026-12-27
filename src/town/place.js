@@ -78,14 +78,16 @@ function kindle(material, time) {
     },
   });
 }
-/** Water that runs: Meshy's waves rise and fall, and light goes downstream over them. */
-function flow(material, time) {
+/** Water that runs: Meshy's waves rise and fall, and light goes downstream over them. half: x and z of a piece, whose edges dip under the next. */
+function flow(material, time, half) {
   return shade(material, "water", {
-    uniforms: { wind: time },
+    uniforms: { wind: time, streamHalf: uniform(half, "vec2") },
     vertex: {
       pars: "varying vec3 vStream;",
       position: /* glsl */ `{
         vec3 at = world3.xyz + mat3(world0.xyz, world1.xyz, world2.xyz) * positionUpdated;
+        vec2 edge = abs(position.xz) / streamHalf;
+        positionUpdated.y -= 0.3 * smoothstep(0.62, 1.0, max(edge.x, edge.y));
         positionUpdated.y += 0.05 * sin(at.x * 1.7 - at.z * 1.1 - wind * 2.1) + 0.035 * sin(at.x * 0.9 + at.z * 2.3 - wind * 2.9);
         vStream = at;
       }`,
@@ -175,7 +177,8 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   // What lies out of doors gets snow. One material for each sheet
   for (const material of new Set([...BUILT, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
-  flow(stream.material, woods.time);
+  const { x, z } = stream.getBoundingInfo().boundingBox.maximum;
+  flow(stream.material, woods.time, { x, y: z });
   createSky(scene, {
     from: [-37, -3, -37], size: [74, 18, 74], step: [0.6, 0.75],
     height: (x, z) => solids.below(x, 45, z, 60, GROUND | WALL | VIEW),

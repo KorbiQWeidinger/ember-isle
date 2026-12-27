@@ -5,6 +5,7 @@ import { CRYSTAL, GATE, HOUSES, RIDGE, WALL } from "./plan.js";
 
 const { hypot, atan2, sin, cos, PI, max } = Math;
 const RIM = 0.25; // m the cliffs stand out from the edge one can walk to
+const WATERS = 1.3; // how much larger each piece of water is than its place
 const BRIDGES = [[2.2, -7.9], [2, 8]]; // where the stream goes in and out under the square
 
 /** Rock that stands out of the slopes around the town: { x, z, turn: where it faces, wide, high, piece }. */
@@ -139,7 +140,7 @@ export function planGorge(size) {
   for (const [x, z] of BRIDGES) put("bridge", x, WATER - 0.6, z, z < 0 ? PI : 0, [1, (square.y + 0.9 - WATER + 0.6) / size.bridge.y, 1]);
   for (const side of [-1, 1]) put("banner", BRIDGES[1][0] + side * 2.7, square.y - 1.05, BRIDGES[1][1] + size.bridge.z / 2 + 0.05, 0, 1.15);
 
-  // ---- Water
+  // ---- Water: every piece dips under its neighbours at its edges, see flow() in place.js
   for (let i = 1; i < STREAM.length; i++) {
     const [[ax, az], [bx, bz]] = [STREAM[i - 1], STREAM[i]];
     const long = hypot(bx - ax, bz - az);
@@ -150,7 +151,7 @@ export function planGorge(size) {
       for (const row of [-1.5, -0.5, 0.5, 1.5]) { // side by side, each a little further, so that the waves don't stand in line
         const along = long * m + ((row + 1.5) % 3) * 0.9 - 0.9;
         const aside = row * size.stream.z * 0.95;
-        put("stream", ax + ux * along - uz * aside, WATER - Math.abs(row) * 0.03, az + uz * along + ux * aside, atan2(ux, uz) - PI / 2, [long / n / size.stream.x + 0.12, 1, 1]);
+        put("stream", ax + ux * along - uz * aside, WATER - Math.abs(row) * 0.03, az + uz * along + ux * aside, atan2(ux, uz) - PI / 2, [(long / n / size.stream.x) * WATERS, 1, WATERS]);
       }
     }
   }

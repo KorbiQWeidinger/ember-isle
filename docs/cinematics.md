@@ -24,7 +24,7 @@ Everything an event leaves behind also happens when it is skipped. Holding the b
 ## Rules
 
 - One calm sound at a time, the music above all (Korbi on the first version: "too many overlapping noises").
-- Hands hold what is carried and let go only when it lies (`src/core/reach.js`: hands and feet reach for a point). Feet are measured, not guessed: `STANDS` in `src/core/dawnwing.js` is the soles, not the tail.
+- Hands hold what is carried and let go only when it lies (`src/core/reach.js`: `createHold` brings palm, wrist and fingers to a thing, `createSteps` takes real steps in any direction). Feet are measured, not guessed: `STANDS` in `src/core/dawnwing.js` is the soles, not the tail.
 - Look at every sequence wide and upright.
 
 ## Sequence 001, The Dawnwing and the Morning Bell
