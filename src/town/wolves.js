@@ -3,7 +3,9 @@ import { createActor } from "../boss/actor.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { createFoe, rand } from "../boss/foe.js";
 import { createSkin } from "../boss/skin.js";
+import { Vector3 } from "../core/babylon.js";
 import { twin } from "../core/shade.js";
+import { seenFrom } from "../core/space.js";
 import { GATE } from "./plan.js";
 
 const JUMPERS = 2; // at the same time
@@ -12,7 +14,7 @@ const WOODS = { x: GATE.x, z: 43 }; // where they run to
 
 /** another(): one more wolf, see copy() in stage.js, with idle, walk, run, leap, alert, howl. white: the picture of the leader's fur. Returns the pack and its big white leader. */
 export function createWolves(game, { light }, another, white) {
-  const { player, fx, sound, hazards, place } = game;
+  const { player, fx, sound, hazards, place, camera } = game;
   const all = [];
   /** How many jump right now. Counted, not kept: a scene may stop a wolf in the middle of its jump. */
   const jumping = () => all.filter((wolf) => wolf.alive && wolf.jumps).length;
@@ -74,11 +76,17 @@ export function createWolves(game, { light }, another, white) {
         foe.run(away());
       },
     }), { melts: 3, seen: 9 }); // the ember in her thaws a wolf at one touch of the fox. m from which the camera turns to it
+    const seenAt = new Vector3();
+    const inSight = () => {
+      seenFrom(camera, foe.pos.x, foe.pos.y, foe.pos.z, seenAt);
+      return seenAt.length() < 45 && -seenAt.z > Math.abs(seenAt.x) * 0.6;
+    };
     /** Shakes itself, and runs for the gate and the woods. */
     function* away() {
       foe.speed = 0;
       yield* foe.wait(1.1);
-      for (let t = 0; t < 9; t += foe.dt) {
+      // Never before her eyes: it is gone once she looks elsewhere, or once the woods hide it
+      for (let t = 0; t < 5 || (t < 40 && inSight()); t += foe.dt) {
         const to = place.next(foe.pos, WOODS);
         foe.turn(5, Math.atan2(to.x - foe.pos.x, to.z - foe.pos.z));
         foe.speed += (6.5 - foe.speed) * Math.min(1, foe.dt * 3);

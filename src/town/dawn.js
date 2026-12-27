@@ -6,6 +6,7 @@ import { createBackdrop } from "../core/backdrop.js";
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
 import { curve } from "../core/cinema.js";
 import { createDawnwing, STANDS, sway } from "../core/dawnwing.js";
+import { strew } from "../core/detail.js";
 import { lerp, rad, smoothstep, wrap } from "../core/numbers.js";
 import { createLook, createReach, LEGS } from "../core/reach.js";
 import { shade, uniform } from "../core/shade.js";
@@ -73,19 +74,19 @@ export function createDawn(stage, game, models, guard, sequence) {
     land.sideOrientation = ground.mesh.sideOrientation;
     land.alwaysSelectAsActiveMesh = true;
   }
+  const forests = [];
   for (const [kind, much] of [["conifer", 2100], ["golden", 420], ["maple", 260]]) {
     const levels = woods.kit[kind];
-    const trees = crowd(sibling(levels[levels.length - 1]), much);
-    for (let i = 0, n = 0; i < much * 6 && n < much; i++) {
+    const spots = [];
+    for (let i = 0; i < much * 6 && spots.length < much; i++) {
       const r = lerp(84, 520, chance(i, 1) ** 1.3);
       const a = chance(i, 2) * 2 * Math.PI;
       const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
       const thick = Math.sin(x * 0.03 + Math.sin(z * 0.021) * 2) + Math.sin(z * 0.037 + 1.3);
       if (thick < lerp(-1.4, 0.1, chance(i, 3)) || (Math.max(Math.abs(x), Math.abs(z)) < 84) || offStream(x, z) < 7 || (z > 0 && Math.abs(x - GATE.x) < 7)) continue;
-      trees.put(matrixOf(x, hills(x, z) - 0.3, z, chance(i, 4) * 6.28, lerp(0.9, 1.7, chance(i, 5))));
-      n++;
+      spots.push(matrixOf(x, hills(x, z) - 0.3, z, chance(i, 4) * 6.28, lerp(0.9, 1.7, chance(i, 5))));
     }
-    trees.flush();
+    forests.push(place.strewn.add(strew([{ mesh: levels.at(-1), from: 0 }], spots, { offs: [0.05, 0.12, 0.3] })));
   }
 
   // ---- Korbi's sunrise all around, and his mountains before it
@@ -306,7 +307,7 @@ export function createDawn(stage, game, models, guard, sequence) {
 
   const title = createTitle(camera, models.letters.root);
   const added = [...scene.meshes, ...scene.lights, ...scene.transformNodes].filter((one) => !before.has(one));
-  const kept = { guard: people.find("jory"), sees: woods.sees, far: camera.maxZ };
+  const kept = { guard: people.find("jory"), far: camera.maxZ };
   const villagers = [["town-2", -4.4, 5.6], ["town-1", 6.4, 3.8]];
 
   const dawn = {
@@ -315,7 +316,8 @@ export function createDawn(stage, game, models, guard, sequence) {
       stage() {
         place.dawn = true;
         place.ring.setEnabled(false);
-        [woods.sees, camera.maxZ] = [620, 1700];
+        woods.seen(620);
+        camera.maxZ = 1700;
         ground.clouded.value = 0.42;
         kept.guard.gone = true;
         people.blind = people.quiet = true;
@@ -351,7 +353,9 @@ export function createDawn(stage, game, models, guard, sequence) {
     end() {
       place.dawn = false;
       place.ring.setEnabled(true);
-      [woods.sees, camera.maxZ] = [kept.sees, kept.far];
+      woods.seen();
+      camera.maxZ = kept.far;
+      for (const forest of forests) place.strewn.remove(forest);
       ground.clouded.value = 0;
       kept.guard.gone = false;
       people.blind = people.quiet = false;

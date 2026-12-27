@@ -55,7 +55,7 @@ export function createHouses(light, kit, solids) {
     house.mesh.position.set(x, y, z);
     house.mesh.rotation.y = angle;
     house.high = house.mesh.getBoundingInfo().maximum.y;
-    light.shade([house.mesh]);
+    light.shade([house.mesh], { stands: true });
     solids.model(kit[model][0], [matrixOf(x, y, z, angle)]);
     const plan = ROOMS[id];
     if (!plan) return house;

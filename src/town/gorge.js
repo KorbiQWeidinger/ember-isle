@@ -39,14 +39,14 @@ function random(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** piece -> [[x, y, z, turn, size or [x, y, z]]], y as it is. "far" after its name: it stands on the slopes and throws no shadow. size: piece -> its measures { x, y, z }. */
+/** piece -> [[x, y, z, turn, size or [x, y, z]]], y as it is. size: piece -> its measures { x, y, z }. */
 export function planGorge(size) {
   const rnd = random(812);
   const out = {};
   const put = (piece, ...spot) => (out[piece] ??= []).push(spot);
   /** A rock face as high as it has to be: several rows, the lower ones further out. */
   const stack = (piece, x, top, z, turn, wide, high) => {
-    const { x: broad, y: tall } = size[piece.split(" ")[0]];
+    const { x: broad, y: tall } = size[piece];
     const rows = Math.max(1, Math.round(high / (tall * wide * 1.35)));
     for (let i = 0; i < rows; i++) {
       const out = i * 0.32;
@@ -99,12 +99,12 @@ export function planGorge(size) {
       const back = landAt(px - sin(turn) * 1.2, pz - cos(turn) * 1.2);
       const size1 = (wide / parts / size[piece].x) * 1.35;
       const tall = high * (1 - 0.3 * Math.abs(aside / wide)) * (0.85 + rnd() * 0.3);
-      put(`${piece} far`, px, back + tall * 0.45, pz, turn + (rnd() - 0.5) * 0.5, [size1, (tall * 1.5) / size[piece].y, size1]);
+      put(piece, px, back + tall * 0.45, pz, turn + (rnd() - 0.5) * 0.5, [size1, (tall * 1.5) / size[piece].y, size1]);
     }
     for (let i = 0; i < 2; i++) {
       const aside = (rnd() - 0.5) * wide;
       const [px, pz] = [x + cos(turn) * aside + sin(turn) * 1.5, z - sin(turn) * aside + cos(turn) * 1.5];
-      put("boulders far", px, landAt(px, pz) - 0.3, pz, rnd() * PI * 2, 0.6 + rnd() * 0.7);
+      put("boulders", px, landAt(px, pz) - 0.3, pz, rnd() * PI * 2, 0.6 + rnd() * 0.7);
     }
   }
 
@@ -112,7 +112,7 @@ export function planGorge(size) {
   for (let i = -8; i <= 8; i++) {
     const [x, z] = [RIDGE.x + i * 3.6, RIDGE.z + 0.5 - Math.abs(i) * 0.35 + (i ? rnd() - 0.5 : 0)];
     const top = RIDGE.y - 0.35 - (i ? 0.3 + Math.abs(i) * 0.45 + rnd() * 1.2 : 0);
-    stack("cliff-long far", x, top, z, (rnd() - 0.5) * 0.3, 5 / size["cliff-long"].x, Math.max(2, top - landAt(x, z + 3) + 1));
+    stack("cliff-long", x, top, z, (rnd() - 0.5) * 0.3, 5 / size["cliff-long"].x, Math.max(2, top - landAt(x, z + 3) + 1));
   }
 
   // ---- Stairs: Meshy's flight goes up towards -z

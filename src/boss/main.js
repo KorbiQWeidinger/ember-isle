@@ -14,7 +14,7 @@ import { createRival } from "./rival.js";
 import { createSound } from "./sound.js";
 import { SCENERY, createStory } from "./story.js";
 
-const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 } });
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03, place: { middle: [0, 2, -2], half: 36 } } });
 const { stock } = stage;
 
 /** What only one part of the fight needs, by file. */

@@ -1,17 +1,16 @@
 // Trees, stones and tufts of grass. Every kind is one model in up to three levels of detail, chosen by distance.
-import { Vector3 } from "../core/babylon.js";
+import { strew } from "../core/detail.js";
 import { colour } from "../core/numbers.js";
 import { shade, uniform } from "../core/shade.js";
-import { crowd, eyeAxis, matrixOf, sibling } from "../core/space.js";
+import { many, matrixOf, sibling } from "../core/space.js";
 import { inCrag, onStairs, planCrags } from "./gorge.js";
 import { topAt, offGround, offStream, STREAM } from "./levels.js";
 import { GATE, RIDGE } from "./plan.js";
 
-const NEAR = 11; // m with every leaf
-const FAR = 32;
-const CLOSE = [4, 10]; // the same two for grass and flowers
-const CASTING = 17; // m around her within which things throw a shadow
-const EVERY = 0.2; // s between two choices of detail
+const FROM = [0, 6, 20]; // m from which a tree's levels of detail are enough
+const CLOSE = [0, 3.5, 10]; // the same for grass and flowers
+const SEEN = 130; // m, how far away a tree is still drawn
+const SHADOWS = 44; // m from the middle within which they throw a shadow
 
 /** The same woods every time. */
 function random(seed) {
@@ -107,63 +106,46 @@ export function outdoors(material, wind, snow) {
   });
 }
 
-/** kit: piece -> its levels of detail, the finest first. free(x, z, y): no rock lies there. */
-export function createWoods(scene, light, kit, ground, houses, free) {
+/** kit: piece -> its levels of detail, the finest first. strewn: from detail.js. free(x, z, y): no rock lies there. */
+export function createWoods(light, strewn, kit, ground, houses, free) {
   const time = uniform(0);
   const items = planWoods().filter(({ x, z }) => free(x, z, topAt(x, z)));
   const tints = { maple: [0xffffff, 0xffe0c8, 0xf0d0d0], golden: [0xffffff, 0xffd8a8, 0xffc498], conifer: [0xffffff, 0xd8e8d0, 0xc4dcea], bush: [0xffffff, 0xffe0c0] };
   const kinds = new Map();
   for (const item of [...items, ...plants(ground, items, houses).filter(({ x, z }) => free(x, z, topAt(x, z)))]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
 
-  const sets = [];
+  const trees = []; // all but the small plants
   for (const [kind, list] of kinds) {
     const levels = kit[kind];
     const small = levels[0].material.name.includes("plants");
-    const make = (level) => crowd(sibling(level), list.length, kind in tints);
-    const seen = levels.map((level) => make(level));
-    for (const { mesh } of seen) mesh.receiveShadows = true;
-    const spots = list.map((item) => {
-      const at = matrixOf(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z, item.turn, item.size);
-      const shades = tints[item.kind];
-      return { item, at, tint: shades && colour(shades[Math.floor(item.turn * 97) % shades.length]).toColor4() };
+    const places = list.map((item) => matrixOf(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z, item.turn, item.size));
+    const shades = tints[kind];
+    const plants = strew(levels.map((mesh, i) => ({ mesh, from: (small ? CLOSE : FROM)[i] })), places, {
+      tints: shades && list.map((item) => colour(shades[Math.floor(item.turn * 97) % shades.length]).toColor4()),
+      most: small ? 34 : SEEN,
     });
-    // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
-    let caster = null;
-    if (!small) {
-      caster = make(levels[min(1, levels.length - 1)]);
-      caster.mesh.layerMask = 0;
-      light.shade([caster.mesh], { catches: false });
-    }
-    sets.push({ levels: seen, spots, caster, small });
+    strewn.add(plants);
+    if (!small) trees.push(plants);
+    light.shade(plants.meshes, { throws: false });
+    if (kind === "leaves") continue; // they lie flat
+    const near = places.filter((_, i) => abs(list[i].x) < SHADOWS && abs(list[i].z) < SHADOWS);
+    if (!near.length) continue;
+    const caster = many(sibling(levels[min(small ? 2 : 1, levels.length - 1)]), near);
+    caster.layerMask = 0; // what throws a shadow is not always in the picture
+    light.shade([caster], { catches: false, stands: true });
   }
   for (const material of new Set([...kinds.keys()].map((kind) => kit[kind][0].material))) outdoors(material, time, ground.snow);
 
-  const view = new Vector3();
-  let wait = 0;
   return {
     items,
     kit, // piece -> its levels of detail
     time,
-    sees: 130, // m, how far away a tree is still drawn
-    update(dt, camera, her) {
+    /** From how far away trees are seen, m. None: as always in the game. */
+    seen(far = SEEN) {
+      for (const one of trees) one.most = far;
+    },
+    update(dt) {
       time.value = (time.value + dt) % 1000;
-      wait -= dt;
-      if (wait > 0) return;
-      wait = EVERY;
-      eyeAxis(camera, 2, view).negateInPlace();
-      for (const { levels, spots, caster, small } of sets) {
-        const [near, middle] = small ? CLOSE : [NEAR, FAR];
-        for (const { item, at, tint } of spots) {
-          const [dx, dz] = [item.x - camera.position.x, item.z - camera.position.z];
-          const far = hypot(dx, dz);
-          if (caster && hypot(item.x - her.x, item.z - her.z) < CASTING) caster.put(at);
-          if (small ? far > 30 : far > this.sees) continue;
-          if (far > 9 && dx * view.x + dz * view.z < far * 0.25) continue; // behind the camera
-          levels[min(levels.length - 1, far < near ? 0 : far < middle ? 1 : 2)].put(at, tint);
-        }
-        for (const level of levels) level.flush();
-        caster?.flush();
-      }
     },
   };
 }
