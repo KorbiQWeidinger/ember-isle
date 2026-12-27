@@ -1,0 +1,4 @@
+/* While a button is held to skip, a small ember fills. */
+#skip { --held: 0; position: fixed; right: max(26px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 9; width: 30px; height: 33px; background: url("/menu/gem.webp") center / contain no-repeat; opacity: 0; filter: brightness(calc(0.35 + 0.9 * var(--held))); transform: scale(calc(0.8 + 0.3 * var(--held))); transition: opacity 0.2s; pointer-events: none; }
+#skip.on { opacity: 1; }
+#subtitle { position: fixed; inset: auto 8% max(7vh, env(safe-area-inset-bottom)); z-index: 9; margin: 0; text-align: center; font-size: clamp(17px, 2.6vh, 26px); line-height: 1.35; color: #fffaf0; text-shadow: 0 1px 3px #000c, 0 0 14px #0008; pointer-events: none; }

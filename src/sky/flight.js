@@ -4,57 +4,20 @@ import { DIVES } from "./dives.js";
 import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp.js";
 import { bake } from "../boss/pieces.js";
 import { createBackdrop } from "../core/backdrop.js";
-import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Material, Matrix, PBRMaterial, Quaternion, Scene, TargetCamera, Texture, Vector3 } from "../core/babylon.js";
+import { Color3, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Matrix, Quaternion, Scene, TargetCamera, Texture, Vector3 } from "../core/babylon.js";
 import { createDawnwing, sway } from "../core/dawnwing.js";
 import { loadModel } from "../core/models.js";
 import { clamp, colour, lerp, near, rad, smoothstep } from "../core/numbers.js";
 import { shade, uniform } from "../core/shade.js";
 import { crowd, find, sibling } from "../core/space.js";
 import { REGIONS } from "./regions.js";
+import { cloudKinds } from "./clouds.js";
 import { createTitle } from "./title.js";
 
 const SUN = rad(-14); // where it stands, to the right of the way ahead
 const SUNRISE = Math.PI; // where the sun is in the painted picture
 const DECK = -36; // m: how far below the bird the clouds lie
 const SPEED = 12; // m/s
-
-/** One of the three clouds, soft at the edge and lit from where the sun stands. half: its measures from the middle, m. */
-function dress(mesh, half, look, { toSun, white, inside, eye }) {
-  const scene = mesh.getScene();
-  mesh.material = Object.assign(new PBRMaterial(mesh.name, scene), {
-    unlit: true, transparencyMode: Material.MATERIAL_ALPHABLEND, disableDepthWrite: true, fogEnabled: false, albedoColor: Color3.White(),
-  });
-  shade(mesh.material, "cloud", {
-    uniforms: {
-      cloudBright: uniform(colour(look.cloud.bright)), cloudDark: uniform(colour(look.cloud.dark)), cloudEdge: uniform(colour(look.cloud.edge)),
-      cloudFar: uniform(colour(look.mist)), cloudSun: uniform(toSun), cloudEye: eye, cloudWhite: uniform(white), cloudInside: inside, cloudHalf: uniform(half),
-    },
-    vertex: {
-      pars: "varying vec3 cloudNormal; varying vec3 cloudRound; varying vec3 cloudAt;",
-      end: "cloudNormal = mat3(finalWorld) * normal; cloudRound = mat3(finalWorld) * ((position - vec3(0.0, cloudHalf.y * 0.7, 0.0)) / cloudHalf); cloudAt = (finalWorld * vec4(position, 1.0)).xyz;",
-    },
-    fragment: {
-      pars: "varying vec3 cloudNormal; varying vec3 cloudRound; varying vec3 cloudAt;",
-      alpha: /* glsl */ `{
-        vec3 n = normalize(cloudNormal);
-        vec3 toEye = cloudEye - cloudAt;
-        float away = length(toEye);
-        toEye /= away;
-        // Its lumps are seen in the light, its outline melts away
-        float facing = clamp(0.55 * dot(n, toEye) + 0.6 * dot(normalize(cloudRound), toEye), 0.0, 1.0);
-        float up = 0.5 + 0.5 * n.y;
-        float lit = 0.5 + 0.5 * dot(n, cloudSun);
-        vec3 c = mix(cloudDark, cloudBright, smoothstep(0.2, 0.95, up * 0.68 + lit * 0.36));
-        float against = pow(max(dot(-toEye, cloudSun), 0.0), 3.0);
-        c = mix(c, cloudEdge, (0.2 + 0.6 * against) * pow(lit, 1.6) * (0.45 + 0.55 * pow(1.0 - facing, 1.5)));
-        float far = smoothstep(70.0, 460.0, away);
-        c = mix(c, mix(cloudFar, cloudEdge * 1.05, 0.7 * pow(max(dot(-toEye, cloudSun), 0.0), 10.0)), far * 0.85);
-        surfaceAlbedo = mix(c, cloudWhite, cloudInside);
-        alpha = smoothstep(0.1, 0.72, facing) * smoothstep(1.5, 13.0, away) * (1.0 - smoothstep(520.0, 740.0, away));
-      }`,
-    },
-  });
-}
 
 /** canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. */
 export async function createFlight(canvas, { files, region = "dawn", seed = 0 }) {
@@ -111,15 +74,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
 
   // The three clouds, each in layers from far to near: only what lies in one layer is sorted by itself
   const eye = uniform(new Vector3());
-  const kinds = ["cloud-flat", "cloud-tower", "cloud-puff"].map((name) => {
-    const mesh = bake(scene, { meshes: [find(clouded.rootNodes[0], name)] });
-    mesh.name = name;
-    const { minimum, maximum } = mesh.getBoundingInfo();
-    const half = maximum.subtract(minimum).scaleInPlace(0.5);
-    dress(mesh, half, look, { toSun, white, inside, eye });
-    mesh.isVisible = false;
-    return { mesh, half };
-  });
+  const kinds = cloudKinds(scene, clouded.rootNodes[0], look, { toSun, white, inside, eye });
 
   // ---- Where the clouds are: a near field and a far one, that come round again far behind what one can see
   const chance = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7 + seed) * 43758.5453; return x - Math.floor(x); };
@@ -134,7 +89,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     const [across, along] = [Math.round(wide / cell), Math.round(long / cell)];
     for (let i = 0; i < across * along; i++) {
       const n = clouds.length;
-      const size = big * cell * lerp(1.15, 2.1, chance(n, 1) ** 1.6);
+      const size = big * cell * lerp(0.7, 2.5, chance(n, 1) ** 1.8);
       const kind = chance(n, 9) < 0.45 ? 0 : chance(n, 9) < 0.62 ? 1 : 2;
       const tall = size * [0.4, 0.62, 0.55][kind] * lerp(0.8, 1.2, chance(n, 6));
       add(kind, size, tall, { x: ((i % across) + 0.5 + 0.8 * (chance(n, 2) - 0.5)) * cell - wide / 2, z: (Math.floor(i / across) + chance(n, 3)) * cell, long, from, y: DECK - 8 + y + high * (chance(n, 4) - 0.6) - 0.6 * tall });
@@ -165,13 +120,13 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = colour(look.mist).toGammaSpace();
   [scene.fogStart, scene.fogEnd] = [60, 1000];
-  const PEAKS = [["peak-c", -330, 0, 180, 0.4], ["peak-a", 250, 170, 170, 2.8], ["peak-b", -190, 380, 160, 1.2], ["peak-d", 420, 520, 150, 4], ["peak-c", 210, 690, 150, 3.4], ["peak-a", -400, 820, 190, 5.4], ["peak-b", 330, 930, 170, 0.2]];
+  const PEAKS = [["peak-c", -330, 0, 230, 0.4], ["peak-a", 250, 170, 220, 2.8], ["peak-b", -190, 380, 205, 1.2], ["peak-d", 420, 520, 195, 4], ["peak-c", 210, 690, 195, 3.4], ["peak-a", -400, 820, 240, 5.4], ["peak-b", 330, 930, 215, 0.2]];
   const LONG = 1080; // m until they come round again
   const summits = PEAKS.map(([name, x, z, high, turn]) => {
     const mesh = bake(scene, { meshes: [find(rocks.rootNodes[0], name)] });
     mesh.scaling.setAll(high);
     mesh.rotation.y = turn;
-    mesh.position.set(x, DECK - high * 0.55, 0);
+    mesh.position.set(x, DECK - high * 0.72, 0);
     mesh.alwaysSelectAsActiveMesh = true;
     return { mesh, z };
   });
@@ -217,14 +172,18 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     bird.update(dt);
   }
 
+  const title = letters && createTitle(camera, letters.rootNodes[0]);
+  if (title) title.shown = 1;
+  let named = true;
   const [behind, calm] = [{ x: 0 }, { x: 0, y: 0 }];
   function film(dt) {
+    const under = title?.shown ?? 0; // while the name stands above it, the bird is closer
     // It swings slowly round behind the bird: from high above its back to beside a wing, close and far
     const k = dive ? smoothstep(dive.time, 0, dive.fold + 0.4) : 0;
     const tall = engine.getAspectRatio(camera) < 1;
     camera.fov = rad(tall ? 56 : 42) + 0.16 * (dive ? smoothstep(dive.time, dive.fold, dive.white) : 0);
     const round = lerp(0.42 * sway(time * 0.19, 12), 0.06, k);
-    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1);
+    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1) * lerp(1, 0.72, under);
     const down = dive ? smoothstep(dive.time, dive.fold, dive.fold + 1.3) : 0;
     const high = lerp(0.95 + 0.38 * sway(time * 0.17, 18), lerp(1.5, 2.3, down), k);
     behind.x = Math.sin(round) * dist;
@@ -233,7 +192,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     calm.x += (here.x - calm.x) * lag;
     calm.y += (here.y + depth - calm.y) * (first ? 1 : near(6, dt));
     camera.position.set(calm.x * 0.94 + behind.x, calm.y - depth + high + Math.min(sink * 0.022, 0.9), way - Math.cos(round) * lerp(dist, 1.5, down) - 0.04 * (pace - SPEED));
-    aim.set(here.x - behind.x * lerp(0.8, 0.5, k), here.y + lerp(0.12, -0.3, k), way + lerp(4.2, 0.5, down));
+    aim.set(here.x - behind.x * lerp(0.8, 0.5, k), here.y + lerp(0.12, -0.3, k) - 0.34 * under, way + lerp(4.2, 0.5, down));
     seen.x += (aim.x - seen.x) * (first ? 1 : near(5, dt));
     seen.y += (aim.y + depth - seen.y) * (first ? 1 : near(7, dt));
     camera.setTarget(goal.set(seen.x, seen.y - depth, aim.z));
@@ -265,10 +224,6 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     }
     for (const { drawn } of layers) for (const one of drawn) one.flush();
   }
-
-  const title = letters && createTitle(camera, letters.rootNodes[0]);
-  if (title) title.shown = 1;
-  let named = true;
 
   const flight = {
     engine, scene, bird, camera, white: look.white,

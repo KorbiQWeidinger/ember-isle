@@ -124,6 +124,7 @@ export function createCamera(camera, place) {
 
   let placed = false;
   const follow = {
+    film: null, // while a sequence leads the camera, see cinema.js: called with dt instead of all below
     get yaw() {
       return yaw;
     },
@@ -163,6 +164,7 @@ export function createCamera(camera, place) {
     },
     /** foes: those she can fight now. partner: { pos } of whom she talks to, or null. */
     update(dt, { player, foes = [], partner = null, input }) {
+      if (follow.film) return follow.film(dt);
       if (!placed) follow.place(player);
       time += dt;
       const room = place.houses?.inside;

@@ -142,7 +142,9 @@ export function createWoods(scene, light, kit, ground, houses, free) {
   let wait = 0;
   return {
     items,
+    kit, // piece -> its levels of detail
     time,
+    sees: 130, // m, how far away a tree is still drawn
     update(dt, camera, her) {
       time.value = (time.value + dt) % 1000;
       wait -= dt;
@@ -155,7 +157,7 @@ export function createWoods(scene, light, kit, ground, houses, free) {
           const [dx, dz] = [item.x - camera.position.x, item.z - camera.position.z];
           const far = hypot(dx, dz);
           if (caster && hypot(item.x - her.x, item.z - her.z) < CASTING) caster.put(at);
-          if (small ? far > 30 : far > 130) continue;
+          if (small ? far > 30 : far > this.sees) continue;
           if (far > 9 && dx * view.x + dz * view.z < far * 0.25) continue; // behind the camera
           levels[min(levels.length - 1, far < near ? 0 : far < middle ? 1 : 2)].put(at, tint);
         }

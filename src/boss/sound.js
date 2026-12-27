@@ -127,6 +127,26 @@ export function createSound(camera, ctx = new AudioContext()) {
       source.connect(gain).connect(pan).connect(effects);
       source.start();
     },
+    /** One piece of music from this second on, for a sequence that is cut to it. Returns { time, fade(seconds) }, time being where it is, or null while nothing can be heard. */
+    cue(name, from = 0, volume = 1) {
+      const buffer = ready(name);
+      if (!buffer || ctx.state !== "running" || from >= buffer.duration) return null;
+      const source = new AudioBufferSourceNode(ctx, { buffer });
+      const gain = new GainNode(ctx, { gain: 0 });
+      source.connect(gain).connect(tone);
+      const begun = ctx.currentTime - from;
+      gain.gain.setTargetAtTime(volume, ctx.currentTime, from > 0.5 ? 0.15 : 0.01);
+      source.start(0, Math.max(0, from));
+      return {
+        get time() {
+          return ctx.currentTime - begun;
+        },
+        fade(seconds) {
+          fade(gain.gain, 0, seconds);
+          source.stop(ctx.currentTime + seconds * 1.5);
+        },
+      };
+    },
     /** A spoken line. Returns the s it takes; the music steps back for it. */
     say(name, who = name.split("-")[1]) {
       const buffer = ready(name);

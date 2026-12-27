@@ -32,6 +32,8 @@ layMenu();
  *   update(dt, real): everybody else                         after(real): when the camera stands
  *   shade(): darkness on top of the story's, 0 to 1          wind(): how loud, 0 to 1
  *   fires(): audible fires with positions, strengths and ranges, or the fight bowls
+ *   focus(): the place that has the light and the most detail, where it is not hers
+ *   filming(): a sequence runs, and there is no menu
  *   rests(): sets of pictures that may go while the menu is open
  */
 export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold }) {
@@ -40,11 +42,11 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   const fx = createEffects(scene, pieces, light);
   if (place.floor) fx.pieces.floor = (x, z) => place.floor(x, z);
   const keep = inspect ? null : keeper(name);
-  const veil = { dark, shown: -1 };
+  const veil = { dark, tint: "", shown: -1 }; // tint: another colour than the dark one, as CSS writes it
   let standstill = 0; // s of near standstill at the moment of a hit
   const part = {
     foe: () => null, foes: () => [], solid: () => undefined, partner: () => null, yaw: () => undefined, before() {}, update() {}, after() {}, shade: () => 0,
-    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [],
+    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [], focus: () => player.pos, filming: () => false,
   };
   const things = !armed ? null : createThings({
     stage, belt, models, fx, sound, place,
@@ -127,7 +129,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   $("ember").addEventListener("click", pause);
   let running = false;
   /** Nobody looks at the page. While it is still loading, the menu waits until the game is there. */
-  const leaves = () => running && document.hidden && !inspect && pause();
+  const leaves = () => running && document.hidden && !inspect && !part.filming() && pause();
   document.addEventListener("visibilitychange", leaves);
 
   const game = {
@@ -146,9 +148,9 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       cast.hero.hold(hand, here(hand));
       if (!things) player.hold(hand, Math.max(1, belt.strength(hand)));
       if (menu.open) return menu.update(real, wishes);
-      if (wishes.pause) return pause();
+      if (wishes.pause && !part.filming()) return pause();
       things?.update(real, wishes, { player, foe, able: () => Boolean(whereSheIs()) });
-      $("ember").classList.toggle("on", input.device === "touch");
+      $("ember").classList.toggle("on", input.device === "touch" && !part.filming());
       $("ember").classList.toggle("fight", Boolean(foe?.alive) || ring.open);
       const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1);
       standstill -= real;
@@ -164,7 +166,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       fx.update(dt);
       cam.update(real, { player, foes: part.foes(), partner: part.partner(), input: wishes });
       part.after(real);
-      place.update(dt, camera, player.pos, fx.pieces);
+      place.update(dt, camera, part.focus(), fx.pieces);
       fx.pieces.flush(dt);
       sound.loop("fire", crackle(player.pos, part.fires()));
       sound.loop("wind", part.wind());
@@ -173,6 +175,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     draw() {
       const now = Math.max(veil.dark, part.shade());
       if (now !== veil.shown) $("veil").style.opacity = veil.shown = now;
+      if ($("veil").style.background !== veil.tint) $("veil").style.background = veil.tint;
       scene.render();
     },
     /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */

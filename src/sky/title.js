@@ -1,7 +1,7 @@
 // The name of the game, in Korbi's six letters of stone. It hangs before the camera: over the flight on the start screen, and over the
 // valley when the opening first shows it.
 import { bake } from "../boss/pieces.js";
-import { DirectionalLight, HemisphericLight, Vector3 } from "../core/babylon.js";
+import { DirectionalLight, HemisphericLight, Material, Vector3 } from "../core/babylon.js";
 import { sway } from "../core/dawnwing.js";
 import { colour } from "../core/numbers.js";
 import { find, holder } from "../core/space.js";
@@ -30,7 +30,7 @@ export function createTitle(camera, letters) {
   });
   for (const { place } of signs) place.position.x -= wide / 2;
   const { material } = signs[0].mesh;
-  Object.assign(material, { fogEnabled: false, needDepthPrePass: true });
+  Object.assign(material, { fogEnabled: false, forceDepthWrite: true, transparencyMode: Material.MATERIAL_ALPHABLEND });
   // It has a light of its own, wherever the camera looks
   const sun = new DirectionalLight("title sun", new Vector3(-0.5, -0.6, -0.75).normalize(), scene);
   sun.parent = root;

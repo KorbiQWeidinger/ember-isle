@@ -141,6 +141,11 @@ export function createStock(scene) {
       kept.add(set);
       bringAll();
     },
+    /** This set is never needed again. */
+    forget(set) {
+      kept.delete(set);
+      for (const [texture, one] of all) if (one.set === set) all.delete(texture), texture.dispose();
+    },
     /** This set is needed until it is given back. */
     borrow(set) {
       borrowed.add(set);

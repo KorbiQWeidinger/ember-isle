@@ -46,7 +46,7 @@ choices.forEach((b, i) => {
 });
 addEventListener("keydown", (e) => {
   if (gone || e.metaKey || e.ctrlKey || e.altKey) return;
-  const way = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[e.code];
+  const way = { ArrowUp: -1, KeyW: -1, ArrowLeft: -1, KeyA: -1, ArrowDown: 1, KeyS: 1, ArrowRight: 1, KeyD: 1 }[e.code];
   if (way) {
     e.preventDefault();
     choose(chosen + way);
@@ -66,9 +66,11 @@ let nudged = false;
   if (gone) return;
   const p = pad.read((now - last) / 1000);
   last = now;
-  const push = Math.abs(p.y) > (nudged ? 0.35 : 0.6);
-  if (p.pressed.has("Up") || p.pressed.has("Down")) choose(chosen + (p.pressed.has("Up") ? -1 : 1));
-  else if (push && !nudged) choose(chosen + Math.sign(p.y));
+  const stick = Math.abs(p.x) > Math.abs(p.y) ? p.x : p.y;
+  const push = Math.abs(stick) > (nudged ? 0.35 : 0.6);
+  const back = p.pressed.has("Up") || p.pressed.has("Left");
+  if (back || p.pressed.has("Down") || p.pressed.has("Right")) choose(chosen + (back ? -1 : 1));
+  else if (push && !nudged) choose(chosen + Math.sign(stick));
   nudged = push;
   if (p.pressed.has("A") || p.pressed.has("Menu")) go(choices[chosen]);
   requestAnimationFrame(listen);

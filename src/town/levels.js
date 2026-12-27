@@ -1,6 +1,8 @@
 // The ledges of the gorge, the stairs between them, and what follows from that: how high the ground is, and where it ends.
 // x = east, z = south, y = height, metres. The stream runs below, from the north under the square to the south-east.
 
+import { TOWER } from "./plan.js";
+
 /** Level ground: a round (r) or a rounded box (half, round, turn in degrees). */
 export const LEDGES = [
   { id: "road", x: -5, z: 31, half: [2.6, 13], round: 1.5, y: 0 },
@@ -105,7 +107,7 @@ function slope(x, z) {
   return -2.2 + min(away * steep, 9 + away * 0.12) + soft(-z, 6, 24) * soft(away, 2, 12) * 3 + soft(-z, 36, 60) * 7 + rough * min(1, away);
 }
 /** Hollows between the ledges, filled so far that one gets out again: { x, z, r, y }. */
-const FILLED = [{ x: -6, z: -6.4, r: 4.5, y: 2.05 }, { x: -15.5, z: 20.4, r: 3.4, y: 1.3 }];
+const FILLED = [{ x: -6, z: -6.4, r: 4.5, y: 2.05 }, { x: -15.5, z: 20.4, r: 3.4, y: 1.3 }, { x: TOWER.x, z: TOWER.z, r: 4.2, y: 0 }];
 const filled = (x, z) => FILLED.reduce((y, f) => max(y, f.y - 3 * max(0, hypot(x - f.x, z - f.z) / f.r - 0.7)), -9);
 /** What plants and stones stand on: the ledges to their edge, the slopes beyond. */
 export const topAt = (x, z) => (offGround(x, z) < 0.15 ? floorAt(x, z) : landAt(x, z));

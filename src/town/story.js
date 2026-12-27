@@ -6,6 +6,8 @@ import { show, turnOf, whereIs } from "../core/space.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { floorAt } from "./levels.js";
+import { LIGHT } from "./dawn.js";
+import { SC001 } from "./SC001.js";
 import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
@@ -118,6 +120,23 @@ export function createStory(game, leave) {
   }
 
   const CHAPTERS = {
+    /** The opening: the Dawnwing comes down to the town, the bell rings, the gate opens. What happens is in SC001.js. Then, for now, the old beginning. */
+    *dawn() {
+      const { cinema, dawn } = game;
+      lookOn(true);
+      const home = houses.find("home").toWorld(0, 0);
+      player.place(home.x, home.z, 0); // far away from all of it
+      const skipped = yield* cinema.run(SC001, tell, dawn);
+      const from = veil.dark;
+      veil.tint = LIGHT;
+      yield* wait(skipped ? 0.5 : 0.2, (k) => (veil.dark = lerp(from, 1, k)));
+      dawn.end();
+      cinema.end();
+      game.dawn = null;
+      chapter = SC001.checkpoint;
+      yield* CHAPTERS[chapter]();
+    },
+
     /** Three knocks out of an old evening wake her. The bed beside hers is made, and empty. */
     *wake() {
       const home = houses.find("home");
@@ -129,15 +148,14 @@ export function createStory(game, leave) {
       player.rest = Object.assign(under, { flat: 0.4 }); // on her back, the blanket over her
       cam.place(player, 0);
       cam.show({ from: at(-0.8, -1.05, 1.42), at: at(-1.6, -1.7, 0.88), rate: 0.25 }, true);
-      if (voice.hasOpening) {
-        veil.dark = 1;
-        yield* wait(0.65); // Let the browser resume audio before the first knock.
-        yield* knock();
-        for (const id of ["pro-1", "pro-2", "pro-3", "pro-4"]) yield* say(id);
-        yield* wait(0.8);
-        yield* knock();
-        yield* dark(0, 0.5);
-      }
+      veil.dark = 1;
+      veil.tint = "";
+      yield* wait(0.65);
+      yield* knock();
+      for (const id of ["pro-1", "pro-2", "pro-3", "pro-4"]) yield* say(id);
+      yield* wait(0.8);
+      yield* knock();
+      yield* dark(0, 0.5);
       // Awake at once: her face, then she sits up, then she stands at the foot of the bed that was made for somebody else.
       // Cuts between them, no body has to slide over the edge of the bed
       yield* wait(1.5);
@@ -687,7 +705,7 @@ export function createStory(game, leave) {
   };
 
   return {
-    CHAPTERS: ["wake", "town", "feast", "attack", "doors", "ember", "morning"],
+    CHAPTERS: ["dawn", "wake", "town", "feast", "attack", "doors", "ember", "morning"],
     get chapter() {
       return chapter;
     },

@@ -8,6 +8,7 @@ import { shade, twin, uniform } from "../core/shade.js";
 import { createSnow } from "../core/snow.js";
 import { crowd, holder, many, matrixOf, show, sibling } from "../core/space.js";
 import { GROUND, VIEW, WALL } from "../core/walk.js";
+import { createGate } from "./gate.js";
 import { createGround } from "./ground.js";
 import { planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
@@ -31,6 +32,11 @@ const HOURS = [
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ].map((hour) => Object.assign(hour, Object.fromEntries(["sun", "rim", "above", "below", "tint", "fog"].map((name) => [name, colour(hour[name])]))));
 for (const hour of HOURS) hour.fog = hour.fog.toGammaSpace(); // the haze alone is told as painters write it
+
+/** The morning of the opening: the sun stands low before the gate. */
+const DAWN = { sun: 0xffc387, power: 4.2, from: [3.9, 6.4, 15], rim: 0x9fb0ff, rimPower: 0.9, above: 0xd2c8f6, below: 0x94705e, sky: 1.75, fog: 0xf2c9b4, near: 70, far: 480, room: 0.34, tint: 0xffffff };
+for (const name of ["sun", "rim", "above", "below", "tint"]) DAWN[name] = colour(DAWN[name]);
+DAWN.fog = colour(DAWN.fog).toGammaSpace();
 
 const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
 const GOLD = colour(0xffbd6b);
@@ -176,18 +182,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     else if (r) solids.post(x, z, (kind.startsWith("bush") ? 0.45 : 0.32) * size, { y: topAt(x, z) - 1, high: kind.startsWith("bush") ? 2 : 12, stops: kind.startsWith("bush") ? WALL : WALL | VIEW });
   }
 
-  // The gate: two posts, and two pieces of the wall as its leaves
-  const side = GATE.half + 0.45;
-  put("gate-post", [-1, 1].map((s) => [GATE.x + s * side, 0, GATE.z, s > 0 ? Math.PI : 0]), { stops: WALL | VIEW }); // their arms reach towards each other
-  const leaves = [-1, 1].map((s) => {
-    const wood = one("palisade");
-    wood.scaling.set((GATE.half + 0.05) / 2.05, 0.98, 0.7);
-    wood.position.x = -s * (GATE.half / 2);
-    const leaf = holder("gate leaf", scene, wood);
-    leaf.position.set(GATE.x + s * GATE.half, 0, GATE.z);
-    return { leaf, side: s };
-  });
-  const shut = solids.walls([{ x: GATE.x, z: GATE.z, hx: GATE.half, hz: 0.2 }], WALL | VIEW);
+  const gate = createGate(scene, sky, kit, solids);
   put("base", [[BASE.x, floorAt(BASE.x, BASE.z), BASE.z, 0.6]]);
   const heart = floorAt(CRYSTAL.x, CRYSTAL.z);
   put("crystal-foot", [[CRYSTAL.x, heart, CRYSTAL.z]]);
@@ -318,6 +313,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       hang();
     },
     gate: 1, // how far it stands open
+    entrance: gate, // see gate.js
     ember: 1, // how strongly the crystal burns
     /** Sets a house on fire, or puts it out with k = 0. */
     burn(id, k = 1) {
@@ -338,6 +334,8 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     },
     bowls: [], // fires she can warm herself at
     hour: 0,
+    dawn: false, // the morning of the opening, whatever the hour
+    ring, // the painted mountains
     golden: 0, // the light of the memory
     snow: 0,
     /** How high the ground is, stream and slopes included. */
@@ -354,8 +352,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     },
     update(dt, camera, her, pieces = null) {
       time += dt;
-      for (const { leaf, side } of leaves) leaf.rotation.y = side * place.gate * 1.75;
-      shut.there = place.gate < 0.5;
+      gate.update(place.gate);
       crystal.scaling.setAll(0.55 + 0.45 * place.ember);
       gem.material.emissiveIntensity = 1.6 * place.ember;
       const room = houses.inside;
@@ -399,7 +396,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       flakes.mesh.isVisible = place.snow > 0 && !room;
       const level = floorAt(her.x, her.z);
       flakes.fall(time * 0.6, { x: her.x, y: level, z: her.z });
-      const [a, b, k] = [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
+      const [a, b, k] = place.dawn ? [DAWN, DAWN, 0] : [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const mix = (into, name) => blend(into, a[name], b[name], k);
       const value = (name) => lerp(a[name], b[name], k);
       const { golden } = place;

@@ -50,6 +50,8 @@ export function createGround(scene, { meadow, earth }) {
   const marks = RawTexture.CreateRGBATexture(data, PIXELS, PIXELS, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
   marks.wrapU = marks.wrapV = Texture.CLAMP_ADDRESSMODE;
   const snow = uniform(0);
+  const clouded = uniform(0);
+  const drift = uniform(0);
   // Fine near the middle, coarse far away
   const mesh = CreateGround("ground", { width: 2, height: 2, subdivisions: GRID, updatable: true }, scene);
   const at = mesh.getVerticesData("position");
@@ -64,7 +66,7 @@ export function createGround(scene, { meadow, earth }) {
   mesh.setVerticesData("normal", normals);
   mesh.receiveShadows = true;
   mesh.material = shade(surface("ground", scene, { picture: meadow }), "ground", {
-    uniforms: { snow },
+    uniforms: { snow, clouded, drift },
     pictures: { marksMap: { value: marks }, earth: { value: earth } },
     vertex: { pars: "varying vec2 vPlace; varying float vFlat;", end: "vPlace = position.xz; vFlat = normal.y;" },
     fragment: {
@@ -86,12 +88,16 @@ export function createGround(scene, { meadow, earth }) {
         // It lies on the grass first, less where people walk, and ash is in it
         float lies = smoothstep(0.75, 0.25, 1.0 - snow + worn * 0.3 - (broad - 0.3) * 0.7 + (rough - 0.2) * 0.35);
         surfaceAlbedo = mix(surfaceAlbedo, vec3(0.42, 0.45, 0.52) * (0.7 + broad * 0.6), lies);
+        // The shadows of clouds go over the land
+        if (clouded > 0.0) surfaceAlbedo *= 1.0 - clouded * smoothstep(0.3, 0.46, texture2D(albedoSampler, vPlace / 520.0 + vec2(drift, drift * 0.4)).g);
       }`,
     },
   });
   return {
     mesh,
     snow, // uniform, 0 to 1
+    clouded, // uniform, 0 to 1: how dark the shadows of clouds are
+    drift, // uniform: how far they have gone
     /** How free of grass a place is, 0 to 1. */
     bare(x, z) {
       if (offGround(x, z) > 0.4 && landAt(x, z) < -1) return 1;
