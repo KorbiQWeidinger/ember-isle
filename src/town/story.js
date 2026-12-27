@@ -13,6 +13,7 @@ import { BASE, BED, CRYSTAL, GATE, HOOKS, NEST, POST, RIDGE } from "./plan.js";
 const V = (x, y, z) => new Vector3(x, y, z);
 const HOOK = HOOKS.find((h) => h.empty);
 const ENOUGH = 5; // conversations until the feast can begin
+const MORNING = 90; // s until the light of the opening has become the light of the day
 const BURN = ["mill", "workshop"]; // houses that burn in the attack
 const FORGE = { x: 9.9, z: -5.6 }; // where Kol stands in front of it
 
@@ -200,7 +201,9 @@ export function createStory(game, leave) {
           remembered = true;
           yield* CHAPTERS.memory();
         }
-        place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, tell.dt * 0.25);
+        // First the morning of the opening goes over into the day, then the day into the evening
+        if (place.dawn) place.dawn = Math.max(0, place.dawn - tell.dt / MORNING);
+        else place.hour += (clamp(crowd.heard / ENOUGH, 0, 1) * 0.85 - place.hour) * Math.min(1, tell.dt * 0.25);
         yield;
       }
       crowd.greets = false;
@@ -215,7 +218,7 @@ export function createStory(game, leave) {
         const [p, to] = [at(x, z), at(tx, tz)];
         return Object.assign(crowd.put(id, p.x, p.z, looksAt(p.x, p.z, to.x, to.z)), { house: "inn" });
       };
-      const { hour } = place;
+      const { hour, dawn } = place;
       const music = sound.music;
       const keeper = who("ferenc");
       const home = [keeper.pos.x, keeper.pos.z, keeper.rest];
@@ -227,7 +230,7 @@ export function createStory(game, leave) {
       stock.rest("gorge");
       stock.want(["memory", "sabri"]);
       while (stock.missing) yield;
-      place.hour = 0;
+      place.hour = place.dawn = 0;
       place.golden = 1;
       sound.music = "music-thaw";
       const smith = stand("korbi", -1.95, 0.75, -3.6, 0.4);
@@ -260,7 +263,7 @@ export function createStory(game, leave) {
         yield;
       } while (stock.missing);
       place.golden = 0;
-      place.hour = hour;
+      Object.assign(place, { hour, dawn });
       sound.music = music;
       Object.assign(crowd.put("ferenc", ...home), { house: "inn" });
       cam.show({ from: at(-0.6, 2.35, 1.75), at: at(-3.1, 0.1, 1.15), rate: 0.25 }, true);
@@ -282,6 +285,7 @@ export function createStory(game, leave) {
       yield* dark(1);
       gather();
       place.hour = 1;
+      place.dawn = 0;
       place.gate = 0;
       player.place(HOOK.x + 1.9, HOOK.z + 2.7, looksAt(HOOK.x + 1.9, HOOK.z + 2.7, HOOK.x, HOOK.z));
       cam.place(player);
