@@ -341,6 +341,13 @@ export function createDawn(stage, game, models, guard, sequence) {
         for (const [id, x, z] of villagers) people.send(people.find(id), x, z, 1.1);
         place.gate = 0;
       },
+      /** The pictures of the next sequence (morning.js), in the order in which it shows them, early enough for a slow phone. */
+      fetch() {
+        stage.stock.keep("props");
+        stage.stock.want([SET, ABOVE, "memory", "sabri"]);
+        stage.stock.keep("rooms");
+        stage.stock.keep("night");
+      },
       flock,
       ring: () => (rung = time),
     },

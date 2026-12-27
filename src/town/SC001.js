@@ -80,6 +80,7 @@ export const SC001 = {
   events: [
     { t: 5.2, do: "stage" },
     { t: 15.1, do: "flock", value: "roofs" },
+    { t: 22.6, do: "fetch" }, // what the next sequence shows
     { t: 23.95, do: "ring" },
     { t: 24.3, do: "flock", value: "bell" },
   ],
