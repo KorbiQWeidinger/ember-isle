@@ -1,21 +1,25 @@
-/* The start screen: words over the flight. They stand where the picture is calm, above and below the bird. */
+/* The start screen: what one can choose stands in letters of stone in the flight (src/sky/title.js), where these buttons are. */
 #title { position: fixed; inset: 0; z-index: 11; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-  padding: max(12vh, env(safe-area-inset-top)) 24px max(4vh, env(safe-area-inset-bottom)); pointer-events: none; transition: opacity 0.9s; }
+  --high: clamp(34px, min(4vw, 7.4vh), 76px); /* of a letter */
+  padding: max(12vh, env(safe-area-inset-top)) 24px max(5vh, env(safe-area-inset-bottom)); pointer-events: none; transition: opacity 0.9s; }
 #title.gone, #title[inert] nav { opacity: 0; }
 #title h1 { margin: 0; font-weight: 400; font-size: clamp(40px, min(7.4vw, 15vh), 130px); line-height: 1; letter-spacing: 0.2em; margin-right: -0.2em; color: #fffaf0; text-shadow: 0 1px 2px #7a4a5c66, 0 0 34px #8a5a7a80; }
 /* Only for whoever cannot see the flight, in which the name stands in letters of stone */
 body:not(:has(.loading.lost)) #title h1 { opacity: 0; }
+body:has(.loading.lost) #title button { color: #46284f; font-size: calc(var(--high) * 0.7); }
 #title nav { transition: opacity 0.9s; display: flex; align-items: center; gap: clamp(8px, 3vw, 56px); }
-#title button { position: relative; min-height: 48px; margin: 0; padding: 4px 40px; border: 0; background: none; color: #46284f; font: inherit; font-size: clamp(24px, min(2.6vw, 5.4vh), 40px); line-height: 1.2; letter-spacing: 0.04em;
-  text-shadow: 0 0 14px #fff3e6, 0 0 4px #fff3e6aa; cursor: pointer; pointer-events: auto; opacity: 0.75; transition: opacity 0.2s; -webkit-tap-highlight-color: transparent; }
+#title button { position: relative; margin: 0; padding: 12px calc(var(--high) * 0.9); border: 0; background: none; color: transparent; font: inherit; font-size: var(--high); line-height: 1; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+#title button span { display: block; width: calc(var(--high) * var(--wide)); height: var(--high); white-space: nowrap; }
+#title [data-do="continue"] { --wide: 6.4; }
+#title [data-do="start"] { --wide: 4.5; }
 #title button[hidden] { display: none; }
-#title button::before { content: ""; position: absolute; left: 4px; top: 50%; width: 22px; height: 24px; margin-top: -12px; background: url("/menu/gem.webp") center / contain no-repeat; opacity: 0; transition: opacity 0.2s; }
-#title button.chosen, #title button.chosen::before { opacity: 1; }
-#title button:focus { outline: none; }
-#title button:focus-visible { outline: 2px solid #46284f; outline-offset: 2px; }
+#title button::before { content: ""; position: absolute; left: calc(var(--high) * 0.1); top: 50%; width: calc(var(--high) * 0.55); height: calc(var(--high) * 0.6); margin-top: calc(var(--high) * -0.3); background: url("/menu/gem.webp") center / contain no-repeat; opacity: 0; transition: opacity 0.2s; }
+#title button.chosen::before { opacity: 1; }
+#title button:focus { outline: none; } /* whoever has the focus is the chosen one, larger and with the gem */
 
 @media (max-aspect-ratio: 1/1) {
   #title h1 { font-size: clamp(38px, 13vw, 100px); }
+  #title { --high: clamp(32px, min(10.5vw, 6vh), 64px); }
   #title nav { flex-direction: column; gap: 0; }
 }
-@media (prefers-reduced-motion: reduce) { #title button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #title button::before { transition: none; } }

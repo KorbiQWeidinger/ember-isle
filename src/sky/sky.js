@@ -69,7 +69,7 @@ function createSky() {
     for (const done of Object.values(steps)) done();
   }
 
-  const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
+  const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb", words: "sky/words.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
   const how = () => ({ ...measure(), files, region, falling, phone: PHONE, seed: Math.floor(Math.random() * 1000) });
   /** Beside the page, on a thread of its own. */
   function beside(wrong) {
@@ -150,6 +150,8 @@ function createSky() {
       await pause(left);
       element.classList.add("white");
     },
+    /** What one can choose, in letters of stone: see title.js. */
+    words: (words) => flight?.say({ say: "choose", words }),
     /** It dives at once, whether the world is there or not: then it goes on falling through the white. */
     fall(kind) {
       if (begun !== null) return;

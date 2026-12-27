@@ -5,7 +5,7 @@ const next = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((fn) => setT
 
 /**
  * tell(what): "there" when one can see clouds, "full" and "flown", see createFlight(). wrong(error): it does not work.
- * Returns { say(message) }: { say: "size", width, height }, { say: "dive", kind }, "unname" or "end".
+ * Returns { say(message) }: { say: "size", width, height }, { say: "dive", kind }, "unname", { say: "choose", words }, see title.js, or "end".
  */
 export function startFlight({ canvas, width, height, ...rest }, tell, wrong) {
   let flight = null;
@@ -16,6 +16,7 @@ export function startFlight({ canvas, width, height, ...rest }, tell, wrong) {
     size: ({ width, height }) => (size = { width, height }),
     dive: ({ kind }) => flight.dive(kind),
     unname: () => flight.unname(),
+    choose: ({ words }) => flight.choose(words),
     end() {
       going = false;
       flight?.dispose();

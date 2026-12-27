@@ -21,7 +21,18 @@ let gone = true; // nothing to choose yet
 function choose(i) {
   chosen = clamp(i, 0, choices.length - 1);
   choices.forEach((b, k) => b.classList.toggle("chosen", k === chosen));
+  carve();
 }
+/** The words stand in the picture, where the buttons are. */
+function carve() {
+  if (gone) return;
+  const { clientWidth: w, clientHeight: h } = document.documentElement;
+  sky.words(choices.map((b, k) => {
+    const { left, right, top, bottom } = b.firstElementChild.getBoundingClientRect();
+    return { text: b.textContent.toUpperCase(), x: (left + right) / w - 1, y: 1 - (top + bottom) / h, high: (bottom - top) / h, chosen: k === chosen };
+  }));
+}
+new ResizeObserver(carve).observe(title);
 choose(0);
 
 let leave;
@@ -85,5 +96,6 @@ sky.full.then(PAGES[next.page]).catch((error) => {
 });
 Promise.all([sky.ready, sky.flown]).then(() => {
   title.inert = gone = false;
+  carve();
   requestAnimationFrame((now) => listen((last = now)));
 });

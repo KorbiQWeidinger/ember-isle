@@ -13,7 +13,7 @@ import { shade, uniform } from "../core/shade.js";
 import { find } from "../core/space.js";
 import { REGIONS } from "./regions.js";
 import { CLOUDS, createClouds } from "./clouds.js";
-import { createTitle } from "./title.js";
+import { createStartScreen } from "./title.js";
 
 const SUN = rad(-14); // where it stands, to the right of the way ahead
 const SUNRISE = Math.PI; // where the sun is in the painted picture
@@ -41,7 +41,7 @@ function toned({ r, g, b }) {
 }
 
 /**
- * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended. phone: see phone.js.
+ * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters and words where the name of the game and what one can choose are to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended. phone: see phone.js.
  * tell(what): "full" when all of it is loaded, "flown" when the bird is where it belongs and the name can be read. The promise is kept as soon as there are clouds.
  */
 export async function createFlight(canvas, { files, region = "dawn", seed = 0, falling = false, phone, tell = () => {} }) {
@@ -165,6 +165,8 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   const [goal, aim, seen] = [new Vector3(), new Vector3(), new Vector3()];
   const tone = new Color3();
   let first = true;
+  let asking = false; // there is something to choose below the bird
+  let above = 0; // so the bird keeps higher, 0 to 1
 
   // ---- Who has come already
   const loaded = { peaks: false, bird: false, name: false };
@@ -214,13 +216,14 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
 
   const [behind, calm] = [{ x: 0 }, { x: 0, y: 0 }];
   function film(dt) {
+    above += ((asking ? 1 : 0) - above) * near(1.2, dt);
     const under = title?.shown ?? 0; // while the name stands above it, the bird is closer
     // It swings slowly round behind the bird: from high above its back to beside a wing, close and far
     const k = dive ? smoothstep(dive.time, 0, dive.fold + 0.4) : 0;
     const tall = engine.getAspectRatio(camera) < 1;
     camera.fov = rad(tall ? 56 : 42) + 0.16 * (dive ? smoothstep(dive.time, dive.fold, dive.white) : 0);
     const round = lerp(0.42 * sway(time * 0.19, 12), 0.06, k);
-    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1) * lerp(1, 0.72, under);
+    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1) * lerp(1, 0.72 + 0.14 * above, under);
     const down = dive ? smoothstep(dive.time, dive.fold, dive.fold + 1.3) : 0;
     const high = lerp(0.95 + 0.38 * sway(time * 0.17, 18), lerp(1.5, 2.3, down), k);
     behind.x = Math.sin(round) * dist;
@@ -230,7 +233,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     calm.x += (here.x - calm.x) * lag;
     calm.y += (here.y + depth - calm.y) * (first ? 1 : near(6, dt));
     camera.position.set(calm.x * (tall ? 0.99 : 0.94) + behind.x, calm.y - depth + high + Math.min(sink * 0.022, 0.9), way - Math.cos(round) * lerp(dist, 1.5, down) - 0.04 * (pace - SPEED));
-    aim.set(here.x - behind.x * lerp(tall ? 1.5 : 0.8, 0.5, k), here.y + lerp(0.12, -0.3, k) - 0.34 * under, way + lerp(4.2, 0.5, down));
+    aim.set(here.x - behind.x * lerp(tall ? 1.5 : 0.8, 0.5, k), here.y + lerp(0.12, -0.3, k) - (0.34 + (tall ? 0.24 : 0.3) * above) * under, way + lerp(4.2, 0.5, down));
     seen.x += (aim.x - seen.x) * (first ? 1 : near(5 * tight, dt));
     seen.y += (aim.y + depth - seen.y) * (first ? 1 : near(7, dt));
     camera.setTarget(goal.set(seen.x, seen.y - depth, aim.z));
@@ -286,7 +289,15 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
       engine.setSize(width, height);
     },
     /** The name goes: somebody has chosen. */
-    unname: () => (named = false),
+    unname() {
+      named = false;
+      flight.choose([]);
+    },
+    /** What one can choose, see title.js. */
+    choose(words) {
+      asking = words.length > 0;
+      title?.choose(words);
+    },
     /** It has seen where it wants to go. */
     dive(kind) {
       dive ??= { ...DIVES[kind], time: 0 };
@@ -308,7 +319,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   }
   /** Everything but the clouds. What is new in the world waits until the graphics card knows it. */
   async function more() {
-    const [rocks, model, letters] = ["peaks", "bird", "letters"].map((name) => files[name] && loadModel(files[name], scene));
+    const [rocks, model, letters, words] = ["peaks", "bird", "letters", "words"].map((name) => files[name] && loadModel(files[name], scene));
     raise(await rocks);
     await stock.want([]);
     await scene.whenReadyAsync();
@@ -321,7 +332,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     bird = flying;
     loaded.bird = true;
     if (letters) {
-      title = createTitle(camera, (await letters).rootNodes[0]);
+      title = createStartScreen(camera, (await letters).rootNodes[0], (await words).rootNodes[0]);
       title.shown = 0.01;
       await stock.want([]);
       await scene.whenReadyAsync();
