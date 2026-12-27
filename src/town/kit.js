@@ -3,7 +3,7 @@
 import { Matrix, Vector3 } from "../core/babylon.js";
 import { flat, rad } from "../core/numbers.js";
 import { twin } from "../core/shade.js";
-import { crowd, matrixOf, settle, sibling } from "../core/space.js";
+import { crowd, many, matrixOf, settle, sibling } from "../core/space.js";
 import { GROUND, WALL } from "../core/walk.js";
 import { floorAt, ROOMS as FAR } from "./levels.js";
 import { FURNITURE, HOUSES, INNER, KIT, ROOMS } from "./plan.js";
@@ -107,15 +107,23 @@ export function createHouses(light, kit, solids) {
   const loft = furnished({ id: "loft", x, y, z }, houses.length);
   const rooms = [...houses.filter((house) => house.toLocal), loft];
 
+  // A ceiling that is only there for the sun: it comes in at the window, not from above
+  const lid = sibling(kit.floor[0]);
+  lid.material = Object.assign(twin(lid.material, "lid"), { disableColorWrite: true, disableDepthWrite: true, backFaceCulling: false });
+  many(lid, lists.get("floor").filter(({ closes }) => closes).map(({ matrix }) => Matrix.Scaling(1.25, 1, 1.25).multiply(matrix)));
+  light.shade([lid], { catches: false });
+  lid.setEnabled(false);
+
   // ---- Drawing the room she is in: one mesh for each piece
   const drawn = new Map([...lists].map(([piece, entries]) => {
     const all = crowd(sibling(kit[piece][0]), Math.max(...rooms.map((house) => entries.filter((e) => e.house === house).length)));
-    light.shade([all.mesh], { throws: piece !== "floor" });
+    light.shade([all.mesh], { throws: piece !== "floor" && piece !== "view" });
     return [piece, all];
   }));
   let inside = null;
   let closed = false;
   function furnish() {
+    lid.setEnabled(Boolean(inside && ROOMS[inside.id].closes));
     for (const [piece, all] of drawn) {
       for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
       all.flush();
@@ -124,7 +132,7 @@ export function createHouses(light, kit, solids) {
 
   const was = new Vector3(NaN, 0, 0);
   return {
-    furniture: new Set([...drawn.values()].map(({ mesh }) => mesh)),
+    furniture: new Set([lid, ...[...drawn.values()].map(({ mesh }) => mesh)]),
     shut: false, // nobody gets in
     /** With its front wall and its ceiling, for a camera that stands in the room itself. */
     set closed(on) {

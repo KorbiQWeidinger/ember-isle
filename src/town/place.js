@@ -41,7 +41,7 @@ for (const name of ["sun", "rim", "above", "below", "tint"]) DAWN[name] = colour
 DAWN.fog = colour(DAWN.fog).toGammaSpace();
 DAWN.top = colour(0x5495da); // above the painted sunrise it goes on like this
 
-const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
+export const OUT = 1; // the layer of everything out of doors, which the camera does not see from a room
 const GOLD = colour(0xffbd6b);
 const [SKY, DARK] = [colour(0x4d58b0), colour(0x0a0706)];
 const CROWN = colour(0xff8a3c); // the crystal's light
@@ -373,7 +373,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       // In a room the crystal's light is the daylight that comes in at the door or the window
       glow.position.copyFrom(room ? room.day : crystal.position);
       glow.diffuse = glow.specular = room ? DAY : CROWN;
-      glow.intensity = room ? 11 : 36 * place.ember;
+      glow.intensity = room ? (room.sun ? 4 : 11) : 36 * place.ember;
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: flat(house, her) })).sort((a, b) => a.d - b.d);
       fireLights.forEach((l, i) => {
         const f = near[i];
@@ -427,6 +427,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       mix(scene.fogColor, "fog");
       sky.haze(value("near"), value("far"));
       mix(ring.material.albedoColor, "tint");
+      mix(kit.view[0].material.albedoColor, "tint");
       ring.position.x = camera.position.x;
       ring.position.z = camera.position.z;
       crystal.rotation.y += dt * 0.5;

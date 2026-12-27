@@ -53,7 +53,7 @@ export const SC002 = {
         { t: 44.2, from: [-1.25, 1.47, -2.95], at: [0, 1.15, -0.2], fov: 50, tall: { fov: 60 } },
         { t: 45.8, from: [-1.15, 1.45, -1.5], at: [1.3, 0.95, -0.8], fov: 50, tall: { fov: 60 } },
         { t: 47.6, from: [-0.95, 1.4, 0.2], at: [1.2, 0.95, -0.95], fov: 48, tall: { fov: 60 } },
-        { t: 49.4, from: [-0.75, 1.65, 1.8], at: [0.1, 1, -0.8], fov: 48, tall: { fov: 60 } },
+        { t: 49.4, from: [-0.75, 2.05, 1.8], at: [0.15, 0.7, -0.9], fov: 48, tall: { at: [0.3, 0.6, -0.9], fov: 56 } },
         { t: 51.2, from: [-0.65, 3.1, 3.6], at: [-0.5, 0.95, -0.65], fov: 48, tall: { fov: 58 } },
         { t: 53, from: [-0.55, 4.67, 4.59], at: [-0.55, 0.95, -0.62], fov: 46, rest: true }, // as the game will have it
       ],
@@ -84,7 +84,7 @@ export const SC002 = {
     { t: 12.6, do: "flock", value: "roofs" },
     { t: 38, do: "peek" },
     { t: CUT, do: "enter" },
-    { t: 50.6, do: "open" },
+    { t: 49.7, do: "open" },
   ],
   tracks: [
     { from: 0, to: 2.3, do: "wide", soft: false },
@@ -95,7 +95,7 @@ export const SC002 = {
     { from: 18.15, to: 18.5, do: "startle" }, { from: 18.8, to: 19.6, do: "steady" },
     { from: 19.6, to: 20.8, do: "amused", soft: false },
     { from: 24.6, to: 25.4, do: "smile" },
-    { from: 43.6, to: 45.4, do: "sit" }, { from: 45.3, to: 47, do: "rub", soft: false }, { from: 46.9, to: 48, do: "edge" }, { from: 48, to: 49, do: "stand" }, { from: 49, to: 50, do: "walk" }, { from: 49.6, to: 52, do: "stretch", soft: false },
+    { from: 44.9, to: 46.4, do: "sit" }, { from: 46.3, to: 47.9, do: "rub", soft: false }, { from: 47.7, to: 48.9, do: "edge" }, { from: 49, to: 49.8, do: "stand" }, { from: 49.8, to: 51.2, do: "walk" }, { from: 50.9, to: 52.8, do: "stretch", soft: false },
   ],
   lines: [],
 };

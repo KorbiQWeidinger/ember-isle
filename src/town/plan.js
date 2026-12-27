@@ -34,7 +34,7 @@ export const FURNITURE = {
   workshop: [["workbench", -2.4, -1.6, 0], ["lantern-rack", 0.2, -1.95, 0], ["barrel", 1.7, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
   mill: [["hearth", -1.6, -1.95, 0], ["millstones", 1.1, -1.5, 0], ["sacks", 2.95, -1.7, -20], ["crates", -2.9, 0.7, 80], ["barrel", -3.2, -1.95, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
   cottage: [["hearth", -0.15, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
-  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["shelf", 0.35, -2.2, 0, 1.05], ["bench", -2.05, -0.75, 90], ["door", -2.42, 1.25, 90]],
+  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["bench", -2.05, -0.75, 90], ["door", -2.42, 1.25, 90], ["view", -1.25, -2.9, 0, 1.5]],
 };
 /** What stands about: [piece, x, z, turn in degrees, y]. */
 export const OUTDOORS = [

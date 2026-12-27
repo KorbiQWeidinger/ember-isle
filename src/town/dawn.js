@@ -15,6 +15,7 @@ import { createTitle } from "../sky/title.js";
 import { createFigure } from "./figure.js";
 import { BARRED, LAID } from "./gate.js";
 import { landAt, offGround, offStream } from "./levels.js";
+import { OUT } from "./place.js";
 import { GATE, TOWER } from "./plan.js";
 
 const SET = "dawn"; // of pictures, see stock.js
@@ -319,6 +320,7 @@ export function createDawn(stage, game, models, guard, sequence) {
 
   const title = createTitle(camera, models.letters.root);
   const added = [...scene.meshes, ...scene.lights, ...scene.transformNodes].filter((one) => !before.has(one));
+  for (const one of added) if (one.getTotalVertices?.()) one.layerMask = OUT;
   const kept = { guard: people.find("jory"), far: camera.maxZ };
   const villagers = [["town-2", -4.4, 5.6], ["town-1", 6.4, 3.8]];
 

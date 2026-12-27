@@ -4,7 +4,7 @@ import { address } from "../boss/address.js";
 import { loadCast } from "../boss/cast.js";
 import { PIECES } from "../boss/pieces.js";
 import { createSound } from "../boss/sound.js";
-import { CreateGround } from "../core/babylon.js";
+import { CreateGround, CreatePlane } from "../core/babylon.js";
 import { clamp, colour, flat } from "../core/numbers.js";
 import { createPlay } from "../core/play.js";
 import { surface, twin } from "../core/shade.js";
@@ -55,13 +55,13 @@ async function start() {
   const pieces = {};
   const people = {}; // name -> the sheet they are on
   let pole; // Berta's
-  const [cast, solids, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
+  const [cast, solids, rival, wolf, sheets, meadow, earth, planks, morning, sky, white, ember] = await Promise.all([
     loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"] }),
     loadSolids(scene),
     stage.load(address("characters/rival.glb"), "sabri"),
     stage.load(town("wolf.glb"), "wolves"),
     Promise.all(Object.entries(SHEETS).map(([name, set]) => stage.load(town(`${name}.glb`), set))),
-    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
+    ...[...["meadow", "earth", "planks", "morning"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
     stage.skin(town("wolf-white.webp"), "wolves"),
     stage.skin(address("characters/rival-ember.webp"), "memory"),
     ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`)))),
@@ -88,6 +88,9 @@ async function start() {
   const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
   boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
   kit.floor = [pattern(boards)];
+  const view = CreatePlane("view", { width: 1.9, height: 1.5 }, scene); // what one sees out of an open window
+  view.material = surface("view", scene, { picture: morning, unlit: true, backFaceCulling: false, fogEnabled: false });
+  kit.view = [pattern(view)];
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight
   const place = createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
   // The belt of the final fight, still empty: in the menu what she has not been given yet lies in ice
@@ -200,7 +203,7 @@ async function start() {
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
     shade: () => door,
-    focus: () => cinema.focus ?? player.pos,
+    focus: () => (place.houses.inside ? null : cinema.focus) ?? player.pos,
     filming: () => Boolean(cinema.running),
     fires: () => place.crackles,
     wind: () => (place.houses.inside ? 0.05 : 0.16),

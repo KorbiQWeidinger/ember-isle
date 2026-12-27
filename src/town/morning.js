@@ -5,7 +5,7 @@ import { curve } from "../core/cinema.js";
 import { clamp, lerp, near, rad, smoothstep, wrap } from "../core/numbers.js";
 import { createReach, LEGS } from "../core/reach.js";
 import { shade, twin, uniform } from "../core/shade.js";
-import { holder, inWorld, many, matrixOf, sibling, whereIs } from "../core/space.js";
+import { find, holder, inWorld, many, matrixOf, sibling, turnRound, whereIs } from "../core/space.js";
 import { figureOf } from "./figure.js";
 import { floorAt } from "./levels.js";
 import { NEST } from "./plan.js";
@@ -257,7 +257,7 @@ export function createMorning(stage, game, kit, sequence) {
   {
     const show = openWindow(UPSTAIRS, upstairs, middle - 1.25, 1);
     const all = new Map();
-    for (const { piece: name, matrix } of houses.piecesOf(loft)) all.set(name, [...(all.get(name) ?? []), matrix]);
+    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (name !== "view") all.set(name, [...(all.get(name) ?? []), matrix]);
     for (const [name, places] of all) show(name, places);
   }
   // The healer's workroom, as much of it as one sees from outside
@@ -294,8 +294,76 @@ export function createMorning(stage, game, kit, sequence) {
   const { actor } = cast.hero;
   const her = figureOf(actor, { thick: 0.02 });
   const legs = createReach(actor.model, LEGS);
-  function ylvi() {
-    // comes later in this file's life: lying, sitting, standing
+  const hips = find(actor.model, /Hips$/);
+  const lowered = new Vector3();
+  /**
+   * Any way of lying and sitting. hip: where her hips are; yaw: where she looks; back: rad she leans back, a quarter turn is lying;
+   * feet: where her ankles are, left and right.
+   */
+  function rests({ hip, yaw, back: backwards, feet }) {
+    const { root } = actor;
+    root.rotation.set(0, yaw, 0);
+    root.position.copyFrom(hip).subtractInPlace(whereIs(hips, lowered).subtractInPlace(root.position));
+    sideOf(root);
+    turnRound(hips, right.scale(-1), -backwards);
+    ["Left", "Right"].forEach((side, i) => legs(side, feet[i]));
+  }
+  const BED_ = { hip: [NEST.x, 0.6, NEST.z + 0.06], up: [NEST.x, 0.52, NEST.z + 0.05], edge: [NEST.x - 0.5, 0.74, NEST.z + 0.28] };
+  const mix = (a, b, v) => a.map((n, i) => lerp(n, b[i], v));
+  const at = (p) => loft.toWorld(p[0], p[2], p[1]);
+  let high = null; // m from the floor to her hips when she stands
+  function ylvi(dt) {
+    const { root } = actor;
+    const [sit = 0, rub = 0, edge = 0, stand = 0, go = 0, stretch = 0] = ["sit", "rub", "edge", "stand", "walk", "stretch"].map((name) => k[name]);
+    high ??= whereIs(hips, spot).y - root.position.y;
+    const before = [NEST.x - 0.8, high, NEST.z + 0.28]; // where she stands up
+    const breath = 0.012 * Math.sin(time * 1.9);
+    if (stand < 1) {
+      const lying = mix(BED_.hip, BED_.up, sit);
+      const over = mix(lying, BED_.edge, edge);
+      const hip = mix(over, before, stand);
+      hip[1] += 0.17 * Math.sin(Math.sqrt(edge) * Math.PI);
+      const yaw = lerp(0, -Math.PI / 2, edge);
+      // Out from under the blanket and over the edge, one foot a little ahead of the other
+      const feet = [0.09, -0.09].map((out, i) => {
+        const v = smoothstep(edge, i ? 0 : 0.18, i ? 0.8 : 1);
+        const inBed = [NEST.x + out, 0.36, NEST.z + 0.7];
+        const floor = [NEST.x - 0.86, 0.1, NEST.z + 0.28 + out];
+        const p = mix(inBed, floor, v);
+        p[1] += 0.42 * Math.sin(Math.min(1, v * 1.25) * Math.PI) * (1 - v);
+        return at(p);
+      });
+      rests({ hip: at(hip), yaw, back: lerp(1.12, 0.08, sit) - 0.28 * edge * Math.sin(stand * Math.PI) + breath, feet });
+      her.bend(0.16 * sit * (1 - stand) - 0.06);
+    } else {
+      const from = [before[0], before[2]];
+      const [x, z] = mix(from, NEST.stand, go);
+      const heading = Math.atan2(NEST.stand[0] - from[0], NEST.stand[1] - from[1]);
+      const p = loft.toWorld(x, z);
+      root.position.set(p.x, 0, p.z);
+      root.rotation.set(0, -Math.PI / 2 + wrap(heading + Math.PI / 2) * smoothstep(go, 0, 0.3), 0);
+      root.rotation.y += wrap(rad(NEST.turn) - root.rotation.y) * smoothstep(go, 0.45, 1);
+      her.step(dt, 1 - smoothstep(time, sequence.length - 0.6, sequence.length - 0.1), {});
+    }
+    // The back of her hands over her eyes, still half asleep
+    const eyes = Math.sin(clamp(rub, 0, 1) * Math.PI) ** 0.6;
+    sideOf(root);
+    const [face, across] = [ahead.clone(), right.clone()];
+    if (rub > 0 && rub < 1) for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
+      whereIs(her.head, other).addInPlace(face.scale(0.21)).addInPlace(across.scale(s * (0.045 + 0.018 * Math.sin(time * 9 + s)))).y += 0.2 + 0.014 * Math.cos(time * 9);
+      her.hold(hand, other, { palm: face.scale(-1), along: across.scale(-s * 0.6).addInPlace(UP.scale(0.8)), k: eyes, curl: 2.2 * eyes });
+    }
+    her.nod(0.12 * eyes + 0.12 * sit * (1 - edge));
+    if (sit < 1) her.shake(0.9 * (1 - smoothstep(sit, 0.1, 0.9)));
+    const long = Math.sin(clamp(stretch, 0, 1) * Math.PI) ** 0.7;
+    if (stretch > 0 && stretch < 1) {
+      her.bend(-0.2 * long);
+      for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
+        whereIs(her.head, other).addInPlace(across.scale(s * lerp(0.5, 0.4, long))).addInPlace(face.scale(-0.05)).y += lerp(-0.2, 0.6, long);
+        her.hold(hand, other, { palm: across.scale(-s), along: UP, k: smoothstep(long, 0, 0.8), curl: 0.9 });
+      }
+    }
+    if (stand > 0) her.look(loft.toWorld(-1.25, -2.6, 1.55), smoothstep(go, 0.2, 0.7) * (1 - smoothstep(time, sequence.length - 0.7, sequence.length)));
   }
 
   const inside = () => time >= sequence.cut;

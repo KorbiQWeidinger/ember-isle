@@ -52,10 +52,11 @@
     },
     {
       "picture": "project files, aythra/pictures/sunrise-above-clouds-panorama-tileable.png",
-      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds cut out of it",
+      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds and the view out of the bedroom window cut out of it",
       "files": [
         "public/sky/sunrise.webp",
-        "public/sky/clouds.webp"
+        "public/sky/clouds.webp",
+        "public/town/morning.webp"
       ]
     }
   ],

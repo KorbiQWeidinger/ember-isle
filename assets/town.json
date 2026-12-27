@@ -193,6 +193,13 @@
     },
     {
       "file": "src/town/main.js",
+      "shape": "CreatePlane",
+      "count": 1,
+      "as": "carrier",
+      "why": "what one sees out of the open window of the bedroom: carries a part of Korbi's painted sunrise"
+    },
+    {
+      "file": "src/town/main.js",
       "shape": "CreateGround",
       "count": 1,
       "as": "carrier",
