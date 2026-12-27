@@ -133,6 +133,7 @@ export function createStory(game, leave) {
       dawn.end();
       cinema.end();
       game.dawn = null;
+      stock.keep("rooms");
       chapter = SC001.checkpoint;
       yield* CHAPTERS[chapter]();
     },

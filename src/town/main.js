@@ -208,7 +208,8 @@ async function start() {
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
   const NEEDS = { dawn: ["dawn"], wake: [], town: [], morning: ["fox-ice"] };
   function unpack(chapter) {
-    if (!["feast", "attack", "doors", "ember"].includes(chapter)) stock.keep("rooms"); // shut during the attack
+    // Shut during the attack. The opening does not see them either, and needs the room for itself: they come when it is over
+    stock[["dawn", "feast", "attack", "doors", "ember"].includes(chapter) ? "drop" : "keep"]("rooms");
     return stage.unpack(NEEDS[chapter] ?? ["wolves", "frozen", "fox-ice"]);
   }
   await Promise.all([unpack(first), audio]);
