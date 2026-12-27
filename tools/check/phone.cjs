@@ -1,18 +1,17 @@
 // node tools/check/phone.cjs: opens the start screen, the town and the fight as a phone would, and turns the phone.
 // The start screen flies while the town loads behind it, so it holds both. For the counting it draws the flight in the page, not beside it.
-// Somebody with a saved game presses Start there: the town that is loaded has to do, a phone has no room for a second one.
+// Somebody with a saved game presses Start there, once from the town and once from the fight: no other page may load, a phone has no room for a second one.
 // Fails when the picture has other proportions than the screen, or when a page wants more of the graphics card than a phone gives.
 // It is Chromium without a graphics card, no iPhone: it finds these two faults, not every one.
 const { devices } = require("playwright");
 const { inspect } = require("./inspect.cjs");
 
 const MOST = 700; // MiB for pictures, shapes and all that is drawn into. An iPhone gave up on a town of 1,200
-const PAGES = [["", ""], ["town", "at=wake"], ["town", "at=attack"], ["fight", ""]];
+const PAGES = [["", "", { page: "town", chapter: "town" }], ["", "", { page: "fight", chapter: "golem" }], ["town", "at=wake"], ["town", "at=attack"], ["fight", ""]];
 const { userAgent, isMobile, hasTouch } = devices["iPhone 14"];
 
 /** Adds up what the page asks of the graphics card. Runs in the page, before the game. */
 function count() {
-  localStorage.setItem("ember-isle-progress", JSON.stringify({ page: "town", chapter: "town" }));
   delete HTMLCanvasElement.prototype.transferControlToOffscreen; // the flight beside the page could not be counted
   const gl = WebGL2RenderingContext.prototype;
   const held = new Map(); // texture, buffer ... -> Map(part -> bytes)
@@ -85,8 +84,8 @@ async function turned() {
 
 (async () => {
   let faults = 0;
-  for (const [chapter, query] of PAGES) {
-    const { page, browser, server, errors } = await inspect({ chapter, query, width: 390, height: 760, sharp: 3, device: { userAgent, isMobile, hasTouch }, before: count });
+  for (const [chapter, query, kept = null] of PAGES) {
+    const { page, browser, server, errors } = await inspect({ chapter, query, width: 390, height: 760, sharp: 3, device: { userAgent, isMobile, hasTouch }, before: `localStorage.setItem("ember-isle-progress", ${JSON.stringify(JSON.stringify(kept))});(${count})();` });
     const wrong = [...(await page.evaluate(turned)), ...errors];
     if (!chapter) {
       const begun = await page.evaluate(() => performance.timeOrigin);
@@ -97,7 +96,7 @@ async function turned() {
     const most = Math.round(await page.evaluate(() => window.card.most / 2 ** 20));
     if (!(most > 100)) wrong.push(`only ${most} MiB were counted, so this check no longer sees the graphics card`);
     if (most > MOST) wrong.push(`${most} MiB on the graphics card, a phone gets at most ${MOST}`);
-    console.log(`${chapter || "start screen"} ${query}: ${most} MiB${wrong.map((text) => `\n  WRONG: ${text}`).join("")}`);
+    console.log(`${chapter || `start screen, ${kept.page} kept`} ${query}: ${most} MiB${wrong.map((text) => `\n  WRONG: ${text}`).join("")}`);
     faults += wrong.length;
     await browser.close();
     await server.close();
