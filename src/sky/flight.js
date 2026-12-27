@@ -11,6 +11,7 @@ import { clamp, colour, lerp, near, rad, smoothstep } from "../core/numbers.js";
 import { shade, uniform } from "../core/shade.js";
 import { crowd, find, sibling } from "../core/space.js";
 import { REGIONS } from "./regions.js";
+import { createTitle } from "./title.js";
 
 const SUN = rad(-14); // where it stands, to the right of the way ahead
 const SUNRISE = Math.PI; // where the sun is in the painted picture
@@ -55,7 +56,7 @@ function dress(mesh, half, look, { toSun, white, inside, eye }) {
   });
 }
 
-/** canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses. region: see regions.js. */
+/** canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters where the name of the game is to be seen. region: see regions.js. */
 export async function createFlight(canvas, { files, region = "dawn", seed = 0 }) {
   const look = REGIONS[region] ?? REGIONS.dawn;
   const engine = new Engine(canvas, true, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, audioEngine: false });
@@ -83,7 +84,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     const texture = new Texture(files.sunrise, scene, { useSRGBBuffer: true, onLoad: () => resolve(texture), onError: (message) => reject(new Error(message)) });
     texture.gammaSpace = false;
   });
-  const [model, clouded, rocks, sunrise] = await Promise.all([...[files.bird, files.clouds, files.peaks].map((file) => loadModel(file, scene)), picture]);
+  const [model, clouded, rocks, letters, sunrise] = await Promise.all([...["bird", "clouds", "peaks", "letters"].map((name) => files[name] && loadModel(files[name], scene)), picture]);
 
   const ring = createBackdrop(scene, sunrise, { radius: 900, height: 942, bottom: -400 });
   ring.rotation.y = SUN + SUNRISE;
@@ -265,11 +266,17 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
     for (const { drawn } of layers) for (const one of drawn) one.flush();
   }
 
+  const title = letters && createTitle(camera, letters.rootNodes[0]);
+  if (title) title.shown = 1;
+  let named = true;
+
   const flight = {
     engine, scene, bird, camera, white: look.white,
     resize(width, height) {
       engine.setSize(width, height);
     },
+    /** The name goes: somebody has chosen. */
+    unname: () => (named = false),
     /** It has seen where it wants to go. */
     dive(kind) {
       dive ??= { ...DIVES[kind], time: 0 };
@@ -278,6 +285,10 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0 })
       fly(dt);
       film(dt);
       sky();
+      if (title) {
+        title.shown = clamp(title.shown + (named ? dt : -dt) / 0.8, 0, 1);
+        title.update(dt);
+      }
     },
     draw: () => scene.render(),
     dispose: () => engine.dispose(),

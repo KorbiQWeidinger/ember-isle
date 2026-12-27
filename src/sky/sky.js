@@ -46,7 +46,7 @@ function createSky() {
       };
       worker.onerror = (event) => (console.warn("No flight:", event.message), arrive(), end());
       const offscreen = canvas.transferControlToOffscreen();
-      const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.glb", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp" }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
+      const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.glb", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
       worker.postMessage({ say: "begin", canvas: offscreen, ...measure(), files, region, seed: Math.floor(Math.random() * 1000) }, [offscreen]);
       addEventListener("resize", resize);
     } catch (error) {
@@ -75,7 +75,10 @@ function createSky() {
       element.classList.add("white");
     },
     /** It goes on flying, however ready the world is, until this promise is kept. */
-    until: (promise) => (chosen = promise),
+    until(promise) {
+      chosen = promise;
+      promise.then(() => worker?.postMessage({ say: "unname" }));
+    },
     /** The clouds open. quick: at once. */
     clear(quick = false) {
       element.classList.add("white", "done");

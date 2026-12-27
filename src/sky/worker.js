@@ -9,6 +9,7 @@ const early = []; // what was said before the flight was there
 const says = {
   size: ({ width, height }) => (size = { width, height }),
   dive: ({ kind }) => flight.dive(kind),
+  unname: () => flight.unname(),
   end() {
     going = false;
     flight.dispose();
