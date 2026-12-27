@@ -8,7 +8,10 @@ import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createBodies, detailReady } from "./detail.js";
 import { createLight } from "./light.js";
+import { debug, note, readout } from "./page/debug.js";
+import { sky } from "../sky/sky.js";
 import { loadModel } from "./models.js";
+import { createMeter } from "./meter.js";
 import { clamp, rad } from "./numbers.js";
 import { lit } from "./shade.js";
 import { meshesOf } from "./space.js";
@@ -35,9 +38,8 @@ export const viewOf = (camera) => rad(upright(camera) ? 58 : 46);
 
 /**
  * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
- * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], onLoad = () => {} }) {
+export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) {
   takeNewest(script);
   const canvas = $("view");
   startOver(canvas);
@@ -66,16 +68,14 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], on
   // Asks the canvas itself: when an iPhone is turned, the window says so before the page has its new size, and the picture stayed distorted
   new ResizeObserver(resize).observe(canvas);
 
-  // ---- Loading: an ember that fills with light
+  // ---- Loading, while the bird flies: src/sky/
+  note("the game begins to load");
   const stock = createStock(scene);
   const bodies = createBodies();
   scene.onBeforeRenderObservable.add(() => bodies.update(scene.activeCamera));
-  const loading = $("loading");
-  let done = 0;
-  let all = 1;
 
   const stage = {
-    engine, scene, camera, finish, stock, loading, canvas,
+    engine, scene, camera, finish, stock, sky, canvas,
     light: createLight(scene, light),
     /** Calls fn after every change of the size. */
     onResize: (fn) => arranged.push(fn),
@@ -113,22 +113,8 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], on
       };
     },
 
-    /** One thing more is there. Hands on what it is given. */
-    step(x) {
-      done++;
-      const k = Math.min(1, done / all);
-      loading.style.setProperty("--fire", `${(100 * k).toFixed(1)}%`);
-      onLoad(k);
-      return x;
-    },
-    /** How many things will come. The pictures that are unpacked at the end can only be guessed. */
-    expect: (count) => (all = count),
     /** Unpacks the pictures of these sets and all that belong to none. */
-    unpack(sets) {
-      const coming = stock.want(sets, stage.step);
-      all = done + stock.missing;
-      return coming;
-    },
+    unpack: (sets) => stock.want(sets),
     json: (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`)))),
     /** A picture that repeats over a surface. What is no measure, such as a normal map, is in colour. */
     async surface(url, set) {
@@ -150,6 +136,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], on
         }
         return () => back.forEach((undo) => undo());
       };
+      note("loaded");
       await first();
       bodies.slim();
       const undo = all();
@@ -157,14 +144,10 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], on
       draw();
       undo();
     },
-    /** The loading picture goes. quick: at once. */
-    show(quick = false) {
-      loading.classList.add("done");
-      setTimeout(() => loading.remove(), quick ? 0 : 2300);
-    },
     /** From now on the clock runs. */
     run(step, draw) {
       stock.calm();
+      const count = debug && createMeter(readout);
       let slow = 0;
       let last = performance.now();
       engine.runRenderLoop(() => {
@@ -179,6 +162,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], on
         }
         step(Math.min(real, 1 / 20));
         draw();
+        if (count) count(real, performance.now() - now, engine, scene, { pictures: `${Math.round(stock.bytes / 2 ** 20)} MiB` });
       });
     },
   };

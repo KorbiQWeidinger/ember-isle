@@ -80,7 +80,7 @@ function attack(actor, times, clip, lead, extra = {}) {
 }
 
 /** The town loads just the heroine and the fox, and lends her its lamp. The fight also supplies the belt items. */
-export async function loadCast({ stage, load, items, texture, times, ready, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
+export async function loadCast({ stage, load, items, texture, times, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
@@ -321,10 +321,6 @@ export async function loadCast({ stage, load, items, texture, times, ready, who 
 
   const makers = { hero: heroine, fox, golem, rival, dragon };
   return Object.fromEntries(await Promise.all(
-    who.map(async (name) => {
-      const one = await makers[name]();
-      ready();
-      return [name, one];
-    }),
+    who.map(async (name) => [name, await makers[name]()]),
   ));
 }

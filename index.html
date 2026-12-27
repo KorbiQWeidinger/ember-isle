@@ -2,19 +2,19 @@
 <html lang="en">
   <head>
     <!-- src/core/page/head.html -->
-    <meta name="description" content="Fire against ice: a small mountain town, a frozen temple, and a friend who turned to the cold." />
+    <meta name="description" content="A journey that begins above the clouds." />
     <script>
       // Links from before there was a start screen lead into the town
       if (/[?&](at|inspect)\b/.test(location.search)) location.replace("town/" + location.search + location.hash);
     </script>
   </head>
   <body>
-    <canvas id="view" aria-hidden="true"></canvas>
+    <canvas id="view" tabindex="0" aria-label="The game. Move with W, A, S and D or the left stick; Escape or Menu shows the controls."></canvas>
     <main id="title" inert>
-      <h1>Ember Isle</h1>
+      <h1 aria-label="Aythra">AYTHRA</h1>
       <nav aria-label="Start">
-        <button type="button" data-do="continue" hidden>Continue</button>
-        <button type="button" data-do="start">Start</button>
+        <button type="button" data-do="continue" hidden><span>Continue</span></button>
+        <button type="button" data-do="start"><span>Start</span></button>
       </nav>
     </main>
     <!-- src/core/page/loading.html -->

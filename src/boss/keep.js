@@ -1,9 +1,11 @@
 // What keeps a page of the game going in a browser: used by the town and by the final fight.
+import { note } from "../core/page/debug.js";
 
 /** A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded. script: import.meta.url */
 export function takeNewest(script) {
   if (!import.meta.env.PROD) return;
   const mine = new URL(script).pathname.split("/").pop();
+  if (![...document.scripts].some((one) => one.src.includes(mine))) return; // the start screen took this in and looks after itself
   fetch(location.href, { cache: "no-cache" })
     .then((r) => (r.ok ? r.text() : mine))
     .then((page) => {
@@ -19,16 +21,23 @@ export function startOver(canvas) {
   let left = false;
   canvas.addEventListener("webglcontextlost", () => {
     if (left) return;
+    note("the graphics card is gone");
     const last = Number(sessionStorage.getItem("lost"));
     sessionStorage.setItem("lost", Date.now());
     if (Date.now() - last > 60000) location.reload();
     else document.getElementById("trouble").hidden = false;
   });
-  // A phone keeps the page one has left, with all its pictures, beside the next one. So it hands everything back when it goes,
-  // and starts over when the browser's back button brings it here again
-  addEventListener("pagehide", () => {
+  onLeave(() => {
     left = true;
     canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   });
-  addEventListener("pageshow", (e) => e.persisted && location.reload());
 }
+
+/**
+ * A phone keeps the page one has left, with all its pictures, beside the next one. So whoever draws hands everything back here,
+ * and the page starts over when the browser's back button brings it here again.
+ */
+export function onLeave(giveBack) {
+  addEventListener("pagehide", giveBack);
+}
+addEventListener("pageshow", (e) => e.persisted && location.reload());

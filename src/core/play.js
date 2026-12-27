@@ -9,7 +9,9 @@ import { SLOW } from "../items/ring.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
+import { loadArrival } from "./arrival.js";
 import { Vector3 } from "./babylon.js";
+import { note } from "./page/debug.js";
 import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
 import { clamp } from "./numbers.js";
@@ -32,6 +34,8 @@ layMenu();
  *   update(dt, real): everybody else                         after(real): when the camera stands
  *   shade(): darkness on top of the story's, 0 to 1          wind(): how loud, 0 to 1
  *   fires(): audible fires with positions, strengths and ranges, or the fight bowls
+ *   focus(): the place that has the light and the most detail, where it is not hers
+ *   filming(): a sequence runs, and there is no menu
  *   rests(): sets of pictures that may go while the menu is open
  */
 export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold }) {
@@ -40,11 +44,11 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   const fx = createEffects(scene, pieces, light);
   if (place.floor) fx.pieces.floor = (x, z) => place.floor(x, z);
   const keep = inspect ? null : keeper(name);
-  const veil = { dark, shown: -1 };
+  const veil = { dark, tint: "", shown: -1 }; // tint: another colour than the dark one, as CSS writes it
   let standstill = 0; // s of near standstill at the moment of a hit
   const part = {
     foe: () => null, foes: () => [], solid: () => undefined, partner: () => null, yaw: () => undefined, before() {}, update() {}, after() {}, shade: () => 0,
-    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [],
+    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [], focus: () => player.pos, filming: () => false,
   };
   const things = !armed ? null : createThings({
     stage, belt, models, fx, sound, place,
@@ -126,8 +130,9 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
   }
   $("ember").addEventListener("click", pause);
   let running = false;
+  let arrival = null; // while the camera comes down to her, see arrival.js
   /** Nobody looks at the page. While it is still loading, the menu waits until the game is there. */
-  const leaves = () => running && document.hidden && !inspect && pause();
+  const leaves = () => running && document.hidden && !inspect && !part.filming() && pause();
   document.addEventListener("visibilitychange", leaves);
 
   const game = {
@@ -146,11 +151,11 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       cast.hero.hold(hand, here(hand));
       if (!things) player.hold(hand, Math.max(1, belt.strength(hand)));
       if (menu.open) return menu.update(real, wishes);
-      if (wishes.pause) return pause();
+      if (wishes.pause && !part.filming()) return pause();
       things?.update(real, wishes, { player, foe, able: () => Boolean(whereSheIs()) });
-      $("ember").classList.toggle("on", input.device === "touch");
+      $("ember").classList.toggle("on", input.device === "touch" && !part.filming());
       $("ember").classList.toggle("fight", Boolean(foe?.alive) || ring.open);
-      const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1);
+      const dt = real * (standstill > 0 ? 0.07 : 1) * (ring.open ? SLOW : 1) * (arrival?.pace ?? 1);
       standstill -= real;
       part.before(real);
       story.update(dt, wishes);
@@ -163,8 +168,9 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       hazards.update(dt);
       fx.update(dt);
       cam.update(real, { player, foes: part.foes(), partner: part.partner(), input: wishes });
+      if (arrival && !arrival.update(real)) arrival = null;
       part.after(real);
-      place.update(dt, camera, player.pos, fx.pieces);
+      place.update(dt, camera, part.focus(), fx.pieces);
       fx.pieces.flush(dt);
       sound.loop("fire", crackle(player.pos, part.fires()));
       sound.loop("wind", part.wind());
@@ -173,19 +179,44 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     draw() {
       const now = Math.max(veil.dark, part.shade());
       if (now !== veil.shown) $("veil").style.opacity = veil.shown = now;
+      if ($("veil").style.background !== veil.tint) $("veil").style.background = veil.tint;
       scene.render();
     },
-    /** The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it. */
-    async open(window_, ready = async () => {}) {
+    /**
+     * The first moment, with everything that comes later already on the graphics card. Then the clock runs, or tools/ turn it.
+     * begin(): sets the chapter up, and says how the bird comes down to it: { dive, begins }, see sky.dive().
+     * lands: she may come down as in arrival.js, from so high. asks: which chapter it is one knows only when somebody has chosen.
+     */
+    async open(window_, { begin, lands = true, high, asks = false }) {
+      const down = lands && (!inspect || new URLSearchParams(location.search).has("arrive")) && loadArrival(stage, high);
+      let above = null;
+      let how = null;
+      /** The chapter sets itself up, and is light, before anybody looks. */
+      async function set() {
+        how = { dive: "home", ...(await begin()) };
+        if (how.dive !== "home") above = above?.leave() ?? null;
+        game.step(1 / 60);
+        if (above) for (let i = 0; i < 90 && !place.houses?.inside && (i < 10 || veil.dark > 0); i++) game.step(1 / 30);
+      }
       await stage.warm(async () => {
         await menu.warm();
-        game.step(1 / 60);
+        above = (await down) || null;
+        await (asks ? game.step(1 / 60) : set());
       }, game.draw);
+      if (asks) {
+        await stage.sky.choice();
+        await set();
+      }
+      if (above) arrival = place.houses?.inside ? (above.leave(), null) : above;
       game.draw();
-      if (!inspect) await ready();
-      stage.show(inspect);
+      note(`drawn once, pictures ${Math.round(stock.bytes / 2 ** 20)} MiB`);
+      if (!inspect) await stage.sky.dive(how.dive, how.begins);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
-      else stage.run(game.step, game.draw);
+      else {
+        input.read(0); // what was pressed on the start screen is no wish of hers
+        stage.run(game.step, game.draw);
+      }
+      stage.sky.clear(inspect);
       running = true;
       leaves();
     },

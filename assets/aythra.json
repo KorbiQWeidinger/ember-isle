@@ -1,0 +1,92 @@
+{
+  "assets": [
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, ember-bird.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
+      "files": [
+        "public/sky/dawnwing.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, ember-ram.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
+      "files": [
+        "public/town/ram.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Dwarf_Character_and_Clouds_20261226_image-to-3d-texture.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
+      "files": [
+        "public/town/bellkeeper.glb",
+        "public/town/songbird.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Stylized_Snowy_Mountains_20261226_image-to-3d-texture.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
+      "files": [
+        "public/sky/peaks.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Medieval_Tower_and_Gate_Set_20261226_image-to-3d-texture.glb, sent by Korbi on 2026-12-26; only taken apart, reduced and rigged",
+      "files": [
+        "public/town/bell-gate.glb"
+      ]
+    },
+    {
+      "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
+      "korbi": "project files, Meshy_AI_Stone_Letters_AYTHRA_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only taken apart, reduced and rigged",
+      "files": [
+        "public/sky/letters.glb"
+      ]
+    },
+    {
+      "picture": "project files, aythra/for-meshy/letters-reference.jpg, and Korbi's own picture of the seven letters made from it",
+      "korbi": "project files, Meshy_AI_Stone_Letters_SCONIUE_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only taken apart and reduced",
+      "files": [
+        "public/sky/words.glb"
+      ]
+    },
+    {
+      "picture": "project files, aythra/pictures/sunrise-above-clouds-panorama-tileable.png",
+      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds cut out of it",
+      "files": [
+        "public/sky/sunrise.webp",
+        "public/sky/clouds.webp"
+      ]
+    }
+  ],
+  "code": [
+    {
+      "file": "src/town/dawn.js",
+      "shape": "Mesh",
+      "count": 1,
+      "as": "carrier",
+      "why": "the land around the valley in the opening, seen only from the air: a plain surface under Meshy's meadow picture"
+    },
+    {
+      "file": "src/town/dawn.js",
+      "shape": "VertexData",
+      "count": 1,
+      "as": "carrier",
+      "why": "the points of that same surface"
+    },
+    {
+      "file": "src/sky/clouds.js",
+      "shape": "CreatePlane",
+      "count": 1,
+      "as": "carrier",
+      "why": "carries the clouds cut out of Korbi's painted sunrise"
+    },
+    {
+      "file": "src/sky/sky.js",
+      "shape": "canvas",
+      "count": 1,
+      "as": "carrier",
+      "why": "the screen the flight (Korbi's bird, letters, mountains and sunrise) is drawn on when a browser cannot draw it beside the page; nothing is painted on it by code"
+    }
+  ]
+}

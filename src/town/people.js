@@ -86,6 +86,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
     find: (id) => people.find((p) => p.id === id),
     send,
     quiet: false, // nobody starts to talk by themselves
+    blind: false, // she is not there: nobody looks at her
     greets: false, // who has said everything has a word for her each time she comes back
     /** Puts someone somewhere at once. */
     put(id, x, z, turn = 0, y = 0) {
@@ -177,7 +178,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
         }
         // Whoever is near looks at her
         const d = far(p);
-        const want = !p.lying && p === partner || (d < 3 && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
+        const want = !p.lying && p === partner || (d < 3 && !this.blind && !partner && !p.goal && !p.lying) ? Math.atan2(her.pos.x - p.pos.x, her.pos.z - p.pos.z) : p.rest;
         p.heading += clamp(wrap(want - p.heading), -dt * 3.2, dt * 3.2);
         const { actor, walker } = p;
         actor.root.position.set(p.pos.x, walker.ground, p.pos.z);

@@ -109,6 +109,7 @@ function levelsOf(pattern, offs) {
 /**
  * One piece in many places that stay where they are. Only the places the camera sees are drawn, each as finely as it needs to be.
  * patterns: the piece, or its own levels, the finest first: [{ mesh, from: m }]. places: [Matrix]. tints: a colour for each, or none.
+ * most: m from which on nothing of it is drawn, may be changed later.
  */
 export function strew(patterns, places, { tints = null, most = Infinity, offs = [0.012, 0.03, 0.08] } = {}) {
   const levels = [];
@@ -131,12 +132,13 @@ export function strew(patterns, places, { tints = null, most = Infinity, offs = 
     return { matrix, tint: tints?.[i], at: Vector3.TransformCoordinates(centerWorld, matrix), r: radiusWorld * size, size };
   });
   return {
+    most,
     meshes: levels.map(({ set }) => set.mesh),
     /** sees: { planes, eye }, see createStrewn. */
     choose({ planes, eye }) {
       for (const { matrix, tint, at, r, size } of spots) {
         const away = Vector3.Distance(at, eye) - r;
-        if (away > most) continue;
+        if (away > this.most) continue;
         const slack = r + MARGIN + Math.max(0, away) * MARGIN;
         if (planes.some((plane) => plane.dotCoordinate(at) < -slack)) continue;
         let i = levels.length - 1;
@@ -158,6 +160,10 @@ export function createStrewn() {
       all.push(one);
       stood.x = NaN;
       return one;
+    },
+    /** Its meshes are left to whoever made them. */
+    remove(one) {
+      all.splice(all.indexOf(one), 1);
     },
     update(camera) {
       const { m } = camera.getViewMatrix(true);

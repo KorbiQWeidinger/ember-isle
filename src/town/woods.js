@@ -9,6 +9,7 @@ import { GATE, RIDGE } from "./plan.js";
 
 const FROM = [0, 6, 20]; // m from which a tree's levels of detail are enough
 const CLOSE = [0, 3.5, 10]; // the same for grass and flowers
+const SEEN = 130; // m, how far away a tree is still drawn
 const SHADOWS = 44; // m from the middle within which they throw a shadow
 
 /** The same woods every time. */
@@ -113,6 +114,7 @@ export function createWoods(light, strewn, kit, ground, houses, free) {
   const kinds = new Map();
   for (const item of [...items, ...plants(ground, items, houses).filter(({ x, z }) => free(x, z, topAt(x, z)))]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
 
+  const trees = []; // all but the small plants
   for (const [kind, list] of kinds) {
     const levels = kit[kind];
     const small = levels[0].material.name.includes("plants");
@@ -120,9 +122,10 @@ export function createWoods(light, strewn, kit, ground, houses, free) {
     const shades = tints[kind];
     const plants = strew(levels.map((mesh, i) => ({ mesh, from: (small ? CLOSE : FROM)[i] })), places, {
       tints: shades && list.map((item) => colour(shades[Math.floor(item.turn * 97) % shades.length]).toColor4()),
-      most: small ? 34 : 130,
+      most: small ? 34 : SEEN,
     });
     strewn.add(plants);
+    if (!small) trees.push(plants);
     light.shade(plants.meshes, { throws: false });
     if (kind === "leaves") continue; // they lie flat
     const near = places.filter((_, i) => abs(list[i].x) < SHADOWS && abs(list[i].z) < SHADOWS);
@@ -135,7 +138,12 @@ export function createWoods(light, strewn, kit, ground, houses, free) {
 
   return {
     items,
+    kit, // piece -> its levels of detail
     time,
+    /** From how far away trees are seen, m. None: as always in the game. */
+    seen(far = SEEN) {
+      for (const one of trees) one.most = far;
+    },
     update(dt) {
       time.value = (time.value + dt) % 1000;
     },

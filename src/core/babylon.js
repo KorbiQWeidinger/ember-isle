@@ -17,6 +17,7 @@ export { DirectionalLight } from "@babylonjs/core/Lights/directionalLight.js";
 export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight.js";
 export { PointLight } from "@babylonjs/core/Lights/pointLight.js";
 export { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator.js";
+export { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration.js";
 export { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager.js";
 export { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase.js";
 export { Material } from "@babylonjs/core/Materials/material.js";

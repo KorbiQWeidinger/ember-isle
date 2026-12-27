@@ -35,7 +35,7 @@ export function whenSeen(texture, fn) {
 }
 
 /** The pictures come and go in sets, one for each part of the game. What is in no set stays. */
-export function createStock(scene) {
+export function createStock(scene, phone = PHONE) {
   const all = new Map(); // texture -> { blob, set, here }
   let near = new Set(); // sets that should be there
   const kept = new Set(); // sets that stay from now on
@@ -61,7 +61,7 @@ export function createStock(scene) {
     texture.isBlocking = false;
     empty(texture);
     [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
-    all.set(texture, { blob, set, here: false, most: !PHONE ? Infinity : colour ? 1024 : 512 });
+    all.set(texture, { blob, set, here: false, most: !phone ? Infinity : colour ? 1024 : 512 });
     return texture;
   }
   const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
@@ -148,10 +148,15 @@ export function createStock(scene) {
       kept.add(set);
       bringAll();
     },
+    /** This set is never needed again. */
+    forget(set) {
+      kept.delete(set);
+      for (const [texture, one] of all) if (one.set === set) all.delete(texture), texture.dispose();
+    },
     /** This set is needed until it is given back. */
     borrow(set) {
       borrowed.add(set);
-      bringAll();
+      return bringAll();
     },
     /** Only these of her things are needed now. */
     carry(sets) {

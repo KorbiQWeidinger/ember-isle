@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, "../..");
 // Babylon.js looks at this name and turns uniform blocks off for Chrome on a Mac, where Korbi plays: shaders that lack a line fail only there
 const MAC = (exports.MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36");
 
-// chapter: "town", "fight" or "" for the start screen. device: more about the browser, such as devices["iPhone 14"]. before: runs in the page before the game
+// chapter: "town", "fight" or "" for the start screen, which runs by itself until one can choose. device: more about the browser, such as devices["iPhone 14"]. before: runs in the page before the game
 exports.inspect = async function inspect({ chapter = "fight", query = "", width = 960, height = 540, sharp = 1, plugins = [], device = {}, before }) {
   const { createServer } = await import(path.join(root, "node_modules/vite/dist/node/index.js"));
   const server = await createServer({ root, plugins, server: { port: 0, hmr: false, watch: null }, logLevel: "error", cacheDir: `/tmp/vite-${process.pid}` });
@@ -22,7 +22,7 @@ exports.inspect = async function inspect({ chapter = "fight", query = "", width 
     errors.push(e.message);
     console.log("ERROR", e.stack.slice(0, 1200));
   });
-  await page.goto(`http://localhost:${port}/${chapter ? `${chapter}/?inspect` : "?still"}&${query}`);
-  await page.waitForFunction((key) => Boolean(window[key]?.draw), { fight: "boss", town: "town", "": "title" }[chapter], { timeout: 180000, polling: 300 });
+  await page.goto(`http://localhost:${port}/${chapter ? `${chapter}/?inspect&` : "?"}${query}`);
+  await page.waitForFunction((key) => (key ? Boolean(window[key]?.draw) : !document.getElementById("title").inert), { fight: "boss", town: "town" }[chapter], { timeout: 180000, polling: 300 });
   return { page, browser, server, errors };
 };

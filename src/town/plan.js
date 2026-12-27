@@ -2,6 +2,8 @@
 // x = east, z = south, metres, y counted from the ground. She wakes up in the elder's hall, the highest house. The story is in docs/town.md.
 
 export const GATE = { x: -5, z: 20.6, half: 1.9 };
+/** The bell tower at the water, right behind the gate. In its own measures: bell and rope, where they hang; stand: the bellkeeper; beam: where a bird can sit, at its edge, so that the tail hangs free. */
+export const TOWER = { x: 0.1, y: -0.05, z: 16.3, turn: 100, bell: [-0.8, 5.35, -0.3], rope: [0.75, 5.35, 0.18], stand: [0.5, 3.4, 0.41], beam: [2.18, 4.06, 1.3] };
 export const CRYSTAL = { x: 0, z: -0.6 };
 export const BASE = { x: -10.8, z: 17.4 }; // the empty stone base where the guardian stood
 export const RIDGE = { x: 9, y: 17, z: -52 }; // where Sabri stands after the attack; y as it is, not from the ground
@@ -89,7 +91,7 @@ export const PEOPLE = [
 
 /** Posts for the lanterns of the feast, from the gate to the square and up to the houses. The last one is the empty one. */
 export const HOOKS = [
-  { x: -7.4, z: 18.2 }, { x: -2.6, z: 16.6 }, { x: -8.6, z: 13.4 }, { x: -3.2, z: 11.2 }, { x: -6.4, z: 1.9 }, { x: 2.6, z: 6.1 }, { x: 3.7, z: -5.4 },
+  { x: -7.4, z: 18.2 }, { x: -2.5, z: 13.7 }, { x: -8.6, z: 13.4 }, { x: -3.2, z: 11.2 }, { x: -6.4, z: 1.9 }, { x: 2.6, z: 6.1 }, { x: 3.7, z: -5.4 },
   { x: -10.6, z: -4.6 }, { x: 8.1, z: -8.6 }, { x: -3.4, z: -12.6 }, { x: 13.2, z: -15.4 }, { x: 9.2, z: 6.6 },
   { x: 1.4, z: -5.2, empty: true },
 ];

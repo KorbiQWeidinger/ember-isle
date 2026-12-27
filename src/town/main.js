@@ -9,72 +9,44 @@ import { clamp, colour, flat } from "../core/numbers.js";
 import { createPlay } from "../core/play.js";
 import { surface, twin } from "../core/shade.js";
 import { find } from "../core/space.js";
+import { createCinema } from "../core/cinema.js";
 import { createStage, open } from "../core/stage.js";
 import { loadSolids } from "../core/walk.js";
 import { createBelt } from "../items/belt.js";
-import { firstOf } from "../progress.js";
-import "./town.css";
+import { firstOf, otherOf } from "../progress.js";
+import { ascend } from "../sky/sky.js";
 import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
 import { floorAt } from "./levels.js";
+import { createDawn, loadDawn } from "./dawn.js";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
+import { SC001 } from "./SC001.js";
 import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
 
 const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035, place: { middle: [0, 2, 0], half: 36 } }, sees: 600, bloom: [1.1, 0.9] });
-const { scene, camera, stock, step } = stage;
+const { scene, camera, stock } = stage;
 const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
 const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
 /** The sheets with the pieces of the town, and what they belong to on the graphics card. */
 const SHEETS = {
   "house-1": "rooms", "house-2": "town", plants: "town", trees: "town", indoors: "town", outdoors: "town", rooms: "rooms",
-  "gorge-inn": "gorge", "gorge-hall": "gorge", "gorge-mill": "gorge", "gorge-rocks": "gorge", "gorge-bridge": "gorge", "gorge-floor": "gorge", "gorge-things": "gorge",
+  "gorge-inn": "gorge", "gorge-hall": "gorge", "gorge-mill": "gorge", "gorge-rocks": "gorge", "gorge-bridge": "gorge", "gorge-floor": "gorge", "gorge-things": "gorge", "bell-gate": "town",
 };
 
-/** A fresh tab may need a gesture before the first whispered line: the loading picture waits for one. */
-async function firstTouch(sound) {
-  const { loading } = stage;
-  loading.setAttribute("role", "button");
-  loading.setAttribute("aria-label", "Start Ember Isle");
-  loading.tabIndex = 0;
-  loading.classList.add("ready");
-  loading.focus({ preventScroll: true });
-  const gestures = new AbortController();
-  await new Promise((resolve) => {
-    for (const type of ["click", "touchend", "keydown", "pointerup"]) {
-      addEventListener(type, (event) => {
-        if (type === "keydown" && ["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
-        resolve();
-      }, { signal: gestures.signal });
-    }
-    function check() {
-      if (gestures.signal.aborted) return;
-      const pads = navigator.getGamepads?.() ?? [];
-      if (sound.ctx.state === "running" ||
-          Array.from(pads).some((pad) => pad?.buttons.some((b) => b.pressed))) resolve();
-      else requestAnimationFrame(check);
-    }
-    check();
-  });
-  gestures.abort();
-  await Promise.race([sound.ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 750))]);
-  loading.classList.remove("ready");
-  loading.tabIndex = -1;
-  stage.canvas.focus({ preventScroll: true });
-  loading.setAttribute("aria-hidden", "true");
-}
-
 async function start() {
-  const sound = createSound(camera);
+  const first = firstOf("town") ?? "wake";
+  const other = otherOf("town");
+  const base = import.meta.env.BASE_URL;
+  const sound = createSound(camera, stage.sky.ctx);
   const voice = createVoice(sound);
-  const audio = Promise.all([sound.start(), voice.load()]);
+  const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
+  const heard = opening ? Object.entries(import.meta.glob("./SC001/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
+  const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))]);
   const times = await stage.json("characters/clips.json");
-  stage.expect(7 + PIECES.length + Object.keys(SHEETS).length + CROWD.length + 8 + 40);
-  const glb = (url, set) => stage.load(url, set).then(step);
-  const skin = (url, set) => stage.skin(url, set).then(step);
   const loaded = {}; // what the menu shows, by file
   const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
   const setOf = (path) => (/-frozen/.test(path) ? "frozen" : path.endsWith("fox-ice.webp") ? "fox-ice" : "always");
@@ -82,19 +54,19 @@ async function start() {
   const people = {}; // name -> the sheet they are on
   let pole; // Berta's
   const [cast, solids, rival, wolf, sheets, meadow, earth, planks, sky, white, ember] = await Promise.all([
-    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, ready: step, who: ["hero", "fox"] }),
+    loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"] }),
     loadSolids(scene),
-    glb(address("characters/rival.glb"), "sabri"),
-    glb(town("wolf.glb"), "wolves"),
-    Promise.all(Object.entries(SHEETS).map(([name, set]) => glb(town(`${name}.glb`), set))),
-    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url).then(step)),
-    skin(town("wolf-white.webp"), "wolves"),
-    skin(address("characters/rival-ember.webp"), "memory"),
-    ...PIECES.map(async (name) => (pieces[name] = await glb(address(`effects/${name}.glb`)))),
-    ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu").then(step)),
-    ...["spike", "icicle"].map(async (name) => (pieces[name] = await glb(address(`temple/${name}.glb`)))),
+    stage.load(address("characters/rival.glb"), "sabri"),
+    stage.load(town("wolf.glb"), "wolves"),
+    Promise.all(Object.entries(SHEETS).map(([name, set]) => stage.load(town(`${name}.glb`), set))),
+    ...[...["meadow", "earth", "planks"].map((name) => town(`${name}.webp`)), address("temple/backdrop.webp")].map((url) => stage.surface(url)),
+    stage.skin(town("wolf-white.webp"), "wolves"),
+    stage.skin(address("characters/rival-ember.webp"), "memory"),
+    ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`)))),
+    ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu")),
+    ...["spike", "icicle"].map(async (name) => (pieces[name] = await stage.load(address(`temple/${name}.glb`)))),
     ...CROWD.map(async (name) => {
-      const sheet = await glb(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
+      const sheet = await stage.load(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
       for (const move of sheet.moves) people[move.name.split("|")[0]] = sheet;
       pole ??= find(sheet.root, "pole_0");
     }),
@@ -135,7 +107,10 @@ async function start() {
     sabri: { show: (on) => (sabri.seen = on) },
     become: false, // she turns into the fox without being asked
   });
-  const story = createStory(game, () => (location.href = `${import.meta.env.BASE_URL}fight/`));
+  const cinema = createCinema(camera, cam, { sound, say: (line) => voice.say(line), hush: () => voice.stop() });
+  const dawn = opening && createDawn(stage, Object.assign(game, { crowd }), await opening, make("jory"), SC001);
+  Object.assign(game, { cinema, dawn });
+  const story = createStory(game, () => ascend(`${import.meta.env.BASE_URL}fight/`));
 
   // Through a door: dark, the other side, light again
   const DOOR = 0.24; // s for each half
@@ -217,22 +192,37 @@ async function start() {
       door = pass(real);
       free(dt);
       wolves.update(dt);
-      crowd.update(dt, player);
+      crowd.update(dt, cinema.focus ? { pos: cinema.focus, ground: 0 } : player);
+      if (cinema.running) game.dawn?.update(dt, cinema.time);
       if (sabri.seen) sabri.update(dt, 0);
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
     shade: () => door,
+    focus: () => cinema.focus ?? player.pos,
+    filming: () => Boolean(cinema.running),
     fires: () => place.crackles,
     wind: () => (place.houses.inside ? 0.05 : 0.16),
     rests: () => ["town", "gorge", "rooms"], // nobody sees them behind the menu, and a phone needs the room
   });
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  const first = firstOf("town") ?? "wake";
-  if (!["feast", "attack", "doors", "ember"].includes(first)) stock.keep("rooms"); // shut during the attack
-  await Promise.all([stage.unpack(first === "wake" || first === "town" ? [] : first === "morning" ? ["fox-ice"] : ["wolves", "frozen", "fox-ice"]), audio]);
-  story.begin(first);
-  await game.open("town", async () => first === "wake" && voice.hasOpening && sound.ctx.state !== "running" && firstTouch(sound));
+  const NEEDS = { dawn: ["dawn"], wake: [], town: [], morning: ["fox-ice"] };
+  function unpack(chapter) {
+    // Shut during the attack. The opening does not see them either, and needs the room for itself: they come when it is over
+    stock[["dawn", "feast", "attack", "doors", "ember"].includes(chapter) ? "drop" : "keep"]("rooms");
+    return stage.unpack(NEEDS[chapter] ?? ["wolves", "frozen", "fox-ice"]);
+  }
+  await Promise.all([unpack(first), audio]);
+  await game.open("town", {
+    lands: first !== "dawn", asks: other !== null,
+    async begin() {
+      const now = firstOf("town") ?? "wake";
+      if (now !== first) await unpack(now);
+      if (now !== "dawn" && game.dawn) game.dawn = game.dawn.end() ?? null;
+      story.begin(now);
+      return now === "dawn" && { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) };
+    },
+  });
 }
 
 open(start);

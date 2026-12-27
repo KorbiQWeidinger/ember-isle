@@ -1,4 +1,6 @@
 // node tools/check/phone.cjs: opens the start screen, the town and the fight as a phone would, and turns the phone.
+// The start screen flies while the town loads behind it, so it holds both. For the counting it draws the flight in the page, not beside it.
+// Somebody with a saved game presses Start there: the town that is loaded has to do, a phone has no room for a second one.
 // Fails when the picture has other proportions than the screen, or when a page wants more of the graphics card than a phone gives.
 // It is Chromium without a graphics card, no iPhone: it finds these two faults, not every one.
 const { devices } = require("playwright");
@@ -10,6 +12,8 @@ const { userAgent, isMobile, hasTouch } = devices["iPhone 14"];
 
 /** Adds up what the page asks of the graphics card. Runs in the page, before the game. */
 function count() {
+  localStorage.setItem("ember-isle-progress", JSON.stringify({ page: "town", chapter: "town" }));
+  delete HTMLCanvasElement.prototype.transferControlToOffscreen; // the flight beside the page could not be counted
   const gl = WebGL2RenderingContext.prototype;
   const held = new Map(); // texture, buffer ... -> Map(part -> bytes)
   const card = (window.card = { now: 0, most: 0 });
@@ -57,16 +61,22 @@ function count() {
 
 /** Turns the phone without telling the window, as an iPhone may do too early, and looks at the proportions. */
 async function turned() {
-  const { canvas, camera, step, draw } = window.town ?? window.boss ?? window.title;
+  const game = window.town ?? window.boss; // the start screen has none, and draws by itself
+  const sky = document.getElementById("loading");
+  const canvas = game?.canvas ?? sky.querySelector("canvas");
   const wrong = [];
   for (const [width, height] of [[390, 760], [844, 390], [390, 760]]) {
-    Object.assign(canvas.style, { width: `${width}px`, height: `${height}px` });
+    Object.assign((game ? canvas : sky).style, { width: `${width}px`, height: `${height}px` });
     // The browser tells of the new size with its next picture, which takes a machine without a graphics card a while
     for (const until = Date.now() + 15000; Date.now() < until && Math.abs(canvas.width / canvas.height / (width / height) - 1) > 0.02; ) await new Promise((done) => setTimeout(done, 100));
-    step(1 / 60);
-    draw();
-    const { m } = camera.getProjectionMatrix();
-    for (const [what, is] of [["picture", canvas.width / canvas.height], ["camera", m[5] / m[0]]]) {
+    game?.step(1 / 60);
+    game?.draw();
+    const seen = [["picture", canvas.width / canvas.height]];
+    if (game) {
+      const { m } = game.camera.getProjectionMatrix();
+      seen.push(["camera", m[5] / m[0]]);
+    }
+    for (const [what, is] of seen) {
       if (Math.abs(is / (width / height) - 1) > 0.02) wrong.push(`on ${width} x ${height} the ${what} has proportions of ${is.toFixed(2)} instead of ${(width / height).toFixed(2)}`);
     }
   }
@@ -78,6 +88,12 @@ async function turned() {
   for (const [chapter, query] of PAGES) {
     const { page, browser, server, errors } = await inspect({ chapter, query, width: 390, height: 760, sharp: 3, device: { userAgent, isMobile, hasTouch }, before: count });
     const wrong = [...(await page.evaluate(turned)), ...errors];
+    if (!chapter) {
+      const begun = await page.evaluate(() => performance.timeOrigin);
+      await page.click("[data-do=start]");
+      await page.waitForFunction(() => !document.getElementById("loading"), null, { timeout: 180000, polling: 300 });
+      if (begun !== (await page.evaluate(() => performance.timeOrigin))) wrong.push("Start has loaded one more page over the town that was there");
+    }
     const most = Math.round(await page.evaluate(() => window.card.most / 2 ** 20));
     if (!(most > 100)) wrong.push(`only ${most} MiB were counted, so this check no longer sees the graphics card`);
     if (most > MOST) wrong.push(`${most} MiB on the graphics card, a phone gets at most ${MOST}`);
