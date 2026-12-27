@@ -116,13 +116,15 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   // Summits that reach through the clouds, and pass by
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = Color3.Lerp(colour(look.mist), deep, 0.4).toGammaSpace();
-  [scene.fogStart, scene.fogEnd] = [160, 1900];
+  [scene.fogStart, scene.fogEnd] = [260, 2500];
   // Light from the side, or one would not see their rock: only for them
   const flank = new DirectionalLight("flank", new Vector3(-0.8, -0.42, 0.42).normalize(), scene);
   flank.diffuse = colour(look.sun);
   flank.specular = Color3.Black();
-  flank.intensity = look.power * 0.8;
-  const PEAKS = [["peak-c", -300, 0, 250, 0.4], ["peak-a", 290, 170, 200, 2.8], ["peak-b", -260, 380, 190, 1.2], ["peak-d", 380, 520, 230, 4], ["peak-c", 240, 700, 230, 3.4], ["peak-a", -390, 780, 230, 5.4], ["peak-b", 400, 930, 210, 0.2]];
+  flank.intensity = look.power * 0.95;
+  const cool = new HemisphericLight("cool", Vector3.Up(), scene); // and shade, in which the rock keeps its own colour
+  Object.assign(cool, { diffuse: air.diffuse, groundColor: colour(look.cloud.dark), specular: Color3.Black(), intensity: air.intensity * 0.72 });
+  const PEAKS = [["peak-b", -300, 0, 215, 0.4], ["peak-a", 290, 170, 200, 2.8], ["peak-c", -290, 380, 240, 1.2], ["peak-d", 380, 520, 230, 4], ["peak-a", 270, 700, 200, 0.6], ["peak-b", -390, 780, 230, 5.4], ["peak-c", 400, 930, 240, 0.2]];
   const LONG = 1080; // m until they come round again
   const summits = PEAKS.map(([name, x, z, high, turn]) => {
     const mesh = bake(scene, { meshes: [find(rocks.rootNodes[0], name)] });
@@ -234,7 +236,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   }
 
   flank.includedOnlyMeshes = summits.map(({ mesh }) => mesh);
-  sun.excludedMeshes = flank.includedOnlyMeshes;
+  sun.excludedMeshes = air.excludedMeshes = cool.includedOnlyMeshes = flank.includedOnlyMeshes;
 
   const flight = {
     engine, scene, bird, camera, white: look.white,
