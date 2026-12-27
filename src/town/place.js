@@ -345,6 +345,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     },
     bowls: [], // fires she can warm herself at
     hour: 0,
+    day: 1, // how bright the daylight is that comes in at an open window
     dawn: 0, // the morning of the opening, whatever the hour: 1 until it goes over into the day
     ring, // the painted mountains
     golden: 0, // the light of the memory
@@ -373,7 +374,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       // In a room the crystal's light is the daylight that comes in at the door or the window
       glow.position.copyFrom(room ? room.day : crystal.position);
       glow.diffuse = glow.specular = room ? DAY : CROWN;
-      glow.intensity = room ? (room.sun ? 4 : 11) : 36 * place.ember;
+      glow.intensity = room ? (room.sun ? 4 * place.day : 11) : 36 * place.ember;
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: flat(house, her) })).sort((a, b) => a.d - b.d);
       fireLights.forEach((l, i) => {
         const f = near[i];
@@ -422,7 +423,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       rim.intensity = value("rimPower");
       mix(heaven.diffuse, "above");
       mix(heaven.groundColor, "below");
-      sky.sky(value("sky") + golden * 0.9, value("room"));
+      sky.sky((value("sky") + golden * 0.9) * (room?.sun ? 0.6 + 0.4 * place.day : 1), value("room"));
       if (golden) for (const [into, much] of [[sun.diffuse, 1], [heaven.diffuse, 0.8], [heaven.groundColor, 0.5]]) blend(into, into, GOLD, golden * much);
       mix(scene.fogColor, "fog");
       sky.haze(value("near"), value("far"));

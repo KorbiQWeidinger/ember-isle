@@ -5,7 +5,7 @@ import { shade, uniform } from "../core/shade.js";
 import { many, matrixOf, sibling } from "../core/space.js";
 import { inCrag, onStairs, planCrags } from "./gorge.js";
 import { topAt, offGround, offStream, STREAM } from "./levels.js";
-import { GATE, RIDGE } from "./plan.js";
+import { GATE, HERBS, RIDGE } from "./plan.js";
 
 const FROM = [0, 6, 20]; // m from which a tree's levels of detail are enough
 const CLOSE = [0, 3.5, 10]; // the same for grass and flowers
@@ -76,6 +76,10 @@ function plants(ground, trees, houses) {
     else if (kind < 0.965) put("fern", x, z, 0.8 + rnd() * 0.7);
     else put("leaves", x, z, 0.7 + rnd() * 0.7);
   }
+  // The healer's herbs, in rows
+  for (const [x, z, kinds] of HERBS) kinds.forEach((kind, i) => {
+    for (let k = 0; k < 4; k++) put(kind, x + 0.42 * k * 0.88 + 0.5 * i * 0.47 + (rnd() - 0.5) * 0.1, z - 0.42 * k * 0.47 + 0.5 * i * 0.88 + (rnd() - 0.5) * 0.1, 0.75 + rnd() * 0.35);
+  });
   // Under the maples and golden trees, and blown over the ledges
   for (const tree of trees) if (["maple", "golden"].includes(tree.kind) && offGround(tree.x, tree.z) < 8) for (let i = 0; i < 4; i++) put("leaves", tree.x + (rnd() - 0.5) * 5, tree.z + (rnd() - 0.5) * 5, 0.8 + rnd() * 0.8);
   for (let i = 0; i < 46; i++) {

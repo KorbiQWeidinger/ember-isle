@@ -88,7 +88,7 @@ async function start() {
   const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
   boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
   kit.floor = [pattern(boards)];
-  const view = CreatePlane("view", { width: 1.9, height: 1.5 }, scene); // what one sees out of an open window
+  const view = CreatePlane("view", { width: 2, height: 1.65 }, scene); // what one sees out of an open window
   view.material = surface("view", scene, { picture: morning, unlit: true, backFaceCulling: false, fogEnabled: false });
   kit.view = [pattern(view)];
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight

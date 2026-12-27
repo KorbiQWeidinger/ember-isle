@@ -41,6 +41,7 @@ export function createMorning(stage, game, kit, sequence) {
     const at = curve(way.map(({ t, at: [x, z], rest }) => ({ t, at: [x, 0, z], rest: rest || way.length === 1 })));
     const one = { ...f, person, at, way, face, from: way[0].t, to: way.at(-1).t, heading: null, speed: 0, was: { gone: person.gone, house: person.house, x: person.pos.x, y: person.pos.y, z: person.pos.z, rest: person.rest } };
     Object.assign(person, { led: true, gone: false, house: undefined });
+    person.play("stand");
     if (person.pole) person.pole.setEnabled(true);
     cast_.set(id, one);
     return one;
@@ -164,14 +165,14 @@ export function createMorning(stage, game, kit, sequence) {
 
   // ---- What the others do with their hands
   /** Both hands at work on something before them, one after the other. */
-  function works(one, { x = 0.2, y, z = 0.45, pace = 1.7, wide = 0.12, curl = 0.7 }, shift = 0) {
+  function works(one, { x = 0.2, y, z = 0.45, pace = 1.7, wide = 0.12, curl = 0.7, lift: up = 0.09 }, shift = 0) {
     sideOf(one.root);
     const face = ahead.clone();
     const across = right.clone();
     for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
       const t = time * pace + shift + (s > 0 ? 1.7 : 0);
       const lift = Math.max(0, Math.sin(t));
-      other.copyFrom(one.root.position).addInPlace(across.scale(s * x + wide * Math.sin(t * 0.61))).addInPlace(face.scale(z + 0.07 * Math.cos(t))).y += y + 0.09 * lift;
+      other.copyFrom(one.root.position).addInPlace(across.scale(s * x + wide * Math.sin(t * 0.61))).addInPlace(face.scale(z + 0.07 * Math.cos(t))).y += y + up * lift;
       one.hold(hand, other, { palm: UP.scale(-1), along: face, k: 1, curl: curl * (1 - 0.6 * lift) });
     }
   }
@@ -203,10 +204,11 @@ export function createMorning(stage, game, kit, sequence) {
     const [he, she] = [cast_.get("korbi"), cast_.get("sabri")];
     const meet = (k.smile ?? 0) * (1 - smoothstep(time, 27.6, 28.4));
     he.bend(0.2 * (1 - 0.6 * meet));
-    works(he, { x: 0.12, y: 1.0, z: 0.42, pace: 1.2, wide: 0.05 });
+    works(he, { x: 0.17, y: 0.97, z: 0.4, pace: 0.7, wide: 0.02, lift: 0.015, curl: 0.35 });
     he.look(whereIs(she.head, other), 0.9 * meet);
     he.nod(0.3 * (1 - meet));
-    she.lean(0.14);
+    she.root.rotation.z = -0.15; // her shoulder at the post
+    she.lean(0.1);
     she.look(whereIs(he.head, other), 0.8);
   }
 
@@ -257,7 +259,7 @@ export function createMorning(stage, game, kit, sequence) {
   {
     const show = openWindow(UPSTAIRS, upstairs, middle - 1.25, 1);
     const all = new Map();
-    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (name !== "view") all.set(name, [...(all.get(name) ?? []), matrix]);
+    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (!/view/.test(name)) all.set(name, [...(all.get(name) ?? []), matrix]);
     for (const [name, places] of all) show(name, places);
   }
   // The healer's workroom, as much of it as one sees from outside
@@ -387,9 +389,10 @@ export function createMorning(stage, game, kit, sequence) {
       peek() {},
       enter() {
         houses.enter(loft);
-        houses.closed = true;
+        houses.closed = houses.pierced = true;
         old.actor.seen = false;
       },
+      inside: () => (houses.pierced = false),
       open: () => (houses.closed = false),
     },
     tracks: { ...dawn.tracks, ...Object.fromEntries([...new Set(sequence.tracks.map(({ do: name }) => name))].filter((name) => !(name in dawn.tracks)).map((name) => [name, (v) => (k[name] = v)])) },
@@ -397,6 +400,7 @@ export function createMorning(stage, game, kit, sequence) {
       time = now;
       dawn.update(dt, SC001.length + now);
       if (dawn.handed && !inside()) guard(dt);
+      place.day = smoothstep(now, sequence.cut, sequence.cut + 3); // the eye gets used to the room
       if (inside()) return ylvi(dt);
       for (const one of cast_.values()) walk(one, dt);
       pull(cast_.get("town-1"), dt);
@@ -411,15 +415,18 @@ export function createMorning(stage, game, kit, sequence) {
       stock.want([]);
       for (const one of cast_.values()) {
         const { person, was } = one;
+        one.root.rotation.z = 0;
         Object.assign(person, { led: false, gone: was.gone, house: was.house, rest: was.rest, heading: was.rest });
         person.stand(was.x, was.z, was.y);
+        person.play(person.busy ?? "stand");
       }
       crowd.find("kol").gone = false;
       Object.assign(oruun, { led: false, ...stood });
       old.root.scaling.setAll(1);
       for (const one of added) if (!one.isDisposed()) one.dispose(true);
       houses.enter(loft);
-      houses.closed = false;
+      houses.closed = houses.pierced = false;
+      place.day = 1;
     },
   };
   return morning;

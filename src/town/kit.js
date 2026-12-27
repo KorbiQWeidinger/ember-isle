@@ -63,7 +63,7 @@ export function createHouses(light, kit, solids) {
       for (const z of [-W / 2, W / 2]) put("floor", x, 0.02, z);
       if (!plan.closes) continue;
       lay(NAMES[plan.front[k]], matrixOf(middle + x, 0, W, 0, SNUG), true);
-      for (const z of [-W / 2, W / 2]) lay("floor", Matrix.RotationX(Math.PI).multiply(Matrix.Translation(middle + x, KIT.high, z)), true);
+      for (const z of [-W / 2, W / 2]) lay("floor", Matrix.RotationX(Math.PI).multiply(Matrix.Translation(middle + x, KIT.high - 0.05, z)), true);
     }
     for (let k = 0; k < 2; k++) {
       const z = -W + (k + 0.5) * W;
@@ -139,6 +139,10 @@ export function createHouses(light, kit, solids) {
       if (on === closed) return;
       closed = on;
       furnish();
+    },
+    /** The wall with the open window, while the camera comes in through it: only the sun still sees it. */
+    set pierced(on) {
+      for (const piece of ["wall-view", "view"]) drawn.get(piece).mesh.material = on ? lid.material : kit[piece][0].material;
     },
     /** Blackens a house, 0 to 1. */
     char(house, k) {

@@ -2,7 +2,7 @@
 // up to the healer's cottage and in at the bedroom window. What an event means is in morning.js, the fields are in docs/cinematics.md.
 // Seconds from the end of SC001, metres, y as it is in the world.
 
-const CUT = 44.3; // s: from here on the camera is in the bedroom itself, before that it looks in through the window
+const CUT = 44.4; // s: from here on the camera is in the bedroom itself, before that it looks in through the window
 
 export const SC002 = {
   id: "SC002",
@@ -25,7 +25,7 @@ export const SC002 = {
         { t: 5.3, from: [-3.4, 2.55, 26.4], at: [-0.9, 1.9, 21.6], fov: 50, tall: { fov: 62 } },
         { t: 6.5, from: [-4, 2.5, 26.4], at: [-4.6, 1.6, 20.5], fov: 48, tall: { fov: 62 } },
         { t: 8.1, from: [-4.8, 2.3, 23.7], at: [-5.2, 1.5, 17], fov: 48, tall: { fov: 62 } },
-        { t: 9.7, from: [-4.5, 2.15, 20], at: [-5.4, 1.6, 13.6], fov: 48, tall: { fov: 62 } },
+        { t: 9.7, from: [-4.5, 2.1, 20], at: [-5.7, 1.45, 14], fov: 48, tall: { fov: 62 } },
         { t: 11.3, from: [-4.1, 2.4, 15.9], at: [-5.6, 2.1, 9], fov: 48, tall: { fov: 62 } },
         { t: 12.9, from: [-5, 3.2, 11.4], at: [-5.4, 3.3, 4], fov: 48, tall: { fov: 62 } },
         { t: 14.6, from: [-5.3, 4.3, 6.8], at: [-2.9, 3.6, 0.6], fov: 48, tall: { fov: 62 } },
@@ -34,8 +34,8 @@ export const SC002 = {
         { t: 20.4, from: [-1.95, 4.2, -1.2], at: [1.3, 3.6, -4], fov: 46, tall: { fov: 60 } },
         { t: 22.4, from: [1.1, 4.35, -2.35], at: [7.4, 4.5, -5.4], fov: 46, tall: { fov: 60 } },
         { t: 24.4, from: [5.1, 4.75, -3.2], at: [11.6, 4.7, -7], fov: 45, tall: { fov: 58 } },
-        { t: 26.4, from: [8.4, 5, -5], at: [11.8, 4.65, -7.2], fov: 42, tall: { fov: 56 } },
-        { t: 28.8, from: [8.9, 5.05, -7.1], at: [12, 4.7, -7.8], fov: 42, tall: { fov: 56 } },
+        { t: 26.4, from: [8.1, 4.85, -5.1], at: [11.6, 4.5, -7.6], fov: 42, tall: { fov: 56 } },
+        { t: 28.8, from: [8.5, 4.85, -6.6], at: [11.7, 4.6, -7.9], fov: 42, tall: { fov: 56 } },
         { t: 30.6, from: [9.9, 5.8, -10.4], at: [12.2, 7, -15.6], fov: 46, tall: { fov: 60 } },
         { t: 32.4, from: [10.4, 7.8, -14], at: [12.4, 8.1, -20], fov: 48, tall: { fov: 62 } },
         { t: 34.2, from: [9.9, 8.5, -16.7], at: [11.8, 8.4, -20], fov: 46, tall: { fov: 58 } },
@@ -73,8 +73,8 @@ export const SC002 = {
     "child-2": { way: [{ t: 15, at: [5.9, 2.8] }, { t: 16.1, at: [4.3, 0.2] }, { t: 17.15, at: [3, -2.4] }, { t: 17.75, at: [1.9, -4] }, { t: 18.25, at: [0.7, -4.75] }, { t: 19, at: [-1.2, -4.2] }, { t: 20, at: [-3.5, -2.7] }, { t: 21.2, at: [-6.5, -1.5] }, { t: 22.5, at: [-9.8, -2.3] }] },
     "child-1": { way: [{ t: 15.8, at: [6, 2.9] }, { t: 16.95, at: [4.4, 0.4] }, { t: 18, at: [3, -2] }, { t: 18.6, at: [1.8, -2.9] }, { t: 19.05, at: [0.7, -3.05] }, { t: 19.8, at: [-1.3, -3.3] }, { t: 20.7, at: [-3.5, -2.5] }, { t: 21.9, at: [-6.5, -1.5] }, { t: 23.2, at: [-9.8, -2.3] }] },
     ferenc: { way: [{ t: 13.6, at: [5.6, -2] }, { t: 18.1, at: [0.75, -3.9], rest: true }, { t: 22, at: [0.75, -3.9], rest: true }, { t: 28, at: [-6, -1.6] }], face: [[0, -4, -3], [18.4, -3, -4.4], [19.6, -4, -2.4]] },
-    korbi: { way: [{ t: 0, at: [12.25, -7.75] }], face: [[0, 11.2, -7.5]] },
-    sabri: { way: [{ t: 0, at: [11.6, -8.9] }], face: [[0, 11.1, -6.5]] },
+    korbi: { way: [{ t: 0, at: [12.25, -7.15] }], face: [[0, 11.6, -7.5]] },
+    sabri: { way: [{ t: 0, at: [10.98, -8.32] }], face: [[0, 11.3, -6.5]] },
     "town-4": { way: [{ t: 0, at: [18.4, -20.6] }], face: [[0, 19.2, -21.4]] },
   },
 
@@ -84,6 +84,7 @@ export const SC002 = {
     { t: 12.6, do: "flock", value: "roofs" },
     { t: 38, do: "peek" },
     { t: CUT, do: "enter" },
+    { t: CUT + 1, do: "inside" },
     { t: 49.7, do: "open" },
   ],
   tracks: [
