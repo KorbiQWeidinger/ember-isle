@@ -35,7 +35,7 @@ export const viewOf = (camera) => rad(camera.getEngine().getAspectRatio(camera) 
  * script: import.meta.url of the page. light: see createLight(). sees: m the camera sees. bloom: strength and threshold of the glow.
  * onLoad(k): how much is loaded, 0 to 1.
  */
-export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], onLoad = () => {} }) {
+export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84], onLoad = () => {} }) {
   takeNewest(script);
   const canvas = $("view");
   startOver(canvas);
@@ -87,6 +87,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
       // Babylon tells only the materials of the world when a light or the sky's glow comes or goes
       for (const material of [...container.materials]) {
         lit(material);
+        material.backFaceCulling = !container.skeletons.length; // Meshy's things are closed all around, only clothes are seen from within
         container.materials.splice(container.materials.indexOf(material), 1);
         scene.addMaterial(material);
       }
