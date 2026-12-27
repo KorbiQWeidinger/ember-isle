@@ -7,6 +7,8 @@ import { find, holder } from "./space.js";
 /** From the middle of its body down to its soles when it stands, by its size. */
 export const STANDS = 0.127;
 const PLUNGE = -0.62; // rad it points down when it falls
+const SITS = 0.55; // rad it leans forwards on its perch
+const HIP = 0.03; // from the middle of its body down to where its legs begin
 const PRONE = 1.05; // rad its body leans forwards in flight; the model stands upright
 const JOINTS = ["body", "neck", "head", "crestL", "crestR", "tail", ...["L", "R"].flatMap((s) => ["arm", "fore", "hand", "leg", "foot"].map((part) => part + s)), ...["L", "R"].flatMap((s) => [1, 2, 3].map((i) => `plume${s}${i}`))];
 
@@ -45,6 +47,7 @@ export function createDawnwing(model) {
 
   let time = 0;
   let beat = 0; // where in its stroke the wing is, rad
+  let landed = 0; // s it has been sitting
   let strength = 0; // how far it swings now
   const slow = { yaw: 0, pitch: 0, roll: 0, look: 0, nod: 0, tail: 0, side: 0 };
   const last = { at: new Vector3(), yaw: 0, new: true };
@@ -91,26 +94,33 @@ export function createDawnwing(model) {
       time += dt;
       const { effort, fold, flare, perch } = bird;
       const air = 1 - perch;
+      // On its perch it first finds its balance, then lays its wings on its back: the upper arm first, the long feathers last
+      landed = perch > 0.5 ? landed + dt : 0;
+      const inner = smoothstep(landed, 0.1, 0.75);
+      const outer = smoothstep(landed, 0.3, 1.05);
+      const half = perch * (1 - inner); // still held half open
+      const rock = Math.exp(-landed * 3.2) * Math.sin(landed * 9);
+      const lying = PRONE * air * (1 - 0.62 * flare) + (SITS + 0.3 * rock) * perch;
       const work = Math.max(effort, flare) * (1 - fold) * air;
       strength += (work - strength) * near(4.5, dt);
       beat = (beat + dt * lerp(5.5, 15.5, clamp(0.55 * strength + 0.5 * flare, 0, 1))) % (2 * Math.PI);
       const swing = strength * lerp(0.62, 0.78, flare);
-      const open = (1 - fold) * air;
+      const open = (1 - fold) * air + 0.75 * half;
       const soar = 0.09 + 0.05 * sway(time * 0.9, 3); // a gliding wing is held a little up
       // Down goes quicker than up, and what is further out comes later
       const wave = (late) => Math.sin(beat - late + 0.35 * Math.sin(beat - late));
-      const shut = Math.max(perch, fold * 0.82);
+      const shut = fold * 0.82 * air;
       for (const s of [1, -1]) {
         const side = s > 0 ? "L" : "R";
         const own = 0.035 * sway(time * 1.7, 5 + s) * open; // each wing feels the air for itself
         const up = (soar + own + swing * (0.12 + wave(0))) * open + flare * 0.18 * open;
         const twist = swing * 0.24 * Math.cos(beat) * open;
-        turn(`arm${side}`, twist - 0.12 * flare * open, s * (up + 0.3 * shut), -s * 1.1 * shut);
-        turn(`fore${side}`, twist * 0.6, s * (swing * 0.5 * wave(0.75) - 0.05 * open - 0.1 * fold), s * (0.05 * sway(time * 0.7, 8) * open));
-        turn(`hand${side}`, twist * 0.8, s * (swing * 0.62 * wave(1.45) + 0.07 * open + own), -s * (0.6 * shut + 0.08 * swing * (1 - wave(1.2)) * open));
+        turn(`arm${side}`, twist - 0.12 * flare * open, s * (up + 0.3 * shut - 1.1 * inner), -s * (1.1 * shut + 1.3 * inner));
+        turn(`fore${side}`, twist * 0.6, s * (swing * 0.5 * wave(0.75) - 0.05 * open - 0.1 * fold), s * (0.05 * sway(time * 0.7, 8) * open - 0.3 * outer));
+        turn(`hand${side}`, twist * 0.8, s * (swing * 0.62 * wave(1.45) + 0.07 * open + own), -s * (0.4 * outer + 0.6 * shut + 0.08 * swing * (1 - wave(1.2)) * open));
         // Legs lie back in flight, reach forwards to land and stand when it sits
         const reach = flare * (1 - perch);
-        turn(`leg${side}`, 0.42 * air * (1 - reach) - 0.75 * reach + 0.02 * s * sway(time * 0.8, 20), 0, 0);
+        turn(`leg${side}`, -lying * perch + 0.42 * air * (1 - reach) - 0.75 * reach + 0.02 * s * sway(time * 0.8, 20), 0, 0);
         turn(`foot${side}`, 0.7 * air * (1 - reach) - 0.25 * reach, 0, 0);
       }
       // The tail steers against the roll; its feathers follow late and each for itself
@@ -129,7 +139,6 @@ export function createDawnwing(model) {
       const glance = Math.tanh(4 * sway(time * 0.55, 23)) * Math.tanh(3 * sway(time * 0.31, 29));
       slow.look += (bird.gaze.yaw + glance * lerp(0.22, 0.5, perch) * (1 - bird.fall) - slow.look) * near(7, dt);
       slow.nod += (bird.gaze.pitch + 0.08 * sway(time * 0.8, 31) - slow.nod) * near(6, dt);
-      const lying = PRONE * air * (1 - 0.62 * flare) ;
       const lift = -0.43 * lying - 0.03 * swing * wave(0.4);
       turn("neck", lift + slow.nod * 0.45, slow.look * 0.45, -slow.roll * 0.2);
       turn("head", lift + slow.nod * 0.55, slow.look * 0.55, -slow.roll * 0.3);
@@ -138,7 +147,8 @@ export function createDawnwing(model) {
       turn("body", 0.02 * sway(time * 1.3, 43) * perch, 0, 0);
       // The body answers each stroke
       Quaternion.RotationYawPitchRollToRef(0, lying + 0.05 * swing * wave(0.2), 0, lean.rotationQuaternion);
-      lean.position.y = -0.055 * swing * wave(0) * air;
+      // The soles stay where they are, however far it leans
+      lean.position.set(0, -0.055 * swing * wave(0) * air - HIP * (1 - Math.cos(lying)) * perch, HIP * Math.sin(lying) * perch);
     },
   };
   return bird;

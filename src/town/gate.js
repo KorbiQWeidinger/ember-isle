@@ -1,18 +1,20 @@
 // The gate of the town and the bell tower beside it, from Korbi's sheet: a frame, two leaves, the bar that locks them, the tower, its bell and the rope.
-import { Quaternion, Vector3 } from "../core/babylon.js";
+import { Matrix, Quaternion, Vector3 } from "../core/babylon.js";
 import { rad } from "../core/numbers.js";
 import { holder, matrixOf, sibling } from "../core/space.js";
 import { VIEW, WALL } from "../core/walk.js";
 import { GATE, TOWER } from "./plan.js";
 
-const FRAME = [1.08, 1, 0.5]; // it is given less depth, so that one walks through a gate and not through a tunnel
-const OUT = 1.05; // m the leaves hang before its middle, and open to the road
+const CROOKED = rad(16.5); // so far Meshy's frame is turned in its file: it is set straight, or one of its posts stands away from the leaves
+const FRAME = [0.97, 1, 0.55]; // it is given less depth, so that one walks through a gate and not through a tunnel
+const LEAF = [1, 1, 0.5]; // and so are the leaves, which hang between its posts
+const OUT = 0.5; // m they hang before its middle, and open to the road
 const HINGE = 2.06; // m from the middle
 const WIDE = 1.75; // rad they open
 const BAR = [0.96, 0.5, 0.42];
 /** Where the bar is: across the leaves, or on the ground beside the gate while that is open. x, y, z from the gate; turn: rad. */
-export const BARRED = { x: 0, y: 1.8, z: 0.46, turn: 0 };
-export const LAID = { x: 3, y: 0.16, z: -1.7, turn: 0.42 };
+export const BARRED = { x: 0, y: 1.8, z: 0.2, turn: 0 };
+export const LAID = { x: 1.42, y: 0.2, z: -2.75, turn: Math.PI / 2 }; // along the road, on its left
 
 /** kit: with the pieces of bell-gate.glb. */
 export function createGate(scene, sky, kit, solids) {
@@ -21,6 +23,7 @@ export function createGate(scene, sky, kit, solids) {
     sky.shade([mesh]);
     return mesh;
   };
+  for (const mesh of kit["gate-frame"]) mesh.bakeTransformIntoVertices(Matrix.RotationY(-CROOKED));
   const frame = one("gate-frame");
   frame.position.set(GATE.x, 0, GATE.z);
   frame.rotation.y = Math.PI;
@@ -30,9 +33,10 @@ export function createGate(scene, sky, kit, solids) {
   const leaves = [["left", 1], ["right", -1]].map(([name, side]) => {
     const leaf = one(`gate-door-${name}`);
     leaf.position.set(GATE.x + side * HINGE, 0.03, GATE.z + OUT);
+    leaf.scaling.set(...LEAF);
     return { leaf, side };
   });
-  const shut = solids.walls([{ x: GATE.x, z: GATE.z + OUT, hx: HINGE, hz: 0.25 }], WALL | VIEW);
+  const shut = solids.walls([{ x: GATE.x, z: GATE.z + OUT, hx: HINGE, hz: 0.2 }], WALL | VIEW);
   const bar = one("gate-bar");
   bar.scaling.set(...BAR);
 

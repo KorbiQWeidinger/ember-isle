@@ -8,7 +8,7 @@ import { curve } from "../core/cinema.js";
 import { createDawnwing, STANDS, sway } from "../core/dawnwing.js";
 import { strew } from "../core/detail.js";
 import { lerp, rad, smoothstep, wrap } from "../core/numbers.js";
-import { createLook, createReach, LEGS } from "../core/reach.js";
+import { createHold, createLook, createSteps } from "../core/reach.js";
 import { shade, uniform } from "../core/shade.js";
 import { crowd, find, inWorld, matrixOf, sibling, turnRound, whereIs } from "../core/space.js";
 import { CLOUDS, createClouds } from "../sky/clouds.js";
@@ -145,28 +145,28 @@ export function createDawn(stage, game, models, guard, sequence) {
     bird.go(here, dt, TOWER_YAW);
     bird.update(dt);
     if (bird.stroke !== stroke && (stroke = !stroke) && t < 22.6 && t > 8.4) sound.play("SC001/wings", { volume: 0.22 * bird.strength, vary: 0.12, gap: 0.1 });
-    riding.yaw = Math.atan2(way(t + 0.12, ahead).x - way(t - 0.12, behind).x, ahead.z - behind.z);
+    riding.yaw = Math.atan2(way(t + 0.12, next).x - way(t - 0.12, behind).x, next.z - behind.z);
   }
-  const [ahead, behind] = [new Vector3(), new Vector3()];
+  const [next, behind] = [new Vector3(), new Vector3()];
   const TOWER_YAW = rad(TOWER.turn) + Math.PI * 0.87; // across its beam, towards the camera
   const riding = { pos: here, yaw: Math.PI };
 
   // ---- The bellkeeper, and the two at the gate
-  const body = ({ root, meshes, moves }, paces) => {
+  const body = ({ root, meshes, moves }, { paces, wide = 0.12, thick } = {}) => {
     root.rotationQuaternion = null;
     for (const move of moves) if (move.name === "stand") move.name = "idle";
     light.shade(meshes);
     for (const mesh of meshes) mesh.alwaysSelectAsActiveMesh = true;
     const actor = createActor(root, moves, { paces });
-    return { actor, root: actor.root, reach: createReach(root), step: createReach(root, LEGS), feet: ["Left", "Right"].map((side) => [side, find(root, new RegExp(`${side}Foot$`)), new Vector3()]), look: createLook(root), head: find(root, /Head$/), back: [/Spine$/, /Spine1$/].map((name) => find(root, name)) };
+    return { actor, root: actor.root, was: new Vector3(), hold: createHold(root, { thick }), step: createSteps(actor.root, { wide }), look: createLook(root), head: find(root, /Head$/), back: [/Spine$/, /Spine1$/].map((name) => find(root, name)) };
   };
-  const keeper = body({ ...models.keeper, root: models.keeper.put() });
+  const keeper = body({ ...models.keeper, root: models.keeper.put() }, { thick: 0.035 });
   gate.aloft(...TOWER.stand, keeper.root.position);
   const smiles = ["Left", "Right"].map((side) => find(keeper.root, new RegExp(`${side}Smile$`))).map((node) => ({ node, rest: node.position.clone() }));
-  const ram = body({ ...models.ram, root: models.ram.put() }, { walk: 1.5 });
+  const ram = body({ ...models.ram, root: models.ram.put() }, { paces: { walk: 1.5 }, wide: 0.24, thick: 0.05 });
   const own = find(guard.root, "jory");
   if (own) own.position.x = own.position.z = 0; // on their sheet they stand side by side
-  const jory = body(guard, { walk: 1.35 });
+  const jory = body(guard, { paces: { walk: 1.35 }, wide: 0.13, thick: 0.025 });
 
   // ---- What the tracks of the sequence move
   let time = null; // s of the sequence
@@ -184,7 +184,8 @@ export function createDawn(stage, game, models, guard, sequence) {
   let lean = 0;
   let push = 0;
   let rung = null; // s when the bell was struck
-  const [spot, other, side] = [new Vector3(), new Vector3(), new Vector3()];
+  const [spot, other_, side, ahead, palm, along] = Array.from({ length: 6 }, () => new Vector3());
+  const ROPE = 0.045; // m, half of how thick it is
   const bend = (who, angle) => {
     side.set(Math.cos(who.root.rotation.y), 0, -Math.sin(who.root.rotation.y));
     for (const joint of who.back) turnRound(joint, side, angle / who.back.length);
@@ -205,61 +206,84 @@ export function createDawn(stage, game, models, guard, sequence) {
     bend(keeper, 0.34 * pull * grasp);
     whereIs(bird.root, spot).y += 0.6;
     keeper.look(spot, notice * (1 - 0.75 * pull));
-    keeper.reach("Left", gate.aloft(rx, ry - 0.72 - gate.pull, rz, other), grasp);
-    keeper.reach("Right", gate.aloft(rx, ry - 0.95 - gate.pull, rz, other), grasp);
+    // Both hands round the rope, one from each side
+    ahead.set(Math.sin(atRope), 0, Math.cos(atRope));
+    for (const [hand, across, down] of [["Left", -1, 0.84], ["Right", 1, 1.02]]) {
+      palm.set(across * ahead.z, 0, -across * ahead.x);
+      gate.aloft(rx, ry - down - gate.pull, rz, other_).addInPlace(along.copyFrom(palm).scaleInPlace(-ROPE));
+      keeper.hold(hand, other_, { palm, along: ahead, k: grasp, curl: 2.3 * smoothstep(grasp, 0.7, 1), thumb: 0.5 });
+    }
     for (const [i, { node, rest }] of smiles.entries()) node.position.set(rest.x + (i ? -1 : 1) * NODDING * 0.5 * smile, rest.y + NODDING * smile, rest.z);
   }
 
-  /** Bends the knees by so many m, and the soles stay where they are. */
-  function kneel(one, deep) {
-    if (deep <= 0) return;
-    for (const [, foot, at] of one.feet) whereIs(foot, at);
-    one.root.position.y -= deep;
-    for (const [side, , at] of one.feet) one.step(side, at);
-  }
-  /** The two at the gate: they look at each other, take the bar, carry it aside, lay it down, come back and push the leaves open. */
-  const [HALF, APART] = [0.86, 0.85]; // m from the middle of the bar to each of them, and from the bar to their feet
+  /**
+   * The two at the gate: they look at each other, take hold of the bar, lift it out, carry it back past the posts and round, lay it down beside
+   * the road, and push the leaves open. As long as they hold it they stand as it lies, and step by step go where it goes.
+   */
+  const PAIR = [
+    { one: ram, other: jory, along: 0.55, wide: 0.3, apart: 0.62, leaf: 0, deep: 0.62, high: [1.62, 1.5] },
+    { one: jory, other: ram, along: -0.6, wide: 0.17, apart: 0.4, leaf: 1, deep: 0.5, high: [1.32, 1.22] },
+  ];
+  const WOOD = { high: 0.13, on: 0.04 }; // m from the middle of the bar down to its underside, and how far beyond the middle a palm lies
+  const LEAF = { out: 1.12, thick: 0.17 }; // m from its hinge to where one pushes it, and from its middle to its back
+  const UPWARDS = 0.07; // m the bar is lifted to come out of its holds
+  const [barAt, barTurn] = [
+    curve([{ t: 0, at: [BARRED.x, BARRED.y + UPWARDS, BARRED.z], rest: true }, { t: 0.32, at: [0.04, 1.78, -1.02] }, { t: 0.52, at: [0.42, 1.42, -1.6] }, { t: 0.76, at: [1, 1.08, -2.3] }, { t: 1, at: [LAID.x, 1, LAID.z], rest: true }]),
+    curve([{ t: 0, at: [0, 0, 0], rest: true }, { t: 0.32, at: [0.05, 0, 0] }, { t: 0.72, at: [1.05, 0, 0] }, { t: 1, at: [LAID.turn, 0, 0], rest: true }]),
+  ];
+  const UP = Vector3.UpReadOnly;
   function opening(dt) {
     const { bar } = gate;
-    const slow = smoothstep(carry, 0, 1);
-    bar.x = lerp(BARRED.x, LAID.x, slow);
-    bar.z = lerp(BARRED.z - 0.35 * lift, LAID.z, slow);
-    bar.turn = LAID.turn * smoothstep(carry, 0.2, 1);
-    bar.y = lerp(lerp(BARRED.y + 0.26 * lift, 1.02, smoothstep(carry, 0, 0.45)), LAID.y, lower) + 0.02 * Math.abs(Math.sin(carry * 14)) * (1 - lower);
-    place.gate = 0.62 * push * push * (1.6 - 0.6 * push);
+    barAt(carry, spot);
+    const heave = lift * (1 - carry);
+    bar.x = spot.x;
+    bar.z = spot.z;
+    bar.y = lerp(spot.y - UPWARDS * (1 - lift) * (carry ? 0 : 1) + 0.012 * Math.sin(carry * 21) * (1 - lower), LAID.y, lower);
+    bar.turn = barTurn(carry, spot).x;
+    place.gate = 0.6 * push * push * (1.6 - 0.6 * push);
+    gate.update(place.gate);
 
-    const walk = 1.35 * push * push * (1.6 - 0.6 * push);
     const [s, c] = [Math.sin(bar.turn), Math.cos(bar.turn)];
-    const low = lower * (1 - rise);
-    const hold = hands * (1 - smoothstep(rise, 0, 0.3));
-    for (const [one, side, other] of [[ram, -1, jory], [jory, 1, ram]]) {
-      // As long as they hold the bar they stand as it lies; then each goes back to a leaf
-      const x = lerp(bar.x + side * HALF * c - APART * s, side * HALF, back);
-      const z = lerp(bar.z - side * HALF * s - APART * c, -0.4, back) + walk;
+    const low = smoothstep(lower, 0.1, 1) * (1 - rise);
+    const holds = hands * (1 - smoothstep(rise, 0, 0.35));
+    for (const { one, other, along: at, wide, apart, leaf: which, deep, high } of PAIR) {
+      const { leaf, side } = gate.leaves[which];
       const { position, rotation } = one.root;
-      const gone = Math.hypot(GATE.x + x - position.x, GATE.z + z - position.z) / Math.max(dt, 1e-3);
-      const [dx, dz] = [side * HALF - (LAID.x + side * HALF * Math.cos(LAID.turn)), -0.4 - LAID.z];
-      position.set(GATE.x + x, 0, GATE.z + z);
-      rotation.y = -side * 0.32 * glance + bar.turn * (1 - back) + 0.75 * Math.sin(carry * Math.PI) + (Math.atan2(dx, dz) - LAID.turn) * Math.sin(Math.min(1, back * 1.15) * Math.PI) ** 0.6;
-      one.actor.update(dt, dt ? Math.min(gone, 2.6) : 0);
-      kneel(one, 0.46 * low);
-      bend(one, lean * (0.36 - 0.1 * push) + 0.12 * hold * (1 - lift) + 0.8 * low);
+      // At the bar, then behind the leaf, as it swings
+      const swung = leaf.rotation.y - Math.PI;
+      inWorld(leaf, side * LEAF.out, 0, LEAF.thick + lerp(0.62, 0.5, push), spot);
+      const [x0, z0] = [GATE.x + bar.x + at * c - apart * s, GATE.z + bar.z - at * s - apart * c];
+      position.set(lerp(x0, spot.x, back), 0, lerp(z0, spot.z, back));
+      const heading = Math.atan2(spot.x - x0, spot.z - z0);
+      const walking = smoothstep(back, 0.02, 0.14) * (1 - smoothstep(back, 0.86, 0.98));
+      rotation.y = bar.turn + wrap(heading - bar.turn) * smoothstep(back, 0, 0.3);
+      rotation.y += wrap(swung - rotation.y) * smoothstep(back, 0.68, 1);
+      const gone = Math.hypot(position.x - one.was.x, position.z - one.was.z) / Math.max(dt, 1e-3);
+      one.was.copyFrom(position);
+      one.actor.update(dt, dt ? Math.min(gone, 2.6) * walking : 0);
+      // The weight goes into the knees: before it is lifted, while it is carried and when it is set down
+      const load = 0.1 * hands * (1 - lift) + 0.045 * heave + 0.05 * carry * (1 - lower) * (1 - rise);
+      one.step(dt, 1 - walking, { deep: load + deep * low + 0.07 * lean, back: 0.3 * lean });
+      bend(one, 0.1 * holds * (1 - lift) - 0.07 * heave + 0.75 * low + 0.3 * lean);
       one.look(whereIs(other.head, spot), glance);
-      // Hands under the bar, over it when it lies, then on the wood of the leaves
-      for (const [hand, out] of [["Left", 0.3], ["Right", -0.3]]) {
-        const along = side * HALF + out;
-        spot.set(GATE.x + bar.x + along * c - 0.13 * s, bar.y + lerp(-0.12, 0.08, lower), GATE.z + bar.z - along * s - 0.13 * c);
-        one.reach(hand, spot, hold);
+      if (hands > 0 && !lean) {
+        // The bar lies in their hands, the fingers come up round it
+        ahead.set(s, 0, c);
+        for (const [hand, out] of [["Left", wide], ["Right", -wide]]) {
+          const far = at + out;
+          other_.set(GATE.x + bar.x + far * c + WOOD.on * s, Math.max(bar.y - WOOD.high, 0.1), GATE.z + bar.z - far * s + WOOD.on * c);
+          one.hold(hand, other_, { palm: UP, along: ahead, k: holds, curl: 1.5 * smoothstep(holds, 0.75, 1) });
+        }
+      }
+      if (lean > 0) {
+        // Flat hands on the wood
+        ahead.set(Math.sin(swung), 0, Math.cos(swung));
+        for (const [hand, out] of [["Left", 1], ["Right", -1]]) {
+          inWorld(leaf, side * LEAF.out - out * wide * 0.85, high[out > 0 ? 0 : 1], LEAF.thick, other_);
+          one.hold(hand, other_, { palm: ahead, along: UP, k: lean });
+        }
       }
     }
-    if (!lean) return;
-    gate.update(place.gate);
-    const [east, west] = gate.leaves;
-    const onLeaf = ({ leaf, side }, out, y, into) => inWorld(leaf, side * out, y, 0.13, into);
-    ram.reach("Right", onLeaf(west, 0.78, 1.5, spot), lean);
-    ram.reach("Left", onLeaf(west, 1.42, 1.4, spot), lean);
-    jory.reach("Left", onLeaf(east, 0.8, 1.35, spot), lean);
-    jory.reach("Right", onLeaf(east, 1.42, 1.25, spot), lean);
   }
 
   // ---- Small birds

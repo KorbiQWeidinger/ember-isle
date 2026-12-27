@@ -11,7 +11,7 @@ export const SC001 = {
   id: "SC001",
   bird: BIRD,
   from: 5.2, // the first second in the valley
-  length: 33.4,
+  length: 34.6,
   checkpoint: "wake", // the chapter that follows, also for whoever skips it
   music: "theme",
   volume: 1,
@@ -41,23 +41,25 @@ export const SC001 = {
       ],
     },
     { // on the tower, down to the gate and into the light
-      from: 20.6, to: 33.4,
+      from: 20.6, to: 34.6,
       path: [
         { t: 20.6, from: [-3.3, 5.9, 8.4], at: [0.2, 4.7, 15], fov: 44 },
         { t: 22.2, from: [-2.3, 5.4, 10.6], at: [0.2, 4.4, 14.8], fov: 43, tall: { at: [0.75, 4.5, 14.2], fov: 56 } },
         { t: 23, from: [-1.7, 5.05, 11.8], at: [0.02, 4.38, 15.2], fov: 43, tall: { at: [0.85, 4.45, 14.7], fov: 58 } },
         { t: 24.3, from: [-1.8, 5, 11.6], at: [-0.05, 4.5, 15.3], fov: 43, tall: { at: [0.8, 4.5, 14.8], fov: 58 } },
         { t: 25.5, from: [-2.9, 4.6, 10.7], at: [-1, 4.3, 16.2], fov: 43, tall: { at: [-1.6, 3.9, 16.6], fov: 52 } },
-        { t: 26.7, from: [-4.4, 2.9, 11.6], at: [-4.6, 1.8, 20.4], fov: 44, tall: { at: [-5.1, 1.5, 20.4], fov: 50 } },
-        { t: 28.5, from: [-5.7, 1.95, 15.6], at: [-2.9, 1.05, 19.8], fov: 48, tall: { at: [-2.1, 0.9, 18.3], fov: 60 } },
-        { t: 30.6, from: [-5.6, 1.85, 16], at: [-4.3, 1.4, 20.6], fov: 48, tall: { at: [-4.25, 1.2, 19.9], fov: 64 } },
-        { t: 33.4, from: [-5, 1.75, 17.4], at: [-5, 2, 24], fov: 48, tall: { at: [-5.1, 1.7, 24], fov: 64 } },
+        { t: 26.7, from: [-3.8, 2.4, 13.7], at: [-4.9, 1.65, 20.2], fov: 41, tall: { at: [-5.05, 1.5, 20.2], fov: 50 } },
+        { t: 28, from: [-3.2, 1.95, 15], at: [-4.75, 1.35, 19.4], fov: 45, tall: { at: [-4.7, 1.2, 19.4], fov: 58 } }, // past the lamp, to where one sees their faces
+        { t: 29.3, from: [-2.95, 1.8, 15.4], at: [-4.3, 1.05, 18.2], fov: 48, tall: { at: [-4.2, 0.95, 18], fov: 62 } },
+        { t: 30.3, from: [-3.1, 1.75, 15.2], at: [-4.45, 1, 18.4], fov: 48, tall: { at: [-4.3, 0.95, 18.2], fov: 62 } },
+        { t: 31.7, from: [-4.6, 1.8, 15.1], at: [-4.9, 1.45, 20.4], fov: 46, tall: { fov: 60 } },
+        { t: 34.6, from: [-5, 1.75, 17.5], at: [-5, 2, 24], fov: 48, tall: { at: [-5.05, 1.7, 24], fov: 62 } },
       ],
     },
   ],
   /** Where the light and the most detail are. */
   focus: [
-    { t: 5, at: [-6, 0, 24] }, { t: 15, at: [-3, 0, 12] }, { t: 18.5, at: [0, 2, 0] }, { t: 20.5, at: [-2, 0, 10] }, { t: 22, at: [-1.5, 0, 14] }, { t: 26, at: [-3, 0, 17] }, { t: 33.4, at: [-5, 0, 21] },
+    { t: 5, at: [-6, 0, 24] }, { t: 15, at: [-3, 0, 12] }, { t: 18.5, at: [0, 2, 0] }, { t: 20.5, at: [-2, 0, 10] }, { t: 22, at: [-1.5, 0, 14] }, { t: 26, at: [-3, 0, 17] }, { t: 34.6, at: [-5, 0, 21] },
   ],
 
   /** Sounds. `at` is a place in the world, without it they are everywhere. */
@@ -70,9 +72,9 @@ export const SC001 = {
     { t: 22.4, name: "land", volume: 0.7 },
     { t: 23.3, name: "rope", volume: 0.7 },
     { t: 23.95, name: "bell", volume: 1.1 },
-    { t: 26.65, name: "bar", volume: 0.8 },
-    { t: 29.15, name: "bar", volume: 0.7, rate: 0.82 },
-    { t: 31.1, name: "gate", volume: 1 },
+    { t: 26.7, name: "bar", volume: 0.8 },
+    { t: 29.85, name: "bar", volume: 0.7, rate: 0.82 },
+    { t: 32.2, name: "gate", volume: 1 },
   ],
 
   events: [
@@ -89,13 +91,13 @@ export const SC001 = {
     { from: 23.1, to: 23.45, do: "grasp" },
     { from: 23.45, to: 24, do: "pull" },
     { from: 24.1, to: 25.2, do: "release" },
-    { from: 25.8, to: 26.1, do: "glance" }, { from: 26.35, to: 26.6, do: "unglance" },
-    { from: 26.2, to: 26.6, do: "hands" },
-    { from: 26.6, to: 27.05, do: "lift" }, { from: 26.95, to: 28.6, do: "carry", soft: false }, { from: 28.5, to: 29.2, do: "lower" },
-    { from: 29.3, to: 29.8, do: "rise" }, { from: 29.65, to: 31, do: "back" },
-    { from: 30.85, to: 31.2, do: "lean" },
-    { from: 31.1, to: 33.6, do: "push", soft: false },
-    { from: 32.6, to: 33.4, do: "sunlight" },
+    { from: 25.7, to: 26, do: "glance" }, { from: 26.25, to: 26.55, do: "unglance" },
+    { from: 26, to: 26.5, do: "hands" },
+    { from: 26.6, to: 27.2, do: "lift" }, { from: 27.1, to: 29.4, do: "carry" }, { from: 29.2, to: 29.95, do: "lower" },
+    { from: 30.05, to: 30.6, do: "rise" }, { from: 30.35, to: 32.1, do: "back" },
+    { from: 31.85, to: 32.25, do: "lean" },
+    { from: 32.2, to: 34.7, do: "push", soft: false },
+    { from: 33.8, to: 34.6, do: "sunlight" },
   ],
   lines: [], // nobody speaks in this sequence
 };

@@ -1,5 +1,5 @@
 // The Dawnwing above an endless sea of clouds at sunrise. It flies while the world loads, and dives when the world is there.
-// One after the other, as it comes from the server: the clouds, the mountains rise out of them, the bird flies in, the name appears.
+// One after the other, as it comes from the server: the clouds, and as they part the mountains behind them, the bird flies in, the name appears.
 // A small scene that needs nothing of the game: it runs in a worker of its own (worker.js), so that loading cannot make it stutter.
 import { DIVES, FALL, TALL } from "./dives.js";
 import { bake } from "../boss/pieces.js";
@@ -22,8 +22,9 @@ const SPEED = 12; // m/s
 const EXPOSURE = 1.05;
 const GUSTS = 150; // m
 /** s that pass between the clouds and the mountains, from there to the bird, and from there to the name, if all of it is loaded by then. */
-const AFTER = { peaks: 0.8, bird: 1.6, name: 3 };
-const RISING = 3.6; // s the mountains take
+const AFTER = { peaks: 0.8, bird: 2.4, name: 3 };
+const PARTING = 4.5; // s the clouds take to give way to the mountains
+const SLOW = 0.08; // how fast the mountains come closer, by how fast the clouds do: they are large and far away
 const COMING = 3; // s the bird takes
 const FROM = new Vector3(-8, 0.6, -10); // m from its place: behind the camera, to its left
 
@@ -114,24 +115,31 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     const [a, r] = [chance(i, 41) * 6.28, lerp(14, 60, chance(i, 42))];
     return { kind: i % CLOUDS, turned: i % 2 ? 1 : -1, wide: lerp(36, 80, chance(i, 43)), side: Math.sin(a) * r, ahead: 6 + Math.cos(a) * r, from: chance(i, 44) * GUSTS, x: 0, y: 0, z: 0, thick: 0 };
   });
+  // And the bank one is in at first. The mountains stand behind it before it opens
+  const spread = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }; // always the same, and without a gap
+  const bank = Array.from({ length: 46 }, (_, i) => {
+    const row = i % 3;
+    return { kind: Math.floor(spread(i, 51) * CLOUDS), turned: i % 2 ? 1 : -1, wide: lerp(70, 120, spread(i, 52)) * (1 + 0.3 * row), side: ((((i * 7) % 46) + spread(i, 53)) / 46 - 0.5) * 2, up: lerp(-0.3, 0.62, spread(i, 54)), far: 78 + 34 * row + 18 * spread(i, 55), x: 0, y: 0, z: 0, thick: 1 };
+  });
   const murk = uniform(0);
-  const sea = createClouds(scene, puffs, look, clouds.length + gusts.length, { white, inside: murk });
+  const sea = createClouds(scene, puffs, look, clouds.length + gusts.length + bank.length, { white, inside: murk });
 
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = Color3.Lerp(colour(look.mist), deep, 0.4).toGammaSpace();
   [scene.fogStart, scene.fogEnd] = [260, 2500];
   // Summits that reach through the clouds, and pass by
   let summits = [];
-  const PEAKS = [["peak-b", -300, 0, 215, 0.4], ["peak-a", 290, 170, 200, 2.8], ["peak-c", -290, 380, 240, 1.2], ["peak-d", 380, 520, 230, 4], ["peak-a", 270, 700, 200, 0.6], ["peak-b", -390, 780, 230, 5.4], ["peak-c", 400, 930, 240, 0.2]];
+  const PEAKS = [["peak-b", -330, 400, 215, 0.4], ["peak-c", 420, 470, 225, 1.2], ["peak-a", 330, 700, 220, 5.94], ["peak-d", -420, 640, 240, 4], ["peak-a", -300, 900, 190, 3.74], ["peak-c", -640, 860, 260, 5.4], ["peak-d", 560, 880, 260, 0.2]];
   const LONG = 1080; // m until they come round again
   function raise(rocks) {
     rocks.addAllToScene();
     rocks.rootNodes[0].setEnabled(false);
-    summits = PEAKS.map(([name, x, z, high, turn]) => {
+    summits = PEAKS.map(([name, x, z, tall, turn]) => {
+      const high = tall * 1.25; // the lower half of it is never seen
       const mesh = bake(scene, { meshes: [find(rocks.rootNodes[0], name)] });
       mesh.scaling.setAll(high);
       mesh.rotation.y = turn;
-      mesh.position.set(x, DECK - 2 * high, 0);
+      mesh.position.x = x;
       mesh.alwaysSelectAsActiveMesh = true;
       return { mesh, high, z };
     });
@@ -247,10 +255,17 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     ring.position.set(x, clamp(y * 0.9, -20, 5), z);
     const round = (at, from, long) => way + from + ((((at - way - from) % long) + long) % long);
     for (const { mesh, high, z: at } of summits) {
-      mesh.position.z = round(at, -140, LONG);
-      // Far ahead they rise out of the clouds
-      const deep = 1 - smoothstep(since.peaks ?? 0, 0, RISING);
-      mesh.position.y = DECK - high * Math.max(deep * 1.2, lerp(0.3, 1.05, smoothstep(mesh.position.z - z, 560, LONG - 150)));
+      const ahead = ((((at - way * SLOW + 140) % LONG) + LONG) % LONG) - 140;
+      mesh.position.z = way + ahead;
+      // Those that come round again stand deep in the clouds, far ahead
+      mesh.position.y = DECK - high * lerp(0.54, 1.05, smoothstep(ahead, 620, LONG - 150));
+    }
+    const open = since.peaks ?? 0;
+    if (open < PARTING) for (const puff of bank) {
+      const k = smoothstep(open, 0, PARTING);
+      const wide = puff.side * puff.far * (1.05 + 3.6 * k * k);
+      Object.assign(puff, { x: x + wide + 26 * k * Math.sign(puff.side), y: y + puff.up * puff.far - 60 * k * k, z: z + puff.far - 30 * k, thick: 1 - smoothstep(k, 0.72, 1) });
+      sea.put(puff);
     }
     for (const cloud of clouds) {
       cloud.z = round(cloud.way, 0, cloud.long);
@@ -316,7 +331,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   }
   if (falling) {
     await (flight.full = more());
-    Object.assign(since, { peaks: RISING, bird: COMING });
+    Object.assign(since, { peaks: PARTING, bird: COMING });
   }
   flight.step(0);
   for (let i = 0; i < 30; i++) flight.step(1 / 30); // so that nothing swings into place in the first picture
