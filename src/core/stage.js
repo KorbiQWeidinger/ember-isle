@@ -3,8 +3,10 @@
 import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
-import { Color4, DefaultRenderingPipeline, Engine, ImageProcessingConfiguration, Scene, TargetCamera, Vector3 } from "./babylon.js";
+import { Color4, Engine, Scene, TargetCamera, Vector3 } from "./babylon.js";
+import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
+import { createBodies, detailReady } from "./detail.js";
 import { createLight } from "./light.js";
 import { loadModel } from "./models.js";
 import { clamp, rad } from "./numbers.js";
@@ -46,14 +48,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
   const camera = new TargetCamera("eye", new Vector3(0, 1, 5), scene);
   Object.assign(camera, { minZ: 0.1, maxZ: sees, layerMask: WORLD | RING, updateUpVectorFromRotation: true });
 
-  const finish = new DefaultRenderingPipeline("finish", true, scene, [camera]);
-  finish.samples = 4;
-  finish.bloomEnabled = true;
-  finish.bloomScale = 0.5;
-  [finish.bloomWeight, finish.bloomThreshold] = bloom;
-  finish.imageProcessing.toneMappingEnabled = true;
-  finish.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL; // keeps the painted colours as they are and only bends the brightest
-  finish.imageProcessing.exposure = 1.05;
+  const finish = createFinish(scene, camera, { glow: bloom });
 
   // Fewer pixels when the machine cannot keep up
   let ratio = Math.min(devicePixelRatio, 2);
@@ -62,7 +57,6 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
     engine.setHardwareScalingLevel(1 / ratio);
     engine.resize(true);
     camera.fov = viewOf(camera);
-    finish.bloomKernel = engine.getRenderHeight() * 0.2;
     for (const fn of arranged) fn();
   }
   addEventListener("resize", resize);
@@ -70,6 +64,8 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
 
   // ---- Loading: an ember that fills with light
   const stock = createStock(scene);
+  const bodies = createBodies();
+  scene.onBeforeRenderObservable.add(() => bodies.update(scene.activeCamera));
   const loading = $("loading");
   let done = 0;
   let all = 1;
@@ -84,6 +80,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
     async load(url, set) {
       const container = await loadModel(url, scene);
       const [root] = container.rootNodes;
+      await detailReady;
       root.rotationQuaternion = null;
       if (set) stock.sort(container, set);
       // Babylon tells only the materials of the world when a light or the sky's glow comes or goes
@@ -98,12 +95,14 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
         moves: container.animationGroups,
         put() {
           container.addAllToScene();
+          bodies.add(meshesOf(root));
           return root;
         },
         /** One more of it, with joints and moves of its own. who: only the one of this name, whose moves are called "who|move". */
         copy(who = null) {
           const { rootNodes: [root], animationGroups: moves } = container.instantiateModelsToScene((name) => name, false, { predicate: who && belongs(container, who) });
           for (const move of moves) move.name = move.name.replace(`${who}|`, "");
+          bodies.add(meshesOf(root));
           return { root, meshes: meshesOf(root), moves };
         },
       };
@@ -147,6 +146,7 @@ export function createStage({ script, light, sees = 320, bloom = [1.6, 0.86], on
         return () => back.forEach((undo) => undo());
       };
       await first();
+      bodies.slim();
       const undo = all();
       await scene.whenReadyAsync(true);
       draw();

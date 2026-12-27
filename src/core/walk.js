@@ -17,12 +17,26 @@ export const WALL = 2; // it stops people
 export const VIEW = 4; // it stops the camera
 const FREE = { supportedState: 0, isSurfaceDynamic: false, averageSurfaceNormal: Vector3.Zero(), averageSurfaceVelocity: Vector3.Zero(), averageAngularSurfaceVelocity: Vector3.Zero() };
 
+/** Nothing that is solid ever moves. Babylon's walker asks each thing it touches for its speed, hundreds of times for a wolf among rocks: here the answer costs nothing. */
+class Still extends HavokPlugin {
+  getLinearVelocityToRef(body, into) {
+    into.setAll(0);
+  }
+  getAngularVelocityToRef(body, into) {
+    into.setAll(0);
+  }
+  getMassProperties() {
+    return WEIGHTLESS;
+  }
+}
+const WEIGHTLESS = { centerOfMass: Vector3.Zero(), mass: 0, inertia: Vector3.Zero(), inertiaOrientation: Quaternion.Identity() };
+
 /** Loads the physics, 2 MB, and makes a world of solid things. */
 export const loadSolids = async (scene) => createSolids(scene, await HavokPhysics({ locateFile: () => HAVOK }));
 
 /** havok: the loaded engine, from HavokPhysics(). */
 export function createSolids(scene, havok) {
-  scene.enablePhysics(Vector3.Zero(), new HavokPlugin(true, havok));
+  scene.enablePhysics(Vector3.Zero(), new Still(true, havok));
   scene.physicsEnabled = false;
   const engine = scene.getPhysicsEngine();
   const hit = new PhysicsRaycastResult();

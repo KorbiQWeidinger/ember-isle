@@ -2,10 +2,12 @@
 import { bake } from "../boss/pieces.js";
 import { createBackdrop } from "../core/backdrop.js";
 import { Color3, Material, Matrix, Mesh, PointLight, Quaternion, Vector3, VertexData } from "../core/babylon.js";
+import { createStrewn, strew } from "../core/detail.js";
 import { RING, WORLD } from "../core/layers.js";
 import { blend, colour, flat, lerp, rad, smoothstep } from "../core/numbers.js";
 import { shade, twin, uniform } from "../core/shade.js";
 import { createSnow } from "../core/snow.js";
+import { createSky } from "../core/still.js";
 import { crowd, holder, many, matrixOf, show, sibling } from "../core/space.js";
 import { GROUND, VIEW, WALL } from "../core/walk.js";
 import { createGround } from "./ground.js";
@@ -26,7 +28,7 @@ const END = { x: 42, north: -46, south: 54 }; // where the world ends, deep in t
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
 const HOURS = [
-  { sun: 0xffd3a0, power: 3.1, from: [-14, 13, 10], rim: 0x8fa8ff, rimPower: 0.8, above: 0xbfb6ea, below: 0x6a5240, sky: 1.35, fog: 0xc9a9c4, near: 40, far: 175, room: 0.34, tint: 0xffffff },
+  { sun: 0xffc98a, power: 5.2, from: [-14, 13, 10], rim: 0x8fa8ff, rimPower: 0.8, above: 0xb4b4f0, below: 0x6a5240, sky: 1.05, fog: 0xd8b4b8, near: 40, far: 175, room: 0.28, tint: 0xffffff },
   { sun: 0xa9a6f0, power: 1.25, from: [-10, 15, 8], rim: 0x6a7cff, rimPower: 0.9, above: 0x6f6cb8, below: 0x3a3048, sky: 0.95, fog: 0x5a5a92, near: 26, far: 140, room: 0.18, tint: 0x9a94c8 },
   { sun: 0xdfe6f2, power: 1.7, from: [12, 14, 6], rim: 0xb8c4d8, rimPower: 0.5, above: 0xc3cbdc, below: 0x6a6870, sky: 1.4, fog: 0xb4bccb, near: 22, far: 120, room: 0.32, tint: 0xd8dbe6 },
 ].map((hour) => Object.assign(hour, Object.fromEntries(["sun", "rim", "above", "below", "tint", "fog"].map((name) => [name, colour(hour[name])]))));
@@ -132,21 +134,25 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   ]), WALL);
 
   const houses = createHouses(sky, kit, solids);
+  const strewn = createStrewn();
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
-  const put = (piece, spots, { stops = SOLID[piece], casts = true } = {}) => {
+  const put = (piece, spots, { stops = SOLID[piece] } = {}) => {
     const [pattern] = kit[piece];
     const places = spots.map(([x, y, z, turn, size]) => matrixOf(x, y, z, turn, size));
     if (stops) solids.model(pattern, places, stops);
-    const mesh = many(sibling(pattern), places);
-    sky.shade([mesh], { throws: casts });
-    return mesh;
+    const { meshes } = strewn.add(strew([{ mesh: pattern, from: 0 }], places));
+    sky.shade(meshes, { throws: false });
+    // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
+    const caster = many(sibling(pattern), places);
+    caster.layerMask = 0;
+    sky.shade([caster], { catches: false, stands: true });
+    return meshes;
   };
   const one = (piece) => {
     const mesh = sibling(kit[piece][0]);
     sky.shade([mesh]);
     return mesh;
   };
-  // The gorge itself. Its pieces lie together where they are used, so that what is out of sight costs nothing
   const measures = Object.fromEntries(Object.entries(kit).map(([piece, [mesh]]) => {
     const { minimum, maximum } = mesh.getBoundingInfo();
     return [piece, maximum.subtract(minimum)];
@@ -154,23 +160,23 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   // The kerb around the plaza is low enough to step over
   const [plaza] = kit.plaza;
   plaza.setVerticesData("position", plaza.getVerticesData("position").map((v, i) => (i % 3 === 1 && v > 0.05 ? 0.05 + (v - 0.05) * 0.18 : v)));
-  for (const [name, spots] of Object.entries(planGorge(measures))) {
-    const [piece, far] = name.split(" ");
-    const parts = new Map();
-    for (const spot of spots) {
-      const part = `${spot[0] > 0}${spot[2] > 0}`;
-      parts.set(part, [...(parts.get(part) ?? []), spot]);
-    }
-    for (const part of parts.values()) put(piece, part, { casts: !far });
-  }
+  for (const [piece, spots] of Object.entries(planGorge(measures))) put(piece, spots);
   /** Nothing grows inside a rock. */
   const free = (x, z, y) => solids.below(x, y + 4, z, 3.9, WALL) === null;
-  const woods = createWoods(scene, sky, kit, ground, houses, free);
+  const woods = createWoods(sky, strewn, kit, ground, houses, free);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
   // What lies out of doors gets snow. One material for each sheet
   for (const material of new Set([...BUILT, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
   flow(stream.material, woods.time);
+  createSky(scene, {
+    from: [-37, -3, -37], size: [74, 18, 74], step: [0.6, 0.75],
+    height: (x, z) => solids.below(x, 45, z, 60, GROUND | WALL | VIEW),
+    leaves(x, z) {
+      const tree = woods.items.find((item) => item.r === 0.6 && Math.hypot(item.x - x, item.z - z) < 2 * item.size);
+      return tree ? { from: topAt(tree.x, tree.z) + 2.4 * tree.size, much: 0.42 } : null;
+    },
+  });
   for (const { kind, x, z, turn, r, size } of woods.items) {
     if (kind === "boulders") solids.model(kit.boulders[0], [matrixOf(x, topAt(x, z) - 0.12, z, turn, size)], WALL);
     else if (r) solids.post(x, z, (kind.startsWith("bush") ? 0.45 : 0.32) * size, { y: topAt(x, z) - 1, high: kind.startsWith("bush") ? 2 : 12, stops: kind.startsWith("bush") ? WALL : WALL | VIEW });
@@ -217,7 +223,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   // Maja's workshop is full of lanterns nobody has lit
   const shop = houses.find("workshop");
   const wares = put("lamp", [[2.2, 1.3, 1.36], [3, 1.5, 1.35]].map(([x, z, y], i) => [...shop.toWorld(x, z, y).asArray(), i * 1.3, 0.45]));
-  dark.mesh.material = wares.material = darkLook;
+  for (const mesh of [dark.mesh, ...wares]) mesh.material = darkLook;
   function hang() {
     for (const { x, y, z, turn, ground, lit } of lamps) (lit ? burning : dark).put(matrixOf(x, ground + y, z, turn, POST));
     burning.flush();
@@ -291,7 +297,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     ash.flush();
   }
 
-  for (const mesh of scene.meshes) if (!before.has(mesh) && mesh.layerMask && mesh.position.x < ROOMS && !houses.furniture.has(mesh) && mesh !== wares) mesh.layerMask = OUT;
+  for (const mesh of scene.meshes) if (!before.has(mesh) && mesh.layerMask && mesh.position.x < ROOMS && !houses.furniture.has(mesh) && !wares.includes(mesh)) mesh.layerMask = OUT;
 
   const place = {
     ground, woods, houses, sun, crystal, lamps, inHand, glow, solids,
@@ -418,7 +424,8 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       ring.position.x = camera.position.x;
       ring.position.z = camera.position.z;
       crystal.rotation.y += dt * 0.5;
-      woods.update(dt, camera, her);
+      woods.update(dt);
+      strewn.update(camera);
       houses.update(her);
     },
   };

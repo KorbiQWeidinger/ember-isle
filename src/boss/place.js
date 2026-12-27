@@ -183,7 +183,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
       mesh.rotationQuaternion = null;
       mesh.rotation.setAll(0);
       many(mesh, places.map((place) => own.multiply(place)));
-      light.shade([mesh]);
+      light.shade([mesh], { stands: true });
       sort(file, mesh);
     }
   }
@@ -265,6 +265,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
     /** side: "court" or "hall". What nobody can see through the shut gate is not drawn. */
     show(side, on) {
       for (const object of sides[side]) show(object, on);
+      light.still.again();
     },
     /** How far they are open when someone in the middle has pushed them m metres with both hands. */
     opened: (m) => Math.atan(m / (GATE.half - 0.5)) / GATE.swing,
@@ -316,7 +317,7 @@ export function createPlace({ scene, light }, { pieces, layout, textures, solids
       const mix = (into, [evening, morning]) => blend(into, evening, morning, dawn);
       mix(moon.diffuse, LIGHT.moon);
       moon.intensity = lerp(lerp(2.5, 2.1, hall), 3, dawn);
-      light.follow(focus, [-8, 17 - focus.y, 11]);
+      light.follow(focus, [-8, 17, 11]);
       mix(rim.diffuse, LIGHT.rim);
       rim.intensity = lerp(1.7, 2.2, dawn);
       mix(heaven.diffuse, LIGHT.above);

@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const still = new URLSearchParams(location.search).has("still"); // for tools/title/: the clock is turned by hand
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 } });
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03, place: { middle: [0, 2, -2], half: 36 } } });
 const { scene, camera, step } = stage;
 
 // ---- Who stands where, and from where one looks: beside the words on a wide screen, between them on a high one

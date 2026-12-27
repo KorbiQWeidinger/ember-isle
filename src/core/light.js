@@ -1,8 +1,10 @@
 // The light that goes with her: sun or moon with its shadow, a rim of light from behind, the sky's glow, and the haze.
 import { Color3, CubeTexture, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "./babylon.js";
+import { createStillShadows } from "./still.js";
 
-/** half: m around her that have shadows. far: m the sun reaches. soft: against stripes on slopes. */
-export function createLight(scene, { half, far, soft }) {
+/** half: m around her in which people have shadows. far: m the sun reaches. soft: against stripes on slopes. place: { middle, half } of all that stands still. */
+export function createLight(scene, { half, far, soft, place }) {
+  const still = createStillShadows(scene, place);
   scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${import.meta.env.BASE_URL}light/room.env`, scene);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
@@ -34,11 +36,11 @@ export function createLight(scene, { half, far, soft }) {
     return near;
   };
   return {
-    sun, rim, heaven, shadow,
-    /** From now on these meshes throw and catch shadows. */
-    shade(meshes, { throws = true, catches = true } = {}) {
+    sun, rim, heaven, shadow, still,
+    /** From now on these meshes throw and catch shadows. stands: they never move, so that their shadows are drawn only once. */
+    shade(meshes, { throws = true, catches = true, stands = false } = {}) {
       for (const mesh of meshes) {
-        if (throws) shadow.addShadowCaster(mesh, false);
+        if (throws) (stands ? still.add(mesh) : shadow.addShadowCaster(mesh, false));
         mesh.receiveShadows = catches;
       }
     },
@@ -55,6 +57,7 @@ export function createLight(scene, { half, far, soft }) {
     follow({ x, y, z }, from) {
       middle.set(x, y, z);
       sun.position.set(x + from[0], y + from[1], z + from[2]);
+      still.turn(from);
       sun.direction.set(-from[0], -from[1], -from[2]).normalize();
       rim.direction.set(-7, -7, 10).normalize();
     },

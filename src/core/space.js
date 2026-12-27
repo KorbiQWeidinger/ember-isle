@@ -21,16 +21,17 @@ export function copyOf(model, parent = null) {
   copy.setEnabled(true);
   return copy;
 }
-/** One more mesh with the same shape on the graphics card, to be drawn in places of its own. */
-export function sibling(mesh, name = mesh.name) {
+/** One more mesh with the same shape on the graphics card, to be drawn in places of its own. part: only these of its triangles, see detail.js. */
+export function sibling(mesh, name = mesh.name, part = null) {
   const scene = mesh.getScene();
   const shape = new Geometry(Geometry.RandomId(), scene);
   for (const kind of mesh.getVerticesDataKinds()) shape.setVerticesBuffer(mesh.getVertexBuffer(kind), null, false);
-  const corners = mesh.geometry.getIndexBuffer();
+  const corners = part?.buffer ?? mesh.geometry.getIndexBuffer();
   corners.references++;
-  shape.setIndexBuffer(corners, mesh.getTotalVertices(), mesh.getTotalIndices(), corners.is32Bits);
+  shape.setIndexBuffer(corners, mesh.getTotalVertices(), part?.count ?? mesh.getTotalIndices(), corners.is32Bits);
   const one = new Mesh(name, scene);
   shape.applyToMesh(one);
+  if (part) [one.subMeshes[0].indexStart, one.subMeshes[0].indexCount] = [part.start, part.count];
   one.material = mesh.material;
   one.sideOrientation = mesh.sideOrientation; // which side of a leaf is its front
   return one;
