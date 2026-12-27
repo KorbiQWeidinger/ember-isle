@@ -140,7 +140,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     const [pattern] = kit[piece];
     const places = spots.map(([x, y, z, turn, size]) => matrixOf(x, y, z, turn, size));
     if (stops) solids.model(pattern, places, stops);
-    const { meshes } = strewn.add(strew([{ mesh: pattern, from: 0 }], places));
+    const { meshes } = strewn.add(strew([{ mesh: pattern, from: 0 }], places, piece === "stream" ? { offs: [] } : {}));
     sky.shade(meshes, { throws: false });
     // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
     const caster = many(sibling(pattern), places);

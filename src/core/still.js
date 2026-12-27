@@ -42,7 +42,9 @@ RegisterMaterialPlugin("still", (material) => {
             vec4 spot = stillFrom * vec4(at, 1.0);
             vec2 edge = smoothstep(1.0, 0.94, abs(spot.xy));
             if (edge.x * edge.y == 0.0) return 1.0;
-            return mix(1.0, computeShadowWithPCF3(spot, 0.5, stillMap, stillHow.xy, 0.0, 0.0), edge.x * edge.y);
+            float free = length(vEyePosition.xyz - at) < 14.0 ? computeShadowWithPCF3(spot, 0.5, stillMap, stillHow.xy, 0.0, 0.0)
+              : texture(stillMap, spot.xyz * 0.5 + 0.5); // far away one look is enough
+            return mix(1.0, free, edge.x * edge.y);
           }
         #endif`,
       facing: /* glsl */ `
