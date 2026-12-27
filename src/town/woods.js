@@ -7,7 +7,7 @@ import { inCrag, onStairs, planCrags } from "./gorge.js";
 import { topAt, offGround, offStream, STREAM } from "./levels.js";
 import { GATE, RIDGE } from "./plan.js";
 
-const FROM = [0, 7, 27]; // m from which a tree's levels of detail are enough
+const FROM = [0, 6, 20]; // m from which a tree's levels of detail are enough
 const CLOSE = [0, 3.5, 10]; // the same for grass and flowers
 const SHADOWS = 44; // m from the middle within which they throw a shadow
 

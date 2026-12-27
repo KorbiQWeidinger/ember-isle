@@ -5,6 +5,7 @@ import { Frustum, Vector3 } from "./babylon.js";
 import { crowd, sibling } from "./space.js";
 
 const PIXEL = 1 / 1400; // rad, about a pixel and a half of a large screen, less than the smoothing of edges hides
+const ROUGH = 1 / 600; // the same for rocks, walls and other things that nobody knows by heart
 const TURNED = 0.06; // rad and m the camera may move before what it sees is chosen anew
 const BROAD = 1; // m, how near its hands and face may be before its middle is
 const MARGIN = 0.12; // so much more than it sees is there meanwhile
@@ -12,15 +13,31 @@ const MARGIN = 0.12; // so much more than it sees is there meanwhile
 /** Has to be there before anything here is used. */
 export const detailReady = MeshoptSimplifier.ready;
 
-/** The triangles of a mesh, and after them the same with fewer: { corners, levels: [{ start, count, off: m }] }. off: how far each may be from Meshy's shape. */
-function coarser(mesh, offs) {
+/** How many metres of a surface its whole picture covers, so that a shift of the picture counts like one of the shape. */
+function metres(at, uvs, corners) {
+  let [real, flat] = [0, 0];
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < corners.length; i += 3) {
+    const [p, q, r] = corners.subarray(i, i + 3);
+    [a, b, c].forEach((v, j) => Vector3.FromArrayToRef(at, corners[i + j] * 3, v));
+    real += Vector3.Cross(b.subtractInPlace(a), c.subtractInPlace(a)).length();
+    flat += Math.abs((uvs[q * 2] - uvs[p * 2]) * (uvs[r * 2 + 1] - uvs[p * 2 + 1]) - (uvs[r * 2] - uvs[p * 2]) * (uvs[q * 2 + 1] - uvs[p * 2 + 1]));
+  }
+  return flat ? Math.sqrt(real / flat) : 0;
+}
+
+/** The triangles of a mesh, and after them the same with fewer: { corners, levels: [{ start, count, off: m }] }. off: how far each may be from Meshy's shape. picture: it has one that must not shift. */
+function coarser(mesh, offs, picture = true) {
   const at = new Float32Array(mesh.getVerticesData("position"));
-  const normals = new Float32Array(mesh.getVerticesData("normal"));
+  const normals = mesh.getVerticesData("normal");
+  const uvs = picture ? mesh.getVerticesData("uv") : null;
+  const more = Float32Array.from({ length: (at.length / 3) * 5 }, (_, i) => (i % 5 < 3 ? normals[Math.floor(i / 5) * 3 + (i % 5)] : (uvs?.[Math.floor(i / 5) * 2 + (i % 5) - 3] ?? 0)));
   const all = [new Uint32Array(mesh.getIndices())];
   const levels = [{ start: 0, count: all[0].length, off: 0 }];
+  const painted = uvs ? metres(at, uvs, all[0]) : 0;
   for (const off of offs) {
     const last = all.at(-1);
-    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, normals, 3, [off, off, off], null, 0, off, ["ErrorAbsolute"]);
+    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, more, 5, [off, off, off, painted, painted], null, 0, off, ["ErrorAbsolute", "Permissive"]);
     if (!fewer.length || fewer.length > last.length * 0.8) continue; // not worth a level
     levels.push({ start: levels.at(-1).start + levels.at(-1).count, count: fewer.length, off });
     all.push(fewer);
@@ -51,7 +68,7 @@ function slim(meshes, offs = [0.0012, 0.005, 0.015]) {
 }
 /** Leaves out for good what nobody would miss. off: m its shape may change. */
 export function thinOut(mesh, off) {
-  const { corners, levels } = coarser(mesh, [off]);
+  const { corners, levels } = coarser(mesh, [off], false);
   const { start, count } = levels.at(-1);
   mesh.setIndices(corners.slice(start, start + count));
 }
@@ -92,7 +109,7 @@ function levelsOf(pattern, offs) {
  * One piece in many places that stay where they are. Only the places the camera sees are drawn, each as finely as it needs to be.
  * patterns: the piece, or its own levels, the finest first: [{ mesh, from: m }]. places: [Matrix]. tints: a colour for each, or none.
  */
-export function strew(patterns, places, { tints = null, most = Infinity, offs = [0.012, 0.04, 0.11] } = {}) {
+export function strew(patterns, places, { tints = null, most = Infinity, offs = [0.012, 0.03, 0.08] } = {}) {
   const levels = [];
   for (const { mesh, from } of patterns) {
     if (patterns.length > 1) levels.push({ set: crowd(sibling(mesh), places.length, Boolean(tints)), from });
@@ -100,7 +117,7 @@ export function strew(patterns, places, { tints = null, most = Infinity, offs = 
       const { buffer, levels: own } = levelsOf(mesh, offs);
       for (const level of own) {
         const one = sibling(mesh, mesh.name, { buffer, ...level });
-        levels.push({ set: crowd(one, places.length, Boolean(tints)), from: level.off / PIXEL });
+        levels.push({ set: crowd(one, places.length, Boolean(tints)), from: level.off / ROUGH });
       }
     }
   }

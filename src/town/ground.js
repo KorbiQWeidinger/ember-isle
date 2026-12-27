@@ -63,7 +63,7 @@ export function createGround(scene, { meadow, earth }) {
   const normals = [];
   VertexData.ComputeNormals(at, mesh.getIndices(), normals); // upwards
   mesh.setVerticesData("normal", normals);
-  thinOut(mesh, 0.02);
+  thinOut(mesh, 0.03);
   mesh.receiveShadows = true;
   mesh.material = shade(surface("ground", scene, { picture: meadow }), "ground", {
     uniforms: { snow },
