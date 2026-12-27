@@ -5,10 +5,11 @@ import { clamp, lerp, rad, smoothstep } from "../core/numbers.js";
 import { show, turnOf, whereIs } from "../core/space.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
+import { marks } from "../progress.js";
 import { floorAt } from "./levels.js";
 import { SC001 } from "./SC001.js";
 import { SC002 } from "./SC002.js";
-import { BASE, BED, CRYSTAL, GATE, HOOKS, NEST, POST, RIDGE } from "./plan.js";
+import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const HOOK = HOOKS.find((h) => h.empty);
@@ -131,16 +132,20 @@ export function createStory(game, leave) {
       morning.end();
       cinema.end();
       game.dawn = game.morning = null;
-      const loft = houses.find("loft").toWorld(...NEST.stand);
-      player.place(loft.x, loft.z, rad(NEST.turn));
-      player.rest = null;
-      cam.place(player, 0);
-      place.dawn = 1;
+      marks.clear();
+      marks.set("cinematic");
+      game.first.begin();
       stock.keep("rooms");
       while (!stock.has("night", "props", "rooms")) yield;
-      chapter = "town";
+      chapter = "first";
       if (skipped) yield* dark(0, 0.6);
       lookOn(false);
+      yield* CHAPTERS.first();
+    },
+
+    /** The first morning: her room, the call from downstairs, and Oruun (SC003.js, told in first.js). After it the town lies open. */
+    *first() {
+      yield* game.first.run(tell);
       yield* CHAPTERS.town();
     },
 
@@ -718,7 +723,7 @@ export function createStory(game, leave) {
   };
 
   return {
-    CHAPTERS: ["dawn", "wake", "town", "feast", "attack", "doors", "ember", "morning"],
+    CHAPTERS: ["dawn", "first", "wake", "town", "feast", "attack", "doors", "ember", "morning"],
     get chapter() {
       return chapter;
     },
@@ -728,7 +733,9 @@ export function createStory(game, leave) {
     /** at: a chapter to begin with. */
     begin(at = "wake") {
       chapter = at;
+      if (at === "first") game.first.begin();
       if (at === "town") {
+        if (marks.get("arrived")) game.first.settle();
         const home = houses.find("home");
         player.place(home.step.x, home.step.z, home.turn);
         cam.place(player);

@@ -84,13 +84,17 @@ function createBehind(scene, camera) {
 
 /** hero(): { root, update(dt), take(), back() }, whoever she is at the moment. models(file): a loaded model. ready(): are the
  *  pictures of the stones there? here(id): those of a thing?
+ *  clothes: from clothes.js, shown on the same rune as the belt. words: from words.js, for the subtitles.
  *  leave(): may the menu go? It is asked again and again until it says yes. */
-export function createMenu({ scene, eye, finish, belt, models, ready, here, leave, hero, sound, device, onClose }) {
+export function createMenu({ scene, eye, finish, belt, clothes, words, models, ready, here, leave, hero, sound, device, onClose }) {
   const el = document.getElementById("menu");
   const labels = [...el.querySelectorAll("[data-slot]")];
   const camera = new TargetCamera("menu", new Vector3(0, 1, 7), scene);
   Object.assign(camera, { minZ: 0.1, maxZ: 40, layerMask: MENU });
+  const PAGES = ["items", "clothes", "controls"];
   let page = "items";
+  const shelf = () => (page === "clothes" ? clothes : belt); // what lies on the rune
+  const things = () => (page === "clothes" ? clothes.things : ITEMS);
   let open = false;
   let chosen = 0;
   let held = null; // the direction whose thing is being moved
@@ -133,13 +137,13 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
   };
 
   function fill() {
-    belt.slots.forEach((id, i) => {
+    shelf().slots.forEach((id, i) => {
       const stone = stones[i];
-      const mark = `${id}${belt.strength(id)}`;
+      const mark = `${id}${shelf().strength(id)}`;
       if (stone.mark === mark) return;
       stone.mark = mark;
       stone.thing?.root.dispose();
-      stone.thing = id && { ...showItem(id, models, !belt.strength(id)), size: null };
+      stone.thing = id && { ...showItem(id, models, !shelf().strength(id), things()), size: null };
       if (!stone.thing) return;
       stone.thing.root.parent = stone.group;
       stone.thing.root.position.z = 0.3;
@@ -149,16 +153,19 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
   function write() {
     el.dataset.page = page;
     el.dataset.device = device();
-    const id = belt.slots[chosen];
-    const strong = id ? belt.strength(id) : 0;
-    el.querySelector(".name").textContent = id ? ITEMS[id].name : "";
-    el.querySelector(".use").textContent = !id ? "" : strong ? ITEMS[id].use : "Still frozen. Find it.";
-    el.querySelector(".gems").innerHTML = strong ? [1, 2, 3].map((n) => `<i class="${n <= strong ? "lit" : ""}"></i>`).join("") : "";
-    el.querySelector(".gems").setAttribute("aria-label", strong ? `Strength ${strong} of 3` : "");
+    const id = shelf().slots[chosen];
+    const strong = id ? shelf().strength(id) : 0;
+    const worn = page === "clothes";
+    el.querySelector(".name").textContent = id ? things()[id].name : "";
+    el.querySelector(".use").textContent = !id ? "" : strong ? things()[id].use : "Still frozen. Find it.";
+    el.querySelector(".wear").hidden = !worn || clothes.worn;
+    el.querySelector(".subtitles b").textContent = words.subtitles ? "On" : "Off";
+    el.querySelector(".gems").innerHTML = strong && !worn ? [1, 2, 3].map((n) => `<i class="${n <= strong ? "lit" : ""}"></i>`).join("") : "";
+    el.querySelector(".gems").setAttribute("aria-label", strong && !worn ? `Strength ${strong} of 3` : "");
     el.querySelector(".what").classList.toggle("ice", !strong);
     labels.forEach((b, i) => {
-      const one = belt.slots[i];
-      b.setAttribute("aria-label", one ? ITEMS[one].name + (belt.strength(one) ? "" : ", not found yet") : "Empty");
+      const one = shelf().slots[i];
+      b.setAttribute("aria-label", one ? things()[one].name + (shelf().strength(one) ? "" : ", not found yet") : "Empty");
       b.setAttribute("aria-pressed", String(i === chosen));
       b.classList.toggle("held", held === i);
     });
@@ -169,8 +176,9 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
     chosen = slot;
     write();
   }
-  /** Into her hands. */
+  /** Into her hands, or all her clothes at once. */
   function take(slot) {
+    if (page === "clothes") return clothes.take() && close();
     choose(slot);
     if (belt.take(slot)) {
       stones[slot].heat.value = 1.8;
@@ -190,6 +198,13 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
   function turnTo(next) {
     page = next;
     held = null;
+    const { slots } = shelf();
+    if (page !== "controls" && !slots[chosen]) chosen = slots.findIndex(Boolean);
+    if (page !== "controls") fill();
+    write();
+  }
+  function subtitles() {
+    words.subtitles = !words.subtitles;
     write();
   }
 
@@ -213,12 +228,14 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
       drag = null;
       if (!far) return take(slot);
       const over = labels.findIndex((l) => l !== b && document.elementsFromPoint(e.clientX, e.clientY).includes(l));
-      if (over >= 0) swap(slot, over);
+      if (over >= 0 && page === "items") swap(slot, over);
     });
     b.addEventListener("pointercancel", () => (drag = null));
     b.addEventListener("click", (e) => e.detail === 0 && take(i)); // a key or a reader
   });
   for (const tab of el.querySelectorAll("[data-tab]")) tab.addEventListener("click", () => turnTo(tab.dataset.tab));
+  el.querySelector(".wear").addEventListener("click", () => take(chosen));
+  el.querySelector(".subtitles").addEventListener("click", subtitles);
   el.querySelector(".back").addEventListener("click", () => close());
 
   // ---- Where everything lies: beside her on a wide picture, below her on a tall one
@@ -283,8 +300,8 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
     get leaving() {
       return leaving;
     },
-    /** The world stops, and stays as a picture. */
-    show() {
+    /** The world stops, and stays as a picture. first: the page. */
+    show(first = "items") {
       if (open) return;
       behind.take(eye);
       const her = hero();
@@ -312,8 +329,8 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
       };
       open = true;
       away();
-      page = "items";
-      chosen = Math.max(0, belt.slots.indexOf(belt.hand));
+      page = first;
+      chosen = page === "items" ? Math.max(0, belt.slots.indexOf(belt.hand)) : 0;
       fill();
       arrange();
       write();
@@ -332,7 +349,12 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
         held = null;
         write();
       }
-      if (m.next || m.last) turnTo(page === "items" ? "controls" : "items");
+      if (m.next || m.last) turnTo(PAGES[(PAGES.indexOf(page) + (m.next ? 1 : PAGES.length - 1)) % PAGES.length]);
+      if (page === "controls" && m.accept) subtitles();
+      if (page === "clothes") {
+        if (m.way !== undefined && clothes.slots[m.way]) choose(m.way);
+        if (m.accept) return take(chosen);
+      }
       if (page === "items") {
         if (m.way !== undefined) {
           if (held !== null) {
@@ -349,24 +371,24 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
       }
       this.her.update(dt);
       show(floor.mesh, ready());
-      show(rune, page === "items" && ready());
+      show(rune, page !== "controls" && ready());
       const scale = (innerWidth < innerHeight ? 0.9 : 1) * 0.86;
       const damp = (from, to, rate) => from + (to - from) * near(rate, dt);
       stones.forEach((stone, i) => {
         const on = i === chosen;
-        const inHand = belt.slots[i] === belt.hand;
-        const lifted = held === i || (drag?.slot === i && drag.far);
+        const inHand = page === "clothes" ? clothes.worn && Boolean(clothes.slots[i]) : belt.slots[i] === belt.hand;
+        const lifted = page === "items" && (held === i || (drag?.slot === i && drag.far));
         stone.heat.value = damp(stone.heat.value, inHand ? 1 : on ? 0.72 : 0, 9);
         stone.dim.value = damp(stone.dim.value, on ? 1 : 0.6, 10);
         stone.group.position.z = damp(stone.group.position.z, on ? 0.16 : 0, 12);
         const { thing } = stone;
         if (!thing) return;
         const { root, frozen } = thing;
-        show(root, frozen || here(belt.slots[i]));
+        show(root, page === "clothes" || frozen || here(belt.slots[i]));
         const unit = (Math.tan(camera.fov / 2) * 14) / innerHeight / rune.scaling.x; // m in a pixel
         const [dx, dy] = lifted && drag ? [drag.dx * unit, -drag.dy * unit] : [0, 0];
-        root.position.x = drag?.slot === i ? dx : damp(root.position.x, 0, 14);
-        root.position.y = drag?.slot === i ? dy : damp(root.position.y, Math.sin(time * 1.4 + i) * 0.008, 14);
+        root.position.x = lifted && drag ? dx : damp(root.position.x, 0, 14);
+        root.position.y = lifted && drag ? dy : damp(root.position.y, Math.sin(time * 1.4 + i) * 0.008, 14);
         root.position.z = damp(root.position.z, lifted ? 0.6 : 0.3, 12);
         root.rotation.y = on ? Math.sin(time * 0.9) * 0.4 : 0.12;
         const big = scale * (frozen ? 0.8 : 0.82) * (on ? 1.12 : 1) * (lifted ? 1.1 : 1);
@@ -375,7 +397,7 @@ export function createMenu({ scene, eye, finish, belt, models, ready, here, leav
       });
       const { group } = stones[chosen];
       glow.position.set(group.position.x, group.position.y - 0.1, 0.5);
-      glow.intensity = damp(glow.intensity, belt.strength(belt.slots[chosen]) ? 0.45 : 0, 8) * lerp(0.95, 1.05, Math.random());
+      glow.intensity = damp(glow.intensity, shelf().strength(shelf().slots[chosen]) ? 0.45 : 0, 8) * lerp(0.95, 1.05, Math.random());
     },
     /** For the first look without a hitch. */
     async warm() {

@@ -170,7 +170,7 @@ export async function loadCast({ stage, load, items, texture, times, night = nul
     });
     const air = { from: 0.45, to: 0.82 };
     return {
-      actor, skin, body, edge, mouth, dress: body.dress,
+      actor, skin, body, edge, mouth, dress: body.dress, garment: body.garment,
       armed: true, // false: she has no sword and no shield yet
       voice: null, // how she sounds while she speaks
       moves: { run: 4.5, blows, air, bow: t["bow-shot"] },

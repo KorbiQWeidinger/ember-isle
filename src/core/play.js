@@ -6,6 +6,7 @@ import { land } from "../boss/hit.js";
 import { createInput } from "../boss/input.js";
 import { createPlayer } from "../boss/player.js";
 import { SLOW } from "../items/ring.js";
+import { createClothes } from "../items/clothes.js";
 import { createMenu } from "../menu/menu.js";
 import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
@@ -16,14 +17,16 @@ import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
 import { clamp } from "./numbers.js";
 import { eyeAxis } from "./space.js";
+import { createSpots } from "./spots.js";
 import { createThings } from "./things.js";
+import { createWords } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
 layMenu();
 
 /**
  * name: of this part, see progress.js. cast: from loadCast(). pieces: name -> model of the effects. models(file): a loaded model, for
- * the menu. belt: what she has. armed: with all four things and not only the sword. dark: how dark it is at first, 0 to 1.
+ * the menu. words: from words.js, if somebody needs them earlier. belt: what she has. armed: with all four things and not only the sword. dark: how dark it is at first, 0 to 1.
  *
  * Returns the game. Its `part` is filled by the page before the first step:
  *   story: { chapter, watching, update(dt, wishes) }
@@ -36,19 +39,22 @@ layMenu();
  *   fires(): audible fires with positions, strengths and ranges, or the fight bowls
  *   focus(): the place that has the light and the most detail, where it is not hers
  *   filming(): a sequence runs, and there is no menu
+ *   shines(spot): how much something she can use shines by itself, 0 to 1
  *   rests(): sets of pictures that may go while the menu is open
  */
-export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold }) {
+export function createPlay(stage, { name, cast, place, pieces, sound, models, belt, armed = false, dark = 0, onCold, words = createWords() }) {
   const { scene, camera, light, stock } = stage;
   const inspect = new URLSearchParams(location.search).has("inspect");
   const fx = createEffects(scene, pieces, light);
   if (place.floor) fx.pieces.floor = (x, z) => place.floor(x, z);
-  const keep = inspect ? null : keeper(name);
+  const keep = keeper(name);
+  const clothes = createClothes();
+  const spots = createSpots(camera, words); // what she can look at, see spots.js
   const veil = { dark, tint: "", shown: -1 }; // tint: another colour than the dark one, as CSS writes it
   let standstill = 0; // s of near standstill at the moment of a hit
   const part = {
     foe: () => null, foes: () => [], solid: () => undefined, partner: () => null, yaw: () => undefined, before() {}, update() {}, after() {}, shade: () => 0,
-    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [], focus: () => player.pos, filming: () => false,
+    may: (wishes) => (part.story.watching ? { x: 0, y: 0 } : wishes), free: () => !part.story.watching, fires: () => [], wind: () => 0, rests: () => [], focus: () => player.pos, filming: () => false, shines: () => 0,
   };
   const things = !armed ? null : createThings({
     stage, belt, models, fx, sound, place,
@@ -96,7 +102,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     return { x: (middle.x + 1) * 0.5 * innerWidth, y: (1 - middle.y) * 0.5 * innerHeight, r: clamp(high * 0.42, 34, 90) };
   }
   const menu = createMenu({
-    scene, eye: camera, finish: stage.finish, belt, models, here, sound,
+    scene, eye: camera, finish: stage.finish, belt, clothes, words, models: (file) => (file.startsWith("clothes/") ? cast.hero.garment(file.slice(8)) : models(file)), here, sound,
     ready: () => stock.has("menu"),
     /** May the menu go? First everything of the world has to be back. */
     leave() {
@@ -118,17 +124,18 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
     },
   });
   stage.onResize(() => menu.arrange());
-  function pause() {
+  /** page: items, clothes or controls. */
+  function pause(page = "items") {
     if (menu.open) return;
     if (ring.open) ring.cancel();
     sound.hush(true);
     $("ember").hidden = true;
-    menu.show();
+    menu.show(page);
     for (const set of part.rests()) stock.rest(set);
     stock.borrow("menu");
     document.exitPointerLock?.();
   }
-  $("ember").addEventListener("click", pause);
+  $("ember").addEventListener("click", () => pause());
   let running = false;
   let arrival = null; // while the camera comes down to her, see arrival.js
   /** Nobody looks at the page. While it is still loading, the menu waits until the game is there. */
@@ -137,7 +144,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
 
   const game = {
     // For the parts, and for tools/ as window.boss and window.town
-    Vector3, canvas: stage.canvas, engine: stage.engine, scene, camera, stock, cast, place, fx, sound, belt, input, cam, rumble, shake, player, hazards, menu, veil, pause, part, inspect,
+    Vector3, canvas: stage.canvas, engine: stage.engine, scene, camera, stock, cast, place, fx, sound, belt, clothes, words, spots, input, cam, rumble, shake, player, hazards, menu, veil, pause, part, inspect,
     ...(things && { ring, arrows: things.arrows }),
     lent: null, // what the story has given her to carry, instead of what is on her belt
 
@@ -150,6 +157,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       const hand = game.lent ?? belt.hand;
       cast.hero.hold(hand, here(hand));
       if (!things) player.hold(hand, Math.max(1, belt.strength(hand)));
+      words.update(real, menu.open || part.filming());
       if (menu.open) return menu.update(real, wishes);
       if (wishes.pause && !part.filming()) return pause();
       things?.update(real, wishes, { player, foe, able: () => Boolean(whereSheIs()) });
@@ -162,7 +170,10 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       keep?.(story.chapter);
       for (const who in cast) if ("voice" in cast[who]) cast[who].voice = sound.voiceOf(who); // their lips
       const now = part.foe();
-      player.update(dt, part.may(wishes), part.yaw() ?? cam.yaw, { foe: now, solid: part.solid(), free: part.free(), onLand });
+      spots.update(real, player, { able: !story.watching && !player.airborne && part.shade() === 0, pressed: wishes.use, more: part.shines });
+      const may = part.may(wishes);
+      if (spots.chosen) may.jump = may.strike = false; // the same key
+      player.update(dt, may, part.yaw() ?? cam.yaw, { foe: now, solid: part.solid(), free: part.free(), onLand });
       part.update(dt, real);
       things?.arrows.update(dt, now);
       hazards.update(dt);
@@ -170,6 +181,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       cam.update(real, { player, foes: part.foes(), partner: part.partner(), input: wishes });
       if (arrival && !arrival.update(real)) arrival = null;
       part.after(real);
+      spots.show(input.device);
       place.update(dt, camera, part.focus(), fx.pieces);
       fx.pieces.flush(dt);
       sound.loop("fire", crackle(player.pos, part.fires()));

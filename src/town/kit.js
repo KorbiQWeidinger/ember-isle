@@ -1,7 +1,7 @@
 // The six houses. From outside each is one model of Meshy's. Behind its door lies a room, far away, put together from one kit of
 // walls, windows and furniture, each one model and drawn many times. The front of a room is left out, so that one can look in.
 import { Matrix, Vector3 } from "../core/babylon.js";
-import { flat, rad } from "../core/numbers.js";
+import { colour, flat, rad } from "../core/numbers.js";
 import { shade, twin, uniform } from "../core/shade.js";
 import { crowd, many, matrixOf, settle, sibling } from "../core/space.js";
 import { GROUND, WALL } from "../core/walk.js";
@@ -91,9 +91,9 @@ export function createHouses(light, kit, solids) {
     solids.walls([-1, 1].flatMap((s) => [
       { x: middle, z: s * W + (s > 0 ? 0.3 : 0), hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
     ]), WALL);
-    for (const [piece, x, z, way = 0, y = 0] of FURNITURE[house.id]) {
+    for (const [piece, x, z, way = 0, y = 0, lean = 0] of FURNITURE[house.id]) {
       const angle = rad(way);
-      put(piece, x, y, z, angle);
+      lay(piece, Matrix.RotationX(rad(lean)).multiply(matrixOf(middle + x, y, z, angle)));
       // Centre of the logs just behind the stone lip.
       if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
       if (y < HANGS) solids.model(kit[piece][0], [matrixOf(middle + x, y, z, angle)], WALL);
@@ -139,10 +139,12 @@ export function createHouses(light, kit, solids) {
   }));
   let inside = null;
   let closed = false;
+  const hidden = new Set(); // pieces that are not there now
+  const lights = new Map(); // piece -> a material of its own that can shine
   function furnish() {
     lid.setEnabled(Boolean(inside && ROOMS[inside.id].closes));
     for (const [piece, all] of drawn) {
-      for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
+      if (!hidden.has(piece)) for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
       all.flush();
     }
   }
@@ -166,6 +168,22 @@ export function createHouses(light, kit, solids) {
     /** The wall with the open window, while the camera comes in through it: only the sun still sees it. */
     set pierced(on) {
       for (const piece of ["wall-view", "view"]) drawn.get(piece).mesh.material = on ? lid.material : kit[piece][0].material;
+    },
+    has: (piece) => drawn.has(piece),
+    /** Takes a piece out of the rooms, or puts it back. */
+    hide(piece, on = true) {
+      if (on === hidden.has(piece)) return;
+      hidden[on ? "add" : "delete"](piece);
+      furnish();
+    },
+    /** Lets a piece of the room shine in its own colours, 0 to 1. The first call makes it ready, so it belongs to the setting up. */
+    lit(piece, k) {
+      const { mesh } = drawn.get(piece);
+      if (!lights.has(piece)) {
+        lights.set(piece, (mesh.material = twin(mesh.material, `${piece} that can shine`)));
+        mesh.material.emissiveTexture ??= mesh.material.albedoTexture;
+      }
+      lights.get(piece).emissiveColor = colour(0xffc890, 1.1 * k);
     },
     /** Blackens a house, 0 to 1. */
     char(house, k) {

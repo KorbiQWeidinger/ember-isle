@@ -7,6 +7,7 @@ const PAGE = `
   <nav>
     <span class="pad"><kbd>LB</kbd></span><span class="keys"><kbd>Q</kbd></span>
     <button type="button" data-tab="items">Items</button>
+    <button type="button" data-tab="clothes">Clothes</button>
     <button type="button" data-tab="controls">Controls</button>
     <span class="keys"><kbd>E</kbd></span><span class="pad"><kbd>RB</kbd></span>
   </nav>
@@ -16,9 +17,10 @@ const PAGE = `
   <button type="button" data-slot="down"></button>
   <button type="button" data-slot="left"></button>
   <div class="what" aria-live="polite"><h2 class="name"></h2><div class="gems" role="img"></div><p class="use"></p></div>
+  <button type="button" class="wear" hidden><span class="pad"><kbd>A</kbd></span><span class="keys"><kbd>Enter</kbd></span> Get dressed</button>
   <p class="help">
-    <span class="pad"><span><kbd>A</kbd> Take</span><span><kbd>X</kbd> Move</span><span><kbd>B</kbd> Back</span></span>
-    <span class="keys"><span><kbd>Enter</kbd> Take</span><span><kbd>R</kbd> Move</span><span><kbd>Esc</kbd> Back</span></span>
+    <span class="pad"><span class="belt"><kbd>A</kbd> Take</span><span class="belt"><kbd>X</kbd> Move</span><span><kbd>B</kbd> Back</span></span>
+    <span class="keys"><span class="belt"><kbd>Enter</kbd> Take</span><span class="belt"><kbd>R</kbd> Move</span><span><kbd>Esc</kbd> Back</span></span>
   </p>
   <table>
     <tbody>
@@ -29,6 +31,7 @@ const PAGE = `
       <tr><th>Jump</th><td class="pad"><kbd>A</kbd></td><td class="keys"><kbd>Space</kbd></td><td class="thumbs">Flick up right</td></tr>
       <tr><th>Fox</th><td class="pad"><kbd>A</kbd> in the air, or <kbd>Y</kbd></td><td class="keys"><kbd>Space</kbd> in the air, or <kbd>F</kbd></td><td class="thumbs">Flick up in the air</td></tr>
       <tr><th>Items</th><td class="pad">The cross</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td class="thumbs">Hold her and slide</td></tr>
+      <tr><th>Subtitles</th><td colspan="3"><button type="button" class="subtitles"><span class="pad"><kbd>A</kbd></span><span class="keys"><kbd>Enter</kbd></span> <b></b></button></td></tr>
     </tbody>
   </table>
   <small>Music: Made with ElevenMusic</small>
