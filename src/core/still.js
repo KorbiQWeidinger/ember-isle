@@ -42,7 +42,7 @@ RegisterMaterialPlugin("still", (material) => {
             vec4 spot = stillFrom * vec4(at, 1.0);
             vec2 edge = smoothstep(1.0, 0.94, abs(spot.xy));
             if (edge.x * edge.y == 0.0) return 1.0;
-            return mix(1.0, computeShadowWithPCF5(spot, 0.5, stillMap, stillHow.xy, 0.0, 0.0), edge.x * edge.y);
+            return mix(1.0, computeShadowWithPCF3(spot, 0.5, stillMap, stillHow.xy, 0.0, 0.0), edge.x * edge.y);
           }
         #endif`,
       facing: /* glsl */ `
@@ -61,9 +61,13 @@ RegisterMaterialPlugin("still", (material) => {
       "!info\\.diffuse=computeHemisphericDiffuseLighting\\(preInfo,diffuse(\\d)\\.rgb,light\\d\\.vLightGround\\);": "info.diffuse=computeHemisphericDiffuseLighting(preInfo,diffuse$1.rgb,light$1.vLightGround)*skyLight;",
       "!finalIrradiance\\*=vLightingIntensity\\.z;": "finalIrradiance*=vLightingIntensity.z*skyLight;",
       "!vec3 finalRadianceScaled=finalRadiance\\*vLightingIntensity\\.z;": "vec3 finalRadianceScaled=finalRadiance*vLightingIntensity.z*skyLight;",
-      "!shadow=computeShadowWithPCF3\\((vPositionFromLight\\d.*?)\\);": /* glsl */ `shadow=computeShadowWithPCF3($1);
+      // What stands still first: where it or the slope already keeps the sun away, nobody asks for the rest
+      "!shadow=computeShadowWithPCF3\\((vPositionFromLight\\d.*?)\\);": /* glsl */ `
         #ifdef STILLSHADOW
-          if (shadow > 0.0) shadow = min(shadow, stillShadow(vPositionW + normalW * stillHow.z));
+          shadow = preInfo.NdotLUnclamped <= 0.0 ? 0.0 : stillShadow(vPositionW + normalW * stillHow.z);
+          if (shadow > 0.0) shadow = min(shadow, computeShadowWithPCF3($1));
+        #else
+          shadow = computeShadowWithPCF3($1);
         #endif`,
     },
   });

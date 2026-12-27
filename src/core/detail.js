@@ -1,10 +1,10 @@
 // How finely things are drawn. What is far away needs fewer triangles than what is near, and what is out of sight needs none.
-// The coarser levels are left-overs of Meshy's own triangles: every corner that stays lies where it was, and none is off by more than a pixel.
+// The coarser levels are left-overs of Meshy's own triangles: every corner that stays lies where it was, and none is off by more than a pixel or two.
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { Frustum, Vector3 } from "./babylon.js";
 import { crowd, sibling } from "./space.js";
 
-const PIXEL = 1 / 2100; // rad, about one pixel of a large screen
+const PIXEL = 1 / 1400; // rad, about a pixel and a half of a large screen, less than the smoothing of edges hides
 const TURNED = 0.06; // rad and m the camera may move before what it sees is chosen anew
 const BROAD = 1; // m, how near its hands and face may be before its middle is
 const MARGIN = 0.12; // so much more than it sees is there meanwhile
@@ -92,7 +92,7 @@ function levelsOf(pattern, offs) {
  * One piece in many places that stay where they are. Only the places the camera sees are drawn, each as finely as it needs to be.
  * patterns: the piece, or its own levels, the finest first: [{ mesh, from: m }]. places: [Matrix]. tints: a colour for each, or none.
  */
-export function strew(patterns, places, { tints = null, most = Infinity, offs = [0.012, 0.045] } = {}) {
+export function strew(patterns, places, { tints = null, most = Infinity, offs = [0.012, 0.04, 0.11] } = {}) {
   const levels = [];
   for (const { mesh, from } of patterns) {
     if (patterns.length > 1) levels.push({ set: crowd(sibling(mesh), places.length, Boolean(tints)), from });
