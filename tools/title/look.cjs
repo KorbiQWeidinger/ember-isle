@@ -26,6 +26,7 @@ const root = path.resolve(__dirname, "../..");
     const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
     const files = { bird: "/sky/dawnwing.glb", clouds: "/sky/clouds.webp", peaks: "/sky/peaks.glb", sunrise: "/sky/sunrise.webp", letters: "/sky/letters.glb" };
     const flight = await createFlight(canvas, { region, files });
+    await flight.full;
     flight.resize(w, h);
     const across = Math.min(w > h ? 3 : 6, views.length);
     const sheet = Object.assign(document.createElement("canvas"), { width: w * across, height: h * Math.ceil(views.length / across) });

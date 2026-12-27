@@ -73,6 +73,13 @@
       "count": 1,
       "as": "carrier",
       "why": "carries the clouds cut out of Korbi's painted sunrise"
+    },
+    {
+      "file": "src/sky/sky.js",
+      "shape": "canvas",
+      "count": 1,
+      "as": "carrier",
+      "why": "the screen the flight (Korbi's bird, letters, mountains and sunrise) is drawn on when a browser cannot draw it beside the page; nothing is painted on it by code"
     }
   ]
 }

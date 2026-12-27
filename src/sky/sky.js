@@ -1,11 +1,14 @@
 // The sky between the pages: while a page loads, the Dawnwing flies above the clouds; when it is there, the bird dives and the clouds open.
-// On the start screen it is the picture behind the words. Every page has it, by src/core/page/loading.html. The picture itself is in flight.js, drawn by worker.js.
+// On the start screen it is the picture behind the words. Every page has it, by src/core/page/loading.html. The picture itself is in flight.js, drawn by worker.js,
+// or by the page itself where a browser cannot do that.
+import { note } from "../core/page/why.js";
 import { firstOf } from "../progress.js";
 import { DIVES } from "./dives.js";
 import { createFlightMusic } from "./music.js";
 import { REGIONS, regionOf } from "./regions.js";
 
 const FALLING = "aythra-falling"; // kept from one page to the next: it is in the middle of a dive
+const LATE = 10; // s until a flight that has not begun is given up
 const PATIENCE = 6; // s the opening waits for a bird that is late
 
 const base = import.meta.env.BASE_URL;
@@ -32,56 +35,104 @@ function createSky() {
   element.style.setProperty("--white", REGIONS[region].white);
   element.classList.toggle("falling", falling);
   const music = createFlightMusic(`${base}sky/`);
-  let worker = null;
-  let here = false; // the bird can be seen
-  let arrive;
-  const there = new Promise((resolve) => (arrive = resolve));
+  let flight = null; // { say, stop }: a flight that is drawn, see fly.js
+  let flown = false; // the bird is where it belongs
+  const steps = {}; // name -> what to call when the flight has come so far
+  const come = Object.fromEntries(["there", "full", "flown"].map((step) => [step, new Promise((resolve) => (steps[step] = resolve))]));
 
   const measure = () => {
     const ratio = Math.min(devicePixelRatio, innerWidth * innerHeight > 1.6e6 ? 1.25 : 1.75);
     return { width: Math.round(innerWidth * ratio), height: Math.round(innerHeight * ratio) };
   };
-  const resize = () => worker?.postMessage({ say: "size", ...measure() });
+  const resize = () => flight?.say({ say: "size", ...measure() });
   function end() {
     removeEventListener("resize", resize);
-    worker?.postMessage({ say: "end" });
-    worker = null;
+    flight?.say({ say: "end" });
+    flight = null;
+  }
+  function tell(step) {
+    note(`flight: ${step}`);
+    if (step === "flown") flown = true;
+    if (step !== "full") element.classList.add(step);
+    steps[step]();
+  }
+  /** Without a flight there is the empty sky, and the name in plain letters. */
+  function none(why) {
+    if (!still) console.warn("No flight:", why);
+    end();
+    flown = false;
+    element.classList.remove("there", "flown");
+    element.classList.add("lost");
+    for (const done of Object.values(steps)) done();
   }
 
-  const canvas = element.querySelector("canvas");
-  // An older browser, which cannot draw beside the page, shows the empty sky
-  if (!still && canvas.transferControlToOffscreen) {
+  const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
+  const how = () => ({ ...measure(), files, region, falling, seed: Math.floor(Math.random() * 1000) });
+  /** Beside the page, on a thread of its own. */
+  function beside(wrong) {
+    const canvas = element.querySelector("canvas");
+    if (!canvas.transferControlToOffscreen) throw new Error("this browser cannot draw beside the page");
+    const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+    flight = { say: (message) => worker.postMessage(message), stop: () => worker.terminate() };
+    worker.onmessage = ({ data }) => (data.trouble ? wrong(data.trouble) : tell(data));
+    worker.onerror = (event) => wrong(event.message);
+    const offscreen = canvas.transferControlToOffscreen();
+    worker.postMessage({ say: "begin", canvas: offscreen, ...how() }, [offscreen]);
+  }
+  /** In the page itself. Only for the start screen, which loads the game after it: they would take each other's pictures (see stock.js). */
+  async function within(wrong) {
+    const canvas = document.createElement("canvas");
+    element.querySelector("canvas").replaceWith(canvas);
+    const { startFlight } = await import("./fly.js");
+    flight = startFlight({ canvas, ...how() }, tell, wrong);
+  }
+  function begin() {
+    let over = false;
+    const wrong = (why) => {
+      if (over) return;
+      over = true;
+      flight?.stop?.();
+      flight = null;
+      if (page !== "title" || element.classList.contains("there")) return none(why);
+      note(`flight beside the page: ${why}`);
+      within(none).catch(none);
+    };
     try {
-      worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => {
-        if (data === "there") arrive((here = true)), element.classList.add("there");
-        else if (data.trouble) console.warn("No flight:", data.trouble), arrive(), end();
-      };
-      worker.onerror = (event) => (console.warn("No flight:", event.message), arrive(), end());
-      const offscreen = canvas.transferControlToOffscreen();
-      const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
-      worker.postMessage({ say: "begin", canvas: offscreen, ...measure(), files, region, falling, seed: Math.floor(Math.random() * 1000) }, [offscreen]);
-      addEventListener("resize", resize);
+      beside(wrong);
+      setTimeout(() => !element.classList.contains("there") && wrong("it does not come"), LATE * 1000);
     } catch (error) {
-      console.warn("No flight:", error.message);
-      arrive();
+      wrong(error.message);
     }
-  } else arrive();
+    addEventListener("resize", resize);
+  }
+  if (still) none();
+  else begin();
+  // Whatever happens to the flight, the game comes
+  pause(LATE * 2.5).then(() => (steps.full(), pause(LATE))).then(steps.flown);
 
   let begun = falling ? 0 : null; // when the dive began, ms
   let chosen = null; // the start screen waits here until somebody says where to go
+  let done;
   return {
     region,
+    /** Kept when all of the flight is loaded, or there is none. */
+    full: come.full,
+    /** Kept when the bird is there and the name can be read. */
+    flown: come.flown,
+    /** Kept when the page behind it is ready. */
+    ready: new Promise((resolve) => (done = resolve)),
     ctx: music.ctx,
     /**
      * It dives, as DIVES has it. When the promise is kept, there is nothing but white, and the world may begin behind it.
      * begins(lead): called when it turns downwards, with the s until then.
      */
     async dive(kind, begins = () => {}) {
+      note("the game is ready");
+      done();
       await chosen;
-      if (kind === "opening") await Promise.race([there, pause(PATIENCE)]);
-      if (here) this.fall(kind);
-      const left = here ? Math.max(0, DIVES[kind].white - (performance.now() - begun) / 1000) : 0;
+      if (kind === "opening") await Promise.race([come.flown, pause(PATIENCE)]);
+      if (flown) this.fall(kind);
+      const left = flown ? Math.max(0, DIVES[kind].white - (performance.now() - begun) / 1000) : 0;
       begins(left);
       music.end(kind === "opening" ? 1.6 : 2);
       await pause(left);
@@ -91,8 +142,8 @@ function createSky() {
     fall(kind) {
       if (begun !== null) return;
       begun = performance.now();
-      worker?.postMessage({ say: "unname" });
-      worker?.postMessage({ say: "dive", kind });
+      flight?.say({ say: "unname" });
+      flight?.say({ say: "dive", kind });
     },
     /** It goes on falling on the next page. */
     async plunge(kind, href) {

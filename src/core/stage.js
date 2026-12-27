@@ -8,6 +8,7 @@ import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createBodies, detailReady } from "./detail.js";
 import { createLight } from "./light.js";
+import { note } from "./page/why.js";
 import { sky } from "../sky/sky.js";
 import { loadModel } from "./models.js";
 import { clamp, rad } from "./numbers.js";
@@ -64,6 +65,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
   resize();
 
   // ---- Loading, while the bird flies: src/sky/
+  note("the game begins to load");
   const stock = createStock(scene);
   const bodies = createBodies();
   scene.onBeforeRenderObservable.add(() => bodies.update(scene.activeCamera));
@@ -130,6 +132,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
         }
         return () => back.forEach((undo) => undo());
       };
+      note("loaded");
       await first();
       bodies.slim();
       const undo = all();

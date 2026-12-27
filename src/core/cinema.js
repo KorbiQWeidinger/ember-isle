@@ -116,16 +116,13 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
      * scene: { rides: { name: { pos, yaw } }, does: { name(value) }, tracks: { name(k, t) } }: what its events, tracks and rides mean.
      */
     *run(sequence, tell, { rides = {}, does = {}, tracks = {} } = {}) {
-      const one = cued?.sequence === sequence ? cued : begin(sequence, sequence.from);
-      clearInterval(one.timer);
-      cued = null;
       running = sequence;
       const shots = sequence.camera.map(createShot);
       const light = sequence.focus && curve(sequence.focus);
       const events = [...(sequence.events ?? [])].sort((a, b) => a.t - b.t);
       const spoken = [...(sequence.lines ?? [])].sort((a, b) => a.t - b.t);
       const moves = (sequence.tracks ?? []).map((track) => ({ ...track, done: false }));
-      time = Math.max(sequence.from, one.track?.time ?? (performance.now() - one.begun) / 1000);
+      time = sequence.from;
       let held = 0;
       let calm = false; // the button that started the game has been let go
       let until = 0; // when the subtitle goes
@@ -160,6 +157,14 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
         camera.fov = rad(fov * (upright ? TALL : 1));
         camera.setTarget(at);
       };
+      // The first moment is set up and drawn while the page still loads. The clock and the music begin with the next one
+      happen();
+      light?.(time, focus);
+      yield;
+      const one = cued?.sequence === sequence ? cued : begin(sequence, sequence.from);
+      clearInterval(one.timer);
+      cued = null;
+      time = Math.max(sequence.from, one.track?.time ?? (performance.now() - one.begun) / 1000);
       while (time < sequence.length) {
         hear(one, time);
         happen();

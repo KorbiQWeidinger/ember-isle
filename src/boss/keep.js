@@ -1,4 +1,5 @@
 // What keeps a page of the game going in a browser: used by the town and by the final fight.
+import { note } from "../core/page/why.js";
 
 /** A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded. script: import.meta.url */
 export function takeNewest(script) {
@@ -18,6 +19,7 @@ export function takeNewest(script) {
 /** A phone may take the graphics card away, and the pictures are not kept unpacked: start over, but not again and again. */
 export function startOver(canvas) {
   canvas.addEventListener("webglcontextlost", () => {
+    note("the graphics card is gone");
     const last = Number(sessionStorage.getItem("lost"));
     sessionStorage.setItem("lost", Date.now());
     if (Date.now() - last > 60000) location.reload();

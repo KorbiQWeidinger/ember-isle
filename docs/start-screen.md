@@ -2,17 +2,20 @@
 
 There is one sky (`src/sky/`): the Dawnwing flies above the clouds at sunrise. At `/` it is the picture behind the words, and while any page loads it lies over that page (`src/core/page/loading.html`). No bars, no numbers, no black.
 
-- `flight.js` is the picture, drawn by `worker.js` beside the page, so that it does not stutter while the page loads. `clouds.js`: the clouds, cut from Korbi's painted sunrise, always turned to the camera; the town's opening uses them too. `title.js`: the name in letters of stone. `music.js`: the flight's music and a little wind, after the first touch or key.
+- **What comes when** (Korbi, 2026-12-27): the clouds, the mountains rise out of them, the bird flies in, the name appears, then the game loads, and only when it is ready the words Start and Continue appear. No text before that. The times are `AFTER` in `flight.js`.
+- `flight.js` is the picture, kept going by `fly.js`, in `worker.js` beside the page, so that it does not stutter while the page loads. Where a browser cannot do that, or the first clouds are not there after 10 s, the start screen draws it itself. If that fails too, there is the empty sky and the name in plain letters, and the game loads all the same. `clouds.js`: the clouds, cut from Korbi's painted sunrise, always turned to the camera; the town's opening uses them too. `title.js`: the name in letters of stone. `music.js`: the flight's music and a little wind, after the first touch or key.
 - `regions.js`: colours for each part of the world. A new place is one line there and one in `regionOf()`.
 - `dives.js`: when it folds its wings and when all is white. `FALL` is where the bird is in the picture at that moment. The flight ends with it, and the opening (`SC001.js`) and `src/core/arrival.js` begin with it. **Whoever changes one end changes the other, or the bird jumps.**
 - `sky.js` ties it to the pages: `fall()` dives at once, `dive()` waits until the page is ready and the clouds are closed, `plunge()` goes on falling into another page, `ascend()` leaves a page through the clouds.
 
-**Start** begins the opening. **Continue** is only there when a chapter has been kept, and is then chosen first. The page one will most likely want loads behind the words. A click dives in the same moment; if the page is not ready yet, the bird goes on falling through the white. A Start by mistake costs nothing: the kept chapter stays until she is awake.
+**Start** begins the opening. **Continue** is only there when a chapter has been kept, and is then chosen first. The page one will most likely want loads behind the flight, and a click dives in the same moment. A Start by mistake costs nothing: the kept chapter stays until she is awake.
 
 **Coming back** (`src/core/arrival.js`): out of the clouds with the bird, which flies on, while the camera sinks to where she stands, about 3 s. The world wakes on the way down, so no wolf bites before one sees it. In a room only the clouds open.
 
 - Controller: stick or cross, A. Keyboard: arrows or W and S, Enter or Space. Mouse and touch: the words themselves.
 - `src/progress.js` keeps the page and the chapter in the browser, nothing else: whoever continues begins that chapter again. The end of the fight forgets it.
 - `/town/` and `/fight/` without `?at=` also go on at the kept chapter. `?at=` wins, `?inspect` ignores it. `?inspect&arrive` shows the way down with a clock turned by hand.
+
+**It does not start on some phone?** Open the start screen with `?why`: what the page does, and what it did before it was thrown away, stands on the picture (`src/core/page/why.js`).
 
 Pictures without a graphics card: `node tools/title/look.cjs start.jpg '[{"t":0},{"t":12},{"unname":1,"dive":"opening","t":2}]'`.

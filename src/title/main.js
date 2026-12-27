@@ -1,5 +1,5 @@
-// The start screen: the name and two words over the flight above the clouds (src/sky/). Behind it the page she will most likely want is
-// already loading, so that the choice is answered by the bird itself: it dives, and there is no other loading.
+// The start screen: the flight above the clouds (src/sky/). When all of it is loaded, the page she will most likely want loads behind it, and only
+// when that is ready the words appear. So the choice is answered by the bird itself: it dives, and there is no other loading.
 import { clamp } from "../core/numbers.js";
 import { createGamepad } from "../gamepad.js";
 import { choose as beginAt, progress } from "../progress.js";
@@ -16,7 +16,7 @@ const kept = progress();
 const next = kept ?? START; // what loads behind the words
 const choices = [...title.querySelectorAll("button")].filter((b) => !(b.hidden = b.dataset.do === "continue" && !kept));
 let chosen = 0;
-let gone = false;
+let gone = true; // nothing to choose yet
 
 function choose(i) {
   chosen = clamp(i, 0, choices.length - 1);
@@ -29,8 +29,8 @@ sky.until(new Promise((resolve) => (leave = resolve)));
 function go(button) {
   if (gone) return;
   gone = true;
-  title.inert = true;
   title.classList.add("gone");
+  title.querySelector("nav").inert = true;
   // What was kept stays until she is awake: a Start by mistake costs nothing
   if (button.dataset.do === "start" && kept) return sky.plunge("opening", `${base}${START.page}/?at=${START.chapter}`);
   sky.fall(next === START ? "opening" : "home");
@@ -61,9 +61,9 @@ addEventListener("keydown", (e) => {
 addEventListener("pageshow", (e) => e.persisted && location.reload());
 
 const pad = createGamepad();
-let last = performance.now();
+let last = 0;
 let nudged = false;
-(function listen(now = last) {
+function listen(now) {
   if (gone) return;
   const p = pad.read((now - last) / 1000);
   last = now;
@@ -75,10 +75,14 @@ let nudged = false;
   nudged = push;
   if (p.pressed.has("A") || p.pressed.has("Menu")) go(choices[chosen]);
   requestAnimationFrame(listen);
-})();
+}
 
 beginAt(next.page, next.chapter);
-PAGES[next.page]().catch((error) => {
+sky.full.then(PAGES[next.page]).catch((error) => {
   console.error(error);
   document.getElementById("trouble").hidden = false;
+});
+Promise.all([sky.ready, sky.flown]).then(() => {
+  title.inert = gone = false;
+  requestAnimationFrame((now) => listen((last = now)));
 });

@@ -11,6 +11,7 @@ import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
 import { loadArrival } from "./arrival.js";
 import { Vector3 } from "./babylon.js";
+import { note } from "./page/why.js";
 import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
 import { clamp } from "./numbers.js";
@@ -195,6 +196,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       }, game.draw);
       if (above) arrival = place.houses?.inside ? (above.leave(), null) : above;
       game.draw();
+      note(`drawn once, pictures ${Math.round(stock.bytes / 2 ** 20)} MiB`);
       if (!inspect) await stage.sky.dive(dive, begins);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
       else {
