@@ -165,8 +165,6 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
   const [goal, aim, seen] = [new Vector3(), new Vector3(), new Vector3()];
   const tone = new Color3();
   let first = true;
-  let asking = false; // there is something to choose below the bird
-  let above = 0; // so the bird keeps higher, 0 to 1
 
   // ---- Who has come already
   const loaded = { peaks: false, bird: false, name: false };
@@ -216,14 +214,13 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
 
   const [behind, calm] = [{ x: 0 }, { x: 0, y: 0 }];
   function film(dt) {
-    above += ((asking ? 1 : 0) - above) * near(1.2, dt);
-    const under = title?.shown ?? 0; // while the name stands above it, the bird is closer
+    const under = title?.shown ?? 0; // while the name stands there, the bird keeps between it and what one can choose below
     // It swings slowly round behind the bird: from high above its back to beside a wing, close and far
     const k = dive ? smoothstep(dive.time, 0, dive.fold + 0.4) : 0;
     const tall = engine.getAspectRatio(camera) < 1;
     camera.fov = rad(tall ? 56 : 42) + 0.16 * (dive ? smoothstep(dive.time, dive.fold, dive.white) : 0);
     const round = lerp(0.42 * sway(time * 0.19, 12), 0.06, k);
-    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1) * lerp(1, 0.72 + 0.14 * above, under);
+    const dist = lerp(2.9 + 0.75 * sway(time * 0.23, 15), 2.7, k) * (tall ? 1.05 : 1);
     const down = dive ? smoothstep(dive.time, dive.fold, dive.fold + 1.3) : 0;
     const high = lerp(0.95 + 0.38 * sway(time * 0.17, 18), lerp(1.5, 2.3, down), k);
     behind.x = Math.sin(round) * dist;
@@ -233,7 +230,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     calm.x += (here.x - calm.x) * lag;
     calm.y += (here.y + depth - calm.y) * (first ? 1 : near(6, dt));
     camera.position.set(calm.x * (tall ? 0.99 : 0.94) + behind.x, calm.y - depth + high + Math.min(sink * 0.022, 0.9), way - Math.cos(round) * lerp(dist, 1.5, down) - 0.04 * (pace - SPEED));
-    aim.set(here.x - behind.x * lerp(tall ? 1.5 : 0.8, 0.5, k), here.y + lerp(0.12, -0.3, k) - (0.34 + (tall ? 0.24 : 0.3) * above) * under, way + lerp(4.2, 0.5, down));
+    aim.set(here.x - behind.x * lerp(tall ? 1.5 : 0.8, 0.5, k), here.y + lerp(0.12, -0.3, k) - (tall ? 0.62 : 0.8) * under, way + lerp(4.2, 0.5, down));
     seen.x += (aim.x - seen.x) * (first ? 1 : near(5 * tight, dt));
     seen.y += (aim.y + depth - seen.y) * (first ? 1 : near(7, dt));
     camera.setTarget(goal.set(seen.x, seen.y - depth, aim.z));
@@ -295,7 +292,6 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     },
     /** What one can choose, see title.js. */
     choose(words) {
-      asking = words.length > 0;
       title?.choose(words);
     },
     /** It has seen where it wants to go. */
