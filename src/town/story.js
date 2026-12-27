@@ -1,14 +1,14 @@
 // What happens in the town, from the evening she wakes up to the morning after. Written like the final fight: one routine
 // per chapter, each `yield` waits for the next frame. The scenes and lines are described in docs/town.md.
 import { Quaternion, Vector3 } from "../core/babylon.js";
-import { clamp, lerp, smoothstep } from "../core/numbers.js";
+import { clamp, lerp, rad, smoothstep } from "../core/numbers.js";
 import { show, turnOf, whereIs } from "../core/space.js";
 import { createTelling } from "../core/telling.js";
 import { FIRE, ICE } from "../boss/effects.js";
 import { floorAt } from "./levels.js";
-import { LIGHT } from "./dawn.js";
 import { SC001 } from "./SC001.js";
-import { BASE, BED, CRYSTAL, GATE, HOOKS, POST, RIDGE } from "./plan.js";
+import { SC002 } from "./SC002.js";
+import { BASE, BED, CRYSTAL, GATE, HOOKS, NEST, POST, RIDGE } from "./plan.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const HOOK = HOOKS.find((h) => h.empty);
@@ -120,22 +120,26 @@ export function createStory(game, leave) {
   }
 
   const CHAPTERS = {
-    /** The opening: the Dawnwing comes down to the town, the bell rings, the gate opens. What happens is in SC001.js. Then, for now, the old beginning. */
+    /** The opening: the Dawnwing comes down to the town, the bell rings, the gate opens (SC001.js), the village awakens and Ylvi with it (SC002.js). */
     *dawn() {
-      const { cinema, dawn } = game;
+      const { cinema, dawn, morning } = game;
       lookOn(true);
-      const home = houses.find("home").toWorld(0, 0);
-      player.place(home.x, home.z, 0); // far away from all of it
-      const skipped = yield* cinema.run(SC001, tell, dawn);
-      const from = veil.dark;
-      veil.tint = LIGHT;
-      yield* wait(skipped ? 0.5 : 0.2, (k) => (veil.dark = lerp(from, 1, k)));
+      const skipped = (yield* cinema.run(SC001, tell, dawn)) || (yield* cinema.run(SC002, tell, morning));
+      if (skipped) yield* dark(1, 0.4);
       dawn.end();
+      morning.end();
       cinema.end();
-      game.dawn = null;
+      game.dawn = game.morning = null;
+      const loft = houses.find("loft").toWorld(...NEST.stand);
+      player.place(loft.x, loft.z, rad(NEST.turn));
+      player.rest = null;
+      cam.place(player, 0);
+      place.dawn = 1;
       stock.keep("rooms");
-      chapter = SC001.checkpoint;
-      yield* CHAPTERS[chapter]();
+      chapter = "town";
+      if (skipped) yield* dark(0, 0.6);
+      lookOn(false);
+      yield* CHAPTERS.town();
     },
 
     /** Three knocks out of an old evening wake her. The bed beside hers is made, and empty. */

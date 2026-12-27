@@ -1,6 +1,5 @@
 // The stage of the opening (SC001.js): the valley as one sees it from the air, the Dawnwing, the bellkeeper, the two at the gate and the
 // small birds. All of it is there only while the opening plays, and gone before the game begins.
-import { createActor } from "../boss/actor.js";
 import { bake } from "../boss/pieces.js";
 import { createBackdrop } from "../core/backdrop.js";
 import { Color3, Matrix, Mesh, Quaternion, Vector3, VertexData } from "../core/babylon.js";
@@ -8,29 +7,29 @@ import { curve } from "../core/cinema.js";
 import { createDawnwing, STANDS, sway } from "../core/dawnwing.js";
 import { strew } from "../core/detail.js";
 import { lerp, rad, smoothstep, wrap } from "../core/numbers.js";
-import { createHold, createLook, createSteps } from "../core/reach.js";
 import { shade, uniform } from "../core/shade.js";
-import { crowd, find, inWorld, matrixOf, sibling, turnRound, whereIs } from "../core/space.js";
+import { crowd, find, inWorld, matrixOf, sibling, whereIs } from "../core/space.js";
 import { CLOUDS, createClouds } from "../sky/clouds.js";
 import { REGIONS } from "../sky/regions.js";
 import { createTitle } from "../sky/title.js";
+import { createFigure } from "./figure.js";
 import { BARRED, LAID } from "./gate.js";
 import { landAt, offGround, offStream } from "./levels.js";
 import { GATE, TOWER } from "./plan.js";
 
 const SET = "dawn"; // of pictures, see stock.js
+const ABOVE = "above"; // what is only seen on the way down
 const EDGE = 149; // m, how far the ground of the town reaches
 const LAND = 900; // m, how far this one does
 const PEAKS = [["peak-c", -300, -430, 300, 0.4], ["peak-a", 60, -560, 380, 2.8], ["peak-b", 330, -400, 280, 1.2], ["peak-d", -560, -120, 330, 4], ["peak-a", 590, -60, 330, 5.2], ["peak-d", -180, -700, 420, 1.9], ["peak-b", -520, 330, 260, 3.3], ["peak-c", 480, 420, 250, 2.2]];
 const SUN = new Vector3(0.24, 0.34, 0.92).normalize(); // to where it stands in the painted sky
-export const LIGHT = "#fff0d8"; // the sun one walks into at the end
 const NODDING = 0.013; // m the corners of his mouth go up
 
 /** What the opening loads: from public/town/ and public/sky/. */
 export async function loadDawn(stage, base) {
-  const load = (path) => stage.load(`${base}${path}`, SET);
+  const load = (path) => stage.load(`${base}${path}`, /letters/.test(path) ? ABOVE : SET);
   const names = { bird: "sky/dawnwing.glb", peaks: "sky/peaks.glb", letters: "sky/letters.glb", ram: "town/ram.glb", keeper: "town/bellkeeper.glb", songbird: "town/songbird.glb" };
-  const [sunrise, clouds, ...models] = await Promise.all([...["sunrise", "clouds"].map((name) => stage.surface(`${base}sky/${name}.webp`, SET)), ...Object.values(names).map(load)]);
+  const [sunrise, clouds, ...models] = await Promise.all([...["sunrise", "clouds"].map((name) => stage.surface(`${base}sky/${name}.webp`, name === "clouds" ? ABOVE : SET)), ...Object.values(names).map(load)]);
   return { sunrise, clouds, ...Object.fromEntries(Object.keys(names).map((name, i) => [name, models[i]])) };
 }
 
@@ -152,21 +151,13 @@ export function createDawn(stage, game, models, guard, sequence) {
   const riding = { pos: here, yaw: Math.PI };
 
   // ---- The bellkeeper, and the two at the gate
-  const body = ({ root, meshes, moves }, { paces, wide = 0.12, thick } = {}) => {
-    root.rotationQuaternion = null;
-    for (const move of moves) if (move.name === "stand") move.name = "idle";
-    light.shade(meshes);
-    for (const mesh of meshes) mesh.alwaysSelectAsActiveMesh = true;
-    const actor = createActor(root, moves, { paces });
-    return { actor, root: actor.root, was: new Vector3(), hold: createHold(root, { thick }), step: createSteps(actor.root, { wide }), look: createLook(root), head: find(root, /Head$/), back: [/Spine$/, /Spine1$/].map((name) => find(root, name)) };
-  };
-  const keeper = body({ ...models.keeper, root: models.keeper.put() }, { thick: 0.035 });
+  const keeper = createFigure(light, { ...models.keeper, root: models.keeper.put() }, { thick: 0.035 });
   gate.aloft(...TOWER.stand, keeper.root.position);
   const smiles = ["Left", "Right"].map((side) => find(keeper.root, new RegExp(`${side}Smile$`))).map((node) => ({ node, rest: node.position.clone() }));
-  const ram = body({ ...models.ram, root: models.ram.put() }, { paces: { walk: 1.5 }, wide: 0.24, thick: 0.05 });
+  const ram = createFigure(light, { ...models.ram, root: models.ram.put() }, { paces: { walk: 1.5 }, wide: 0.24, thick: 0.05 });
   const own = find(guard.root, "jory");
   if (own) own.position.x = own.position.z = 0; // on their sheet they stand side by side
-  const jory = body(guard, { paces: { walk: 1.35 }, wide: 0.13, thick: 0.025 });
+  const jory = createFigure(light, guard, { paces: { walk: 1.35 }, wide: 0.13, thick: 0.025 });
 
   // ---- What the tracks of the sequence move
   let time = null; // s of the sequence
@@ -183,13 +174,10 @@ export function createDawn(stage, game, models, guard, sequence) {
   let back = 0;
   let lean = 0;
   let push = 0;
+  let wide = 0; // and further, while the next sequence begins
   let rung = null; // s when the bell was struck
-  const [spot, other_, side, ahead, palm, along] = Array.from({ length: 6 }, () => new Vector3());
+  const [spot, other_, ahead, palm, along] = Array.from({ length: 5 }, () => new Vector3());
   const ROPE = 0.045; // m, half of how thick it is
-  const bend = (who, angle) => {
-    side.set(Math.cos(who.root.rotation.y), 0, -Math.sin(who.root.rotation.y));
-    for (const joint of who.back) turnRound(joint, side, angle / who.back.length);
-  };
 
   function ringing(dt) {
     gate.pull = 0.42 * pull;
@@ -203,7 +191,7 @@ export function createDawn(stage, game, models, guard, sequence) {
     const atRope = towards(gate.aloft(rx, 0, rz, spot));
     keeper.root.rotation.y = atRope - 0.7 * (1 - notice) + wrap(towards(beam) - atRope) * 0.5 * notice * (1 - grasp);
     keeper.actor.update(dt, 0);
-    bend(keeper, 0.34 * pull * grasp);
+    keeper.bend(0.34 * pull * grasp);
     whereIs(bird.root, spot).y += 0.6;
     keeper.look(spot, notice * (1 - 0.75 * pull));
     // Both hands round the rope, one from each side
@@ -240,7 +228,7 @@ export function createDawn(stage, game, models, guard, sequence) {
     bar.z = spot.z;
     bar.y = lerp(spot.y - UPWARDS * (1 - lift) * (carry ? 0 : 1) + 0.012 * Math.sin(carry * 21) * (1 - lower), LAID.y, lower);
     bar.turn = barTurn(carry, spot).x;
-    place.gate = 0.6 * push * push * (1.6 - 0.6 * push);
+    place.gate = 0.6 * push * push * (1.6 - 0.6 * push) + 0.4 * wide * (1.85 - 0.85 * wide);
     gate.update(place.gate);
 
     const [s, c] = [Math.sin(bar.turn), Math.cos(bar.turn)];
@@ -264,7 +252,7 @@ export function createDawn(stage, game, models, guard, sequence) {
       // The weight goes into the knees: before it is lifted, while it is carried and when it is set down
       const load = 0.1 * hands * (1 - lift) + 0.045 * heave + 0.05 * carry * (1 - lower) * (1 - rise);
       one.step(dt, 1 - walking, { deep: load + deep * low + 0.07 * lean, back: 0.3 * lean });
-      bend(one, 0.1 * holds * (1 - lift) - 0.07 * heave + 0.75 * low + 0.3 * lean);
+      one.bend(0.1 * holds * (1 - lift) - 0.07 * heave + 0.75 * low + 0.3 * lean);
       one.look(whereIs(other.head, spot), glance);
       if (hands > 0 && !lean) {
         // The bar lies in their hands, the fingers come up round it
@@ -334,11 +322,14 @@ export function createDawn(stage, game, models, guard, sequence) {
   const kept = { guard: people.find("jory"), far: camera.maxZ };
   const villagers = [["town-2", -4.4, 5.6], ["town-1", 6.4, 3.8]];
 
+  let falls = true; // title and clouds are still there
   const dawn = {
+    ram, jory,
+    handed: false, // the two at the gate belong to the next sequence now
     rides: { dawnwing: riding },
     does: {
       stage() {
-        place.dawn = true;
+        place.dawn = 1;
         place.ring.setEnabled(false);
         woods.seen(620);
         camera.maxZ = 1700;
@@ -358,7 +349,7 @@ export function createDawn(stage, game, models, guard, sequence) {
         pull = 1 - k;
         grasp = 1 - smoothstep(k, 0.55, 1);
       },
-      glance: (k) => (glance = k), unglance: (k) => (glance = 1 - k), hands: (k) => (hands = k), lift: (k) => (lift = k), carry: (k) => (carry = k), lower: (k) => (lower = k), rise: (k) => (rise = k), back: (k) => (back = k), lean: (k) => (lean = k), push: (k) => (push = k), sunlight: (k) => Object.assign(game.veil, { tint: LIGHT, dark: k }),
+      glance: (k) => (glance = k), unglance: (k) => (glance = 1 - k), hands: (k) => (hands = k), lift: (k) => (lift = k), carry: (k) => (carry = k), lower: (k) => (lower = k), rise: (k) => (rise = k), back: (k) => (back = k), lean: (k) => (lean = k), push: (k) => (push = k), wide: (k) => (wide = k), loosen: (k) => (lean = 1 - k),
     },
     /** now: s of the sequence. After everybody else has moved, before the camera. */
     update(dt, now) {
@@ -366,16 +357,25 @@ export function createDawn(stage, game, models, guard, sequence) {
       time = now;
       fly(dt);
       ringing(dt);
-      opening(dt);
+      if (!dawn.handed) opening(dt);
       flutterBy(dt);
-      title.update(dt);
+      if (falls) title.update(dt);
       ground.drift.value += dt * 0.004;
       ring.position.set(camera.position.x, 0, camera.position.z);
-      drift(dt);
+      if (falls) drift(dt);
+    },
+    /** Title and clouds are behind us: a phone needs the room for what comes next. */
+    lighten() {
+      if (!falls) return;
+      falls = false;
+      clouds.mesh.dispose();
+      models.letters.container.dispose();
+      stage.stock.forget(ABOVE);
     },
     /** Everything is again as the game knows it. */
     end() {
-      place.dawn = false;
+      dawn.lighten();
+      place.dawn = 0;
       place.ring.setEnabled(true);
       woods.seen();
       camera.maxZ = kept.far;

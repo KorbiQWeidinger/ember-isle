@@ -12,7 +12,6 @@ export const SC001 = {
   bird: BIRD,
   from: 5.2, // the first second in the valley
   length: 34.6,
-  checkpoint: "wake", // the chapter that follows, also for whoever skips it
   music: "theme",
   volume: 1,
   fade: 3,
@@ -40,7 +39,7 @@ export const SC001 = {
         { t: 21.9, from: [0, 1, -4.2], at: [0, 0, 5], fov: 44 },
       ],
     },
-    { // on the tower, down to the gate and into the light
+    { // on the tower, down to the gate and out of it
       from: 20.6, to: 34.6,
       path: [
         { t: 20.6, from: [-3.3, 5.9, 8.4], at: [0.2, 4.7, 15], fov: 44 },
@@ -54,6 +53,7 @@ export const SC001 = {
         { t: 30.3, from: [-3.1, 1.75, 15.2], at: [-4.45, 1, 18.4], fov: 48, tall: { at: [-4.3, 0.95, 18.2], fov: 62 } },
         { t: 31.7, from: [-4.6, 1.8, 15.1], at: [-4.9, 1.45, 20.4], fov: 46, tall: { fov: 60 } },
         { t: 34.6, from: [-5, 1.75, 17.5], at: [-5, 2, 24], fov: 48, tall: { at: [-5.05, 1.7, 24], fov: 62 } },
+        { t: 36.2, from: [-5, 1.85, 19.6], at: [-4.9, 1.95, 26.4], fov: 48, tall: { fov: 62 } }, // seen only in SC002, which goes on from here: so there is no jolt
       ],
     },
   ],
@@ -96,8 +96,7 @@ export const SC001 = {
     { from: 26.6, to: 27.2, do: "lift" }, { from: 27.1, to: 29.4, do: "carry" }, { from: 29.2, to: 29.95, do: "lower" },
     { from: 30.05, to: 30.6, do: "rise" }, { from: 30.35, to: 32.1, do: "back" },
     { from: 31.85, to: 32.25, do: "lean" },
-    { from: 32.2, to: 34.7, do: "push", soft: false },
-    { from: 33.8, to: 34.6, do: "sunlight" },
+    { from: 32.2, to: 34.6, do: "push", soft: false },
   ],
   lines: [], // nobody speaks in this sequence
 };

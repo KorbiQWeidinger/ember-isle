@@ -1,15 +1,15 @@
 // The six houses. From outside each is one model of Meshy's. Behind its door lies a room, far away, put together from one kit of
 // walls, windows and furniture, each one model and drawn many times. The front of a room is left out, so that one can look in.
-import { Vector3 } from "../core/babylon.js";
+import { Matrix, Vector3 } from "../core/babylon.js";
 import { flat, rad } from "../core/numbers.js";
 import { twin } from "../core/shade.js";
 import { crowd, matrixOf, settle, sibling } from "../core/space.js";
 import { GROUND, WALL } from "../core/walk.js";
 import { floorAt, ROOMS as FAR } from "./levels.js";
-import { FURNITURE, HOUSES, KIT, ROOMS } from "./plan.js";
+import { FURNITURE, HOUSES, INNER, KIT, ROOMS } from "./plan.js";
 
 const { wide: W, thick: T } = KIT;
-const NAMES = { w: "wall", W: "wall-window", d: "wall-door" };
+const NAMES = { w: "wall", W: "wall-window", V: "wall-view", d: "wall-door" };
 const SNUG = [1.045, 1.01, 1]; // walls go a little into each other, so that no gap is left
 const HANGS = 0.5; // m from the floor: what hangs higher is in nobody's way
 
@@ -41,6 +41,49 @@ export function pattern(mesh) {
 export function createHouses(light, kit, solids) {
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
 
+  /** Gives a house, or its upper floor, a room of its own. i: which one, they lie side by side. */
+  function furnished(house, i) {
+    const plan = ROOMS[house.id];
+    const middle = FAR + 40 + i * 40;
+    house.toWorld = (x, z, y = 0) => new Vector3(middle + x, y, z);
+    house.toLocal = (x, z) => ({ x: x - middle, z });
+    const n = plan.front.length;
+    house.wide = (n * W) / 2;
+    if (plan.front.includes("d")) {
+      house.gap = (plan.front.indexOf("d") + 0.5) * W - house.wide;
+      house.hall = house.toWorld(house.gap, W - 1.1); // where one stands after coming in
+    }
+    house.day = plan.day ? house.toWorld(plan.day[0], plan.day[2], plan.day[1]) : house.toWorld(house.gap, W - 0.1, 1.3); // the daylight that comes in
+    house.sun = plan.sun; // where it stands, if it shines in at the window
+    const lay = (piece, matrix, closes = false) => lists.set(piece, [...(lists.get(piece) ?? []), { house, matrix, closes }]);
+    const put = (piece, x, y, z, turn = 0, size = 1) => lay(piece, matrixOf(middle + x, y, z, turn, size));
+    for (let k = 0; k < n; k++) {
+      const x = -house.wide + (k + 0.5) * W;
+      put(NAMES[plan.back[k]], x, 0, -W, Math.PI, SNUG);
+      for (const z of [-W / 2, W / 2]) put("floor", x, 0.02, z);
+      if (!plan.closes) continue;
+      lay(NAMES[plan.front[k]], matrixOf(middle + x, 0, W, 0, SNUG), true);
+      for (const z of [-W / 2, W / 2]) lay("floor", Matrix.RotationX(Math.PI).multiply(Matrix.Translation(middle + x, KIT.high, z)), true);
+    }
+    for (let k = 0; k < 2; k++) {
+      const z = -W + (k + 0.5) * W;
+      put(NAMES[plan.left[k]], -house.wide, 0, z, -Math.PI / 2, SNUG);
+      put(NAMES[plan.right[k]], house.wide, 0, z, Math.PI / 2, SNUG);
+    }
+    solids.walls([{ x: middle, z: 0, hx: house.wide, hz: W, y: -0.98, high: 1 }], GROUND);
+    solids.walls([-1, 1].flatMap((s) => [
+      { x: middle, z: s * W + (s > 0 ? 0.3 : 0), hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
+    ]), WALL);
+    for (const [piece, x, z, way = 0, y = 0] of FURNITURE[house.id]) {
+      const angle = rad(way);
+      put(piece, x, y, z, angle);
+      // Centre of the logs just behind the stone lip.
+      if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
+      if (y < HANGS) solids.model(kit[piece][0], [matrixOf(middle + x, y, z, angle)], WALL);
+    }
+    return house;
+  }
+
   const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door, chimney }, i) => {
     const angle = rad(turn);
     const y = floorAt(x, z);
@@ -57,52 +100,24 @@ export function createHouses(light, kit, solids) {
     house.high = house.mesh.getBoundingInfo().maximum.y;
     light.shade([house.mesh], { stands: true });
     solids.model(kit[model][0], [matrixOf(x, y, z, angle)]);
-    const plan = ROOMS[id];
-    if (!plan) return house;
-
-    // ---- Its room
-    const middle = FAR + 40 + i * 40;
-    house.toWorld = (x, z, y = 0) => new Vector3(middle + x, y, z);
-    house.toLocal = (x, z) => ({ x: x - middle, z });
-    const n = plan.front.length;
-    house.wide = (n * W) / 2;
-    house.gap = (plan.front.indexOf("d") + 0.5) * W - house.wide;
-    house.hall = house.toWorld(house.gap, W - 1.1); // where one stands after coming in
-    const put = (piece, x, y, z, turn = 0, size = 1) => lists.set(piece, [...(lists.get(piece) ?? []), { house, matrix: matrixOf(middle + x, y, z, turn, size) }]);
-    for (let k = 0; k < n; k++) {
-      const x = -house.wide + (k + 0.5) * W;
-      put(NAMES[plan.back[k]], x, 0, -W, Math.PI, SNUG);
-      for (const z of [-W / 2, W / 2]) put("floor", x, 0.02, z);
-    }
-    for (let k = 0; k < 2; k++) {
-      const z = -W + (k + 0.5) * W;
-      put(NAMES[plan.left[k]], -house.wide, 0, z, -Math.PI / 2, SNUG);
-      put(NAMES[plan.right[k]], house.wide, 0, z, Math.PI / 2, SNUG);
-    }
-    solids.walls([{ x: middle, z: 0, hx: house.wide, hz: W, y: -0.98, high: 1 }], GROUND);
-    solids.walls([-1, 1].flatMap((s) => [
-      { x: middle, z: s * W + (s > 0 ? 0.3 : 0), hx: house.wide, hz: T / 2 + 0.05 }, { x: middle + s * house.wide, z: 0, hx: T / 2 + 0.05, hz: W },
-    ]), WALL);
-    for (const [piece, x, z, way = 0, y = 0] of FURNITURE[id]) {
-      const angle = rad(way);
-      put(piece, x, y, z, angle);
-      // Centre of the logs just behind the stone lip.
-      if (piece === "hearth") house.hearth = house.toWorld(x - 0.10 * Math.sin(angle), z - 0.10 * Math.cos(angle), y + 0.4);
-      if (y < HANGS) solids.model(kit[piece][0], [matrixOf(middle + x, y, z, angle)], WALL);
-    }
-    return house;
+    return ROOMS[id] ? furnished(house, i) : house;
   });
+  // Upstairs in the hall
+  const { x, y, z } = houses.find(({ id }) => id === "home");
+  const loft = furnished({ id: "loft", x, y, z }, houses.length);
+  const rooms = [...houses.filter((house) => house.toLocal), loft];
 
   // ---- Drawing the room she is in: one mesh for each piece
   const drawn = new Map([...lists].map(([piece, entries]) => {
-    const all = crowd(sibling(kit[piece][0]), Math.max(...houses.map((house) => entries.filter((e) => e.house === house).length)));
+    const all = crowd(sibling(kit[piece][0]), Math.max(...rooms.map((house) => entries.filter((e) => e.house === house).length)));
     light.shade([all.mesh], { throws: piece !== "floor" });
     return [piece, all];
   }));
   let inside = null;
+  let closed = false;
   function furnish() {
     for (const [piece, all] of drawn) {
-      for (const { house, matrix } of lists.get(piece)) if (house === inside) all.put(matrix);
+      for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
       all.flush();
     }
   }
@@ -111,6 +126,12 @@ export function createHouses(light, kit, solids) {
   return {
     furniture: new Set([...drawn.values()].map(({ mesh }) => mesh)),
     shut: false, // nobody gets in
+    /** With its front wall and its ceiling, for a camera that stands in the room itself. */
+    set closed(on) {
+      if (on === closed) return;
+      closed = on;
+      furnish();
+    },
     /** Blackens a house, 0 to 1. */
     char(house, k) {
       house.charred = k > 0;
@@ -118,14 +139,16 @@ export function createHouses(light, kit, solids) {
       house.mesh.material.emissiveIntensity = 1 - k; // nobody is at home
     },
     houses,
-    find: (id) => houses.find((h) => h.id === id),
+    find: (id) => houses.find((h) => h.id === id) ?? rooms.find((h) => h.id === id),
+    /** What a room is made of, for whoever wants to show it somewhere else: [{ piece, matrix }]. */
+    piecesOf: (room) => [...lists].flatMap(([piece, entries]) => entries.filter(({ house }) => house === room).map(({ matrix }) => ({ piece, matrix }))),
     /** The house in whose room she is, or null. */
     get inside() {
       return inside;
     },
     /** In whose room a place is, or null. */
     at(x, z) {
-      return x < FAR ? null : (houses.find((house) => house.toLocal && Math.abs(house.toLocal(x, z).x) < house.wide + 1) ?? null);
+      return x < FAR ? null : (rooms.find((house) => Math.abs(house.toLocal(x, z).x) < house.wide + 1) ?? null);
     },
     /** Whether a place is under a house. more: m it may be outside its walls. */
     covers(x, z, more = 0) {
@@ -144,14 +167,19 @@ export function createHouses(light, kit, solids) {
     arrive(pos) {
       was.copyFrom(pos);
     },
-    /** The door she is walking through right now: { house, to: the house or null }. heading: where she looks. */
+    /** The door she is walking through right now: { to: the house or null, at, turn: where and how she stands on its other side }. heading: where she looks. */
     crossing(her, heading) {
       if (inside) {
         const p = inside.toLocal(her.x, her.z);
-        return Math.cos(heading) > 0.35 && p.z > W - 0.62 && Math.abs(p.x - inside.gap) < 1.1 ? { house: inside, to: null } : null;
+        const inner = INNER.find(({ from, at: [x, z], out }) => from === inside.id && Math.abs(p.z - z) < 0.8 && Math.abs(p.x - x) < 0.75 && Math.cos(heading - rad(out)) > 0.5);
+        if (inner) {
+          const to = this.find(inner.to);
+          return { to, at: to.toWorld(...inner.in), turn: rad(inner.turn) };
+        }
+        return inside.gap !== undefined && Math.cos(heading) > 0.35 && p.z > W - 0.62 && Math.abs(p.x - inside.gap) < 1.1 ? { to: null, at: inside.out, turn: inside.turn } : null;
       }
       const house = houses.find((h) => h.toLocal && Math.hypot(her.x - h.door.x, her.z - h.door.z) < 1.05);
-      return house && Math.cos(heading - house.turn) < -0.35 ? { house, to: house } : null;
+      return house && Math.cos(heading - house.turn) < -0.35 ? { to: house, at: house.hall, turn: Math.PI } : null;
     },
     update(her) {
       // The story has put her somewhere else: no way through a door

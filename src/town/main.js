@@ -19,10 +19,12 @@ import { openKit, pattern } from "./kit.js";
 import lines from "./lines.json";
 import { floorAt } from "./levels.js";
 import { createDawn, loadDawn } from "./dawn.js";
+import { createMorning } from "./morning.js";
 import { createPeople } from "./people.js";
 import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
 import { SC001 } from "./SC001.js";
+import { SC002 } from "./SC002.js";
 import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
@@ -44,7 +46,7 @@ async function start() {
   const sound = createSound(camera, stage.sky.ctx);
   const voice = createVoice(sound);
   const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
-  const heard = opening ? Object.entries(import.meta.glob("./SC001/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
+  const heard = opening ? Object.entries(import.meta.glob("./SC00*/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
   const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))]);
   const times = await stage.json("characters/clips.json");
   const loaded = {}; // what the menu shows, by file
@@ -110,11 +112,12 @@ async function start() {
   const cinema = createCinema(camera, cam, { sound, say: (line) => voice.say(line), hush: () => voice.stop() });
   const dawn = opening && createDawn(stage, Object.assign(game, { crowd }), await opening, make("jory"), SC001);
   Object.assign(game, { cinema, dawn });
+  game.morning = dawn && createMorning(stage, game, kit, SC002);
   const story = createStory(game, () => ascend(`${import.meta.env.BASE_URL}fight/`));
 
   // Through a door: dark, the other side, light again
   const DOOR = 0.24; // s for each half
-  let passage = null; // { house, to, time, there }
+  let passage = null; // { to, at, turn, time, there }
   let held = null; // { yaw, x, y }: the stick still means what it meant before the door, until it is let go
   function pass(dt) {
     const { houses } = place;
@@ -129,10 +132,9 @@ async function start() {
     passage.time += dt;
     if (!passage.there && passage.time >= DOOR) {
       passage.there = true;
-      const { house, to } = passage;
+      const { to, at, turn } = passage;
       houses.enter(to);
-      const at = to ? house.hall : house.out;
-      player.place(at.x, at.z, to ? Math.PI : house.turn);
+      player.place(at.x, at.z, turn);
       houses.arrive(player.pos);
       held = { yaw: cam.yaw, x: 0, y: 0 };
       cam.place(player, to ? 0 : undefined);
@@ -193,7 +195,7 @@ async function start() {
       free(dt);
       wolves.update(dt);
       crowd.update(dt, cinema.focus ? { pos: cinema.focus, ground: 0 } : player);
-      if (cinema.running) game.dawn?.update(dt, cinema.time);
+      if (cinema.running) (cinema.running === SC002 ? game.morning : game.dawn)?.update(dt, cinema.time);
       if (sabri.seen) sabri.update(dt, 0);
     },
     after: (real) => crowd.clear(real, camera, player, story.watching),
@@ -206,7 +208,7 @@ async function start() {
   });
 
   // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  const NEEDS = { dawn: ["dawn"], wake: [], town: [], morning: ["fox-ice"] };
+  const NEEDS = { dawn: ["dawn", "above"], wake: [], town: [], morning: ["fox-ice"] };
   function unpack(chapter) {
     // Shut during the attack. The opening does not see them either, and needs the room for itself: they come when it is over
     stock[["dawn", "feast", "attack", "doors", "ember"].includes(chapter) ? "drop" : "keep"]("rooms");

@@ -159,6 +159,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
         }
       }
       for (const p of people) {
+        if (p.led) continue; // a sequence moves them
         if (p.goal) {
           const { goal } = p;
           const way = place.next(p.pos, goal);

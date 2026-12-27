@@ -330,6 +330,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       fires.set(houses.find(id), k);
     },
     fires,
+    lamp: { x: 0, y: 0, z: 0, strong: 0 }, // a fire behind a window, for a sequence
     // These sources make sound only. They never grant warmth like a fight bowl.
     // Hearth and forge are twice as loud as a bowl: she stands further away, and music would cover them.
     get crackles() {
@@ -344,7 +345,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     },
     bowls: [], // fires she can warm herself at
     hour: 0,
-    dawn: false, // the morning of the opening, whatever the hour
+    dawn: 0, // the morning of the opening, whatever the hour: 1 until it goes over into the day
     ring, // the painted mountains
     golden: 0, // the light of the memory
     snow: 0,
@@ -368,9 +369,9 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       const room = houses.inside;
       camera.layerMask = (room ? WORLD & ~OUT : WORLD) | RING;
       if (!room) drift();
-      scene.clearColor.copyFrom((room ? DARK : place.dawn ? DAWN.top : SKY).toColor4());
-      // In a room the crystal's light is the daylight that comes in at the door
-      glow.position.copyFrom(room ? room.toWorld(room.gap, KIT.wide - 0.1, 1.3) : crystal.position);
+      scene.clearColor.copyFrom((room ? DARK : ring.isEnabled() ? SKY : DAWN.top).toColor4());
+      // In a room the crystal's light is the daylight that comes in at the door or the window
+      glow.position.copyFrom(room ? room.day : crystal.position);
       glow.diffuse = glow.specular = room ? DAY : CROWN;
       glow.intensity = room ? 11 : 36 * place.ember;
       const near = [...fires].filter(([, k]) => k > 0.02).map(([house, k]) => ({ house, k, d: flat(house, her) })).sort((a, b) => a.d - b.d);
@@ -379,6 +380,10 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
         l.intensity = f ? 2 * f.k * (32 + 4 * Math.sin(time * 11 + i) + 3 * Math.sin(time * 23 + i)) : 0;
         if (f) l.position.copyFrom(f.house.front(0, f.house.half[1] + 1.7, f.house.y + f.house.high * 0.84));
       });
+      if (!room && place.lamp.strong && !near.length) {
+        fireLights[0].position.copyFrom(place.lamp);
+        fireLights[0].intensity = place.lamp.strong * (1 + 0.1 * Math.sin(time * 11) + 0.06 * Math.sin(time * 23));
+      }
       // In a room the outdoor lights are free. Use one in the stove mouth.
       if (room?.hearth) {
         const { x, y, z } = room.hearth;
@@ -406,13 +411,13 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
       flakes.mesh.isVisible = place.snow > 0 && !room;
       const level = floorAt(her.x, her.z);
       flakes.fall(time * 0.6, { x: her.x, y: level, z: her.z });
-      const [a, b, k] = place.dawn ? [DAWN, DAWN, 0] : [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
+      const [a, b, k] = place.dawn ? [DAWN, HOURS[0], 1 - place.dawn] : [HOURS[Math.floor(place.hour)], HOURS[Math.min(2, Math.floor(place.hour) + 1)], place.hour % 1];
       const mix = (into, name) => blend(into, a[name], b[name], k);
       const value = (name) => lerp(a[name], b[name], k);
       const { golden } = place;
       mix(sun.diffuse, "sun");
-      sun.intensity = value("power") * (room ? 0.5 : 1) + golden * 1.4;
-      sky.follow({ x: her.x, y: level, z: her.z }, a.from.map((v, i) => lerp(v, b.from[i], k) * 1.4));
+      sun.intensity = value("power") * (room && !room.sun ? 0.5 : 1) + golden * 1.4;
+      sky.follow({ x: her.x, y: level, z: her.z }, room?.sun?.map((v) => v * 1.4) ?? a.from.map((v, i) => lerp(v, b.from[i], k) * 1.4));
       mix(rim.diffuse, "rim");
       rim.intensity = value("rimPower");
       mix(heaven.diffuse, "above");
