@@ -1,13 +1,14 @@
 // Keeps a flight going: draws it again and again, with fewer pixels when the graphics card cannot keep up, and does what the page says.
+import { createMeter } from "../core/meter.js";
 import { createFlight } from "./flight.js";
 
 const next = globalThis.requestAnimationFrame?.bind(globalThis) ?? ((fn) => setTimeout(() => fn(performance.now()), 16));
 
 /**
- * tell(what): "there" when one can see clouds, "full" and "flown", see createFlight(). wrong(error): it does not work.
+ * tell(what): { numbers } with debug, "there" when one can see clouds, "full" and "flown", see createFlight(). wrong(error): it does not work.
  * Returns { say(message) }: { say: "size", width, height }, { say: "dive", kind }, "unname", { say: "choose", words }, see title.js, or "end".
  */
-export function startFlight({ canvas, width, height, ...rest }, tell, wrong) {
+export function startFlight({ canvas, width, height, debug, ...rest }, tell, wrong) {
   let flight = null;
   let size = { width, height };
   let going = true;
@@ -34,6 +35,7 @@ export function startFlight({ canvas, width, height, ...rest }, tell, wrong) {
     let slow = 0;
     let share = 1;
     let shown = "";
+    const count = debug && createMeter((numbers) => tell({ numbers }));
     (function frame() {
       if (!going) return;
       const now = performance.now();
@@ -45,6 +47,7 @@ export function startFlight({ canvas, width, height, ...rest }, tell, wrong) {
       if (wanted !== shown) flight.resize(...(shown = wanted).split(" ").map(Number));
       flight.step(Math.min(real, 1 / 20));
       flight.draw();
+      if (count) count(real, performance.now() - now, flight.engine, flight.scene);
       next(frame);
     })();
   }

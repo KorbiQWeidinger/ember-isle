@@ -2,7 +2,7 @@
 // On the start screen it is the picture behind the words. Every page has it, by src/core/page/loading.html. The picture itself is in flight.js, drawn by worker.js,
 // or by the page itself where a browser cannot do that.
 import { onLeave } from "../boss/keep.js";
-import { note } from "../core/page/why.js";
+import { debug, note, readout } from "../core/page/debug.js";
 import { PHONE } from "../core/phone.js";
 import { firstOf } from "../progress.js";
 import { DIVES } from "./dives.js";
@@ -54,6 +54,7 @@ function createSky() {
     flight = null;
   }
   function tell(step) {
+    if (step.numbers) return readout(step.numbers);
     note(`flight: ${step}`);
     if (step === "flown") flown = true;
     if (step !== "full") element.classList.add(step);
@@ -70,7 +71,7 @@ function createSky() {
   }
 
   const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb", words: "sky/words.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
-  const how = () => ({ ...measure(), files, region, falling, phone: PHONE, seed: Math.floor(Math.random() * 1000) });
+  const how = () => ({ ...measure(), files, region, falling, phone: PHONE, debug, seed: Math.floor(Math.random() * 1000) });
   /** Beside the page, on a thread of its own. */
   function beside(wrong) {
     const canvas = element.querySelector("canvas");

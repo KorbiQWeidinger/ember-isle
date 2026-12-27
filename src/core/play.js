@@ -11,7 +11,7 @@ import { layMenu } from "../menu/page.js";
 import { keeper } from "../progress.js";
 import { loadArrival } from "./arrival.js";
 import { Vector3 } from "./babylon.js";
-import { note } from "./page/why.js";
+import { note } from "./page/debug.js";
 import { createCamera } from "./camera.js";
 import { crackle } from "./crackle.js";
 import { clamp } from "./numbers.js";

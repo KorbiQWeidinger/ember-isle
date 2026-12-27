@@ -4,7 +4,9 @@
   font-display: swap;
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; color: #f1dfc2; font-family: Marcellus, serif; }
-#why { position: fixed; inset: 0; z-index: 99; margin: 0; padding: 60px 10px; overflow: hidden; font: 10px/1.35 monospace; white-space: pre-wrap; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+.debug { position: fixed; z-index: 99; margin: 0; overflow: hidden; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+#numbers { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); padding: 6px 10px; border-radius: 6px; background: #0d111899; }
+#log { inset: 0; padding: 150px 10px 10px; font-size: 10px; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
 #veil { position: fixed; inset: 0; background: #0d1118; pointer-events: none; }
 

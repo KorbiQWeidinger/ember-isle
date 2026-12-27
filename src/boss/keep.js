@@ -1,5 +1,5 @@
 // What keeps a page of the game going in a browser: used by the town and by the final fight.
-import { note } from "../core/page/why.js";
+import { note } from "../core/page/debug.js";
 
 /** A browser may keep an old page for ten minutes. If the site has a newer one, take that before anything big is loaded. script: import.meta.url */
 export function takeNewest(script) {

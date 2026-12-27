@@ -8,9 +8,10 @@ import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createBodies, detailReady } from "./detail.js";
 import { createLight } from "./light.js";
-import { note } from "./page/why.js";
+import { debug, note, readout } from "./page/debug.js";
 import { sky } from "../sky/sky.js";
 import { loadModel } from "./models.js";
+import { createMeter } from "./meter.js";
 import { clamp, rad } from "./numbers.js";
 import { lit } from "./shade.js";
 import { meshesOf } from "./space.js";
@@ -146,6 +147,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
     /** From now on the clock runs. */
     run(step, draw) {
       stock.calm();
+      const count = debug && createMeter(readout);
       let slow = 0;
       let last = performance.now();
       engine.runRenderLoop(() => {
@@ -160,6 +162,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
         }
         step(Math.min(real, 1 / 20));
         draw();
+        if (count) count(real, performance.now() - now, engine, scene, { pictures: `${Math.round(stock.bytes / 2 ** 20)} MiB` });
       });
     },
   };
