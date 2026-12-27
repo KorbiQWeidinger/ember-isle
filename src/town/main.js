@@ -24,7 +24,7 @@ import { createStory } from "./story.js";
 import { createVoice } from "./talk.js";
 import { createWolves } from "./wolves.js";
 
-const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035 }, sees: 600, bloom: [1.1, 0.9] });
+const stage = createStage({ script: import.meta.url, light: { half: 15, far: 60, soft: 0.035, place: { middle: [0, 2, 0], half: 36 } }, sees: 600, bloom: [1.1, 0.9] });
 const { scene, camera, stock, step } = stage;
 const town = (path) => `${import.meta.env.BASE_URL}town/${path}`;
 const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];

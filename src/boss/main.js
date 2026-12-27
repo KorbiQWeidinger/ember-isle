@@ -16,7 +16,7 @@ import { createSound } from "./sound.js";
 import { SCENERY, createStory } from "./story.js";
 
 const tune = createLoadingMusic(`${import.meta.env.BASE_URL}loading/loading.mp3`);
-const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03 }, onLoad: tune.warm });
+const stage = createStage({ script: import.meta.url, light: { half: 11, far: 50, soft: 0.03, place: { middle: [0, 2, -2], half: 36 } }, onLoad: tune.warm });
 const { stock, step } = stage;
 
 /** What only one part of the fight needs, by file. */

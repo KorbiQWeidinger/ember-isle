@@ -1,6 +1,7 @@
 // The ground below everything: the ledges, the slopes and the bed of the stream as one surface that carries Meshy's meadow and earth.
 // The cliffs, stairs, cobbles and turf that make it are pieces of their own (gorge.js).
 import { CreateGround, RawTexture, Texture, VertexData } from "../core/babylon.js";
+import { thinOut } from "../core/detail.js";
 import { shade, surface, uniform } from "../core/shade.js";
 import { landAt, LEDGES, offGround, offLedge, STAIRS } from "./levels.js";
 import { CRYSTAL, GATE, HOUSES } from "./plan.js";
@@ -62,6 +63,7 @@ export function createGround(scene, { meadow, earth }) {
   const normals = [];
   VertexData.ComputeNormals(at, mesh.getIndices(), normals); // upwards
   mesh.setVerticesData("normal", normals);
+  thinOut(mesh, 0.03);
   mesh.receiveShadows = true;
   mesh.material = shade(surface("ground", scene, { picture: meadow }), "ground", {
     uniforms: { snow },
