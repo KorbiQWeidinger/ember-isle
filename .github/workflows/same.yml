@@ -3,7 +3,7 @@ name: One heroine
 # Nor when a phone would get too much to hold or a distorted picture (tools/check/phone.cjs).
 on:
   pull_request:
-    paths: [src/**, public/**, tools/check/**, package*.json, vite.config.js, "*/index.html", .github/workflows/same.yml]
+    paths: [src/**, public/**, tools/check/**, tools/assets/**, package*.json, vite.config.js, "*/index.html", .github/workflows/same.yml]
   workflow_call:
     inputs:
       ref:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   same:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       commit: ${{ steps.commit.outputs.sha }}
     steps:
@@ -37,9 +37,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The pictures for phones take minutes to make (tools/assets/phone.mjs): those that are the same as last time are kept
+      - uses: actions/cache@v4
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          path: .cache/phone
+          key: phone-${{ hashFiles('tools/assets/phone.mjs', 'public/**/*.glb', 'public/**/*.webp') }}
+          restore-keys: phone-
       - if: steps.passed.outputs.cache-hit != 'true'
         run: |
           npm ci
+          node tools/assets/phone.mjs
           npm install --no-save --package-lock=false playwright@1.66.1
           npx playwright install --with-deps chromium
           node tools/check/same.cjs

@@ -1,9 +1,11 @@
 // The pictures of the fight. Unpacked they take over a gigabyte, more than a phone gives to one page. So a model keeps
 // its pictures packed, as they came from the server. They are unpacked one at a time, handed to the graphics card and
 // let go, and only those of the chapters that are near are there. Their quality stays as it is,
-// but a phone gets the large ones smaller, which its small screen does not show.
+// but a phone gets the large ones smaller, which its small screen does not show, and files of its own, whose pictures stay
+// packed on the graphics card too (src/core/packed.js). Only a phone that cannot read those takes the ordinary ones.
 import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
-import { RawTexture, Texture } from "../core/babylon.js";
+import { InternalTexture, RawTexture, Texture } from "../core/babylon.js";
+import { forPhone, MOST, open, PACKED as ASTC } from "../core/packed.js";
 import { PHONE } from "../core/phone.js";
 
 const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
@@ -29,6 +31,18 @@ async function unpack(blob, flip, most) {
   }
 }
 
+/** Hands a picture for phones to the graphics card as it is. Returns Babylon's texture. */
+function upload(engine, { width, height, colour, format, levels }) {
+  const inner = new InternalTexture(engine, 1); // 1: from an address
+  inner._useSRGBBuffer = colour;
+  inner.generateMipMaps = true;
+  engine._prepareWebGLTexture(inner, "", null, { width, height }, false, false, true, () => {
+    levels.forEach((level, i) => engine._uploadCompressedDataToTextureDirectly(inner, format, level.width, level.height, level.data, 0, i));
+    return false;
+  }, Texture.TRILINEAR_SAMPLINGMODE);
+  return inner;
+}
+
 /** Calls fn with the unpacked picture of a texture as soon as it is there for the first time. */
 export function whenSeen(texture, fn) {
   ((texture.metadata ??= {}).seen ??= []).push(fn);
@@ -36,6 +50,8 @@ export function whenSeen(texture, fn) {
 
 /** The pictures come and go in sets, one for each part of the game. What is in no set stays. */
 export function createStock(scene, phone = PHONE) {
+  const engine = scene.getEngine();
+  const packs = phone && Boolean(engine.getCaps().astc);
   const all = new Map(); // texture -> { blob, set, here }
   let near = new Set(); // sets that should be there
   const kept = new Set(); // sets that stay from now on
@@ -62,13 +78,32 @@ export function createStock(scene, phone = PHONE) {
     texture.isBlocking = false;
     empty(texture);
     [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
-    all.set(texture, { blob, set, here: false, most: !phone ? Infinity : colour ? 1024 : 512 });
+    all.set(texture, { blob, set, here: false, most: !phone ? Infinity : colour ? MOST.colour : MOST.other });
     return texture;
   }
   const ask = (...sets) => (asked = [...asked.filter((set) => !sets.includes(set)), ...sets]);
   const wanted = ({ set }) => !asleep.has(set) && (set === "always" || kept.has(set) || borrowed.has(set) || carried.includes(set) || near.has(set));
 
+  /** A picture for phones: see packed.js. */
+  async function bringPacked(texture, one) {
+    const picture = await open(one.blob);
+    const { colour, turned, glimpse } = picture;
+    if (colour !== texture._useSRGBBuffer || turned !== texture.invertY) throw new Error("tools/assets/phone.mjs has packed it for another use");
+    const seen = texture.metadata?.seen ?? [];
+    if (seen.length) {
+      const image = await unpack(glimpse, false, Infinity);
+      for (const fn of seen) fn(image);
+      image.close?.();
+      texture.metadata.seen = [];
+    }
+    if (!wanted(one)) return;
+    texture.releaseInternalTexture();
+    texture._texture = upload(engine, picture);
+    one.here = true;
+    one.bytes = picture.bytes;
+  }
   async function bring(texture, one) {
+    if (one.blob.type === ASTC) return bringPacked(texture, one);
     const image = await unpack(one.blob, texture.invertY, one.most);
     for (const fn of texture.metadata?.seen ?? []) fn(image);
     if (texture.metadata) texture.metadata.seen = [];
@@ -128,11 +163,15 @@ export function createStock(scene, phone = PHONE) {
   }));
 
   return {
-    /** A picture of its own. */
-    async picture(address, how) {
-      const answer = await fetch(address);
+    /** Where this model lies, or the phone's own file of it. */
+    file: (address) => (packs ? forPhone(address) : address),
+    /** A picture of its own. plain: the ordinary file, also on a phone. */
+    async picture(address, { plain = false, ...how } = {}) {
+      const small = packs && !plain;
+      const answer = await fetch(small ? forPhone(address) : address);
       if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-      return keep(await answer.blob(), how);
+      const blob = await answer.blob();
+      return keep(small ? blob.slice(0, blob.size, ASTC) : blob, how);
     },
     /** Says to which set the pictures of a model belong. container: a loaded file. */
     sort(container, set) {

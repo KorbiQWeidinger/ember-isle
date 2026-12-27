@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { phoneFiles } from "./tools/assets/phone.mjs";
 
 /** Path in public/boss -> a short sign of its content, for src/boss/address.js. */
 const folder = resolve(import.meta.dirname, "public/boss");
@@ -22,7 +23,7 @@ const shared = {
 
 export default {
   base: "/",
-  plugins: [shared],
+  plugins: [shared, phoneFiles()],
   define: { __BOSS_FILES__: JSON.stringify(versions) },
   worker: { format: "es" }, // the flight's worker comes in several files, like the pages
   build: {
