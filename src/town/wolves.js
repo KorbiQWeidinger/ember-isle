@@ -5,6 +5,7 @@ import { createFoe, rand } from "../boss/foe.js";
 import { createSkin } from "../boss/skin.js";
 import { Vector3 } from "../core/babylon.js";
 import { twin } from "../core/shade.js";
+import { seenFrom } from "../core/space.js";
 import { GATE } from "./plan.js";
 
 const JUMPERS = 2; // at the same time
@@ -75,11 +76,10 @@ export function createWolves(game, { light }, another, white) {
         foe.run(away());
       },
     }), { melts: 3, seen: 9 }); // the ember in her thaws a wolf at one touch of the fox. m from which the camera turns to it
-    const ahead = new Vector3();
+    const seenAt = new Vector3();
     const inSight = () => {
-      foe.pos.subtractToRef(camera.globalPosition, ahead);
-      const away = ahead.length();
-      return away < 45 && Vector3.Dot(ahead, camera.getForwardRay().direction) > away * 0.5;
+      seenFrom(camera, foe.pos.x, foe.pos.y, foe.pos.z, seenAt);
+      return seenAt.length() < 45 && -seenAt.z > Math.abs(seenAt.x) * 0.6;
     };
     /** Shakes itself, and runs for the gate and the woods. */
     function* away() {
