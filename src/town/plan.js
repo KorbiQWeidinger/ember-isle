@@ -49,8 +49,8 @@ export const HERBS = [[7.6, -18.3, ["flowers", "fern", "flowers"]]];
 
 /** The cats, of one model. spots: [x, z], where they sit down in turn. sleeps: stays where it is. y: m from the ground. coat: in cats.js, else as Meshy made it. */
 export const CATS = [
-  { id: "stroller", spots: [[-6.4, 11.7], [-3.5, 14.6], [-6.6, 16.4]], turn: -90 },
-  { id: "sleeper", spots: [[11.5, -5.9]], turn: 120, sleeps: true, coat: "sand" },
+  { id: "stroller", spots: [[-6.4, 11.7], [-3.5, 14.6], [-6.6, 16.4]], turn: -90, coat: "magpie" },
+  { id: "sleeper", spots: [[11.5, -5.9]], turn: 120, sleeps: true, coat: "cream" },
 ];
 
 export const PAVED = 0.05; // m the stones and the grass lie above the ground they are laid on
