@@ -147,7 +147,7 @@ export function createDawn(stage, game, models, guard, sequence) {
     riding.yaw = Math.atan2(way(t + 0.12, ahead).x - way(t - 0.12, behind).x, ahead.z - behind.z);
   }
   const [ahead, behind] = [new Vector3(), new Vector3()];
-  const TOWER_YAW = rad(TOWER.turn) + Math.PI * 0.62; // how it sits on its beam: towards the bellkeeper and the camera
+  const TOWER_YAW = rad(TOWER.turn) + Math.PI * 0.87; // across its beam, towards the camera
   const riding = { pos: here, yaw: Math.PI };
 
   // ---- The bellkeeper, and the two at the gate

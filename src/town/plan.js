@@ -2,8 +2,8 @@
 // x = east, z = south, metres, y counted from the ground. She wakes up in the elder's hall, the highest house. The story is in docs/town.md.
 
 export const GATE = { x: -5, z: 20.6, half: 1.9 };
-/** The bell tower at the water, right behind the gate. In its own measures: bell and rope, where they hang; stand: the bellkeeper; beam: where a bird can sit. */
-export const TOWER = { x: 0.1, y: -0.05, z: 16.3, turn: 100, bell: [-0.8, 5.35, -0.3], rope: [0.75, 5.35, 0.18], stand: [0.3, 3.4, 0.6], beam: [2.4, 4.08, 1] };
+/** The bell tower at the water, right behind the gate. In its own measures: bell and rope, where they hang; stand: the bellkeeper; beam: where a bird can sit, at its edge, so that the tail hangs free. */
+export const TOWER = { x: 0.1, y: -0.05, z: 16.3, turn: 100, bell: [-0.8, 5.35, -0.3], rope: [0.75, 5.35, 0.18], stand: [0.3, 3.4, 0.6], beam: [2.18, 4.06, 1.3] };
 export const CRYSTAL = { x: 0, z: -0.6 };
 export const BASE = { x: -10.8, z: 17.4 }; // the empty stone base where the guardian stood
 export const RIDGE = { x: 9, y: 17, z: -52 }; // where Sabri stands after the attack; y as it is, not from the ground

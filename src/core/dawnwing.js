@@ -5,7 +5,7 @@ import { clamp, lerp, near, smoothstep, wrap } from "./numbers.js";
 import { find, holder } from "./space.js";
 
 /** From the middle of its body down to its soles when it stands, by its size. */
-export const STANDS = 0.422;
+export const STANDS = 0.127;
 const PLUNGE = -0.62; // rad it points down when it falls
 const PRONE = 1.05; // rad its body leans forwards in flight; the model stands upright
 const JOINTS = ["body", "neck", "head", "crestL", "crestR", "tail", ...["L", "R"].flatMap((s) => ["arm", "fore", "hand", "leg", "foot"].map((part) => part + s)), ...["L", "R"].flatMap((s) => [1, 2, 3].map((i) => `plume${s}${i}`))];
@@ -118,7 +118,7 @@ export function createDawnwing(model) {
       slow.side += (slow.roll - slow.side) * near(2.6, dt);
       const lag = slow.pitch - slow.tail;
       const spread = 0.05 + 0.3 * flare + 0.07 * Math.abs(slow.roll) - 0.04 * fold;
-      turn("tail", 0.3 * air - 0.55 * flare * air - lag * 0.5 + 0.05 * sway(time * 1.1, 11) - 0.06 * swing * wave(0.6), slow.roll * 0.35 * air, 0);
+      turn("tail", 0.3 * air + 0.12 * perch - 0.55 * flare * air - lag * 0.5 + 0.05 * sway(time * 1.1, 11) - 0.06 * swing * wave(0.6), slow.roll * 0.35 * air, 0);
       for (const s of [1, -1]) for (const i of [1, 2, 3]) {
         const late = 0.5 + i * 0.45;
         turn(`plume${s > 0 ? "L" : "R"}${i}`,
