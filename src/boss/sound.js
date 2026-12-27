@@ -58,7 +58,7 @@ export function createSound(camera, ctx = new AudioContext()) {
   /** One of the takes of a sound, if it is loaded. */
   function ready(name) {
     const takes = files(name);
-    const file = takes[Math.floor(Math.random() * takes.length)];
+    const file = takes[takes.length > 1 ? Math.floor(Math.random() * takes.length) : 0];
     if (buffers.get(file) instanceof AudioBuffer) return buffers.get(file);
     load(file).catch(() => {});
     return null;
