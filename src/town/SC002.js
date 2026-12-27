@@ -63,7 +63,19 @@ export const SC002 = {
     { t: 0, at: [-5, 0, 21] }, { t: 6, at: [-5, 0, 19] }, { t: 11, at: [-5, 0, 12] }, { t: 15, at: [-2, 0, 1] }, { t: 19, at: [0, 0, -3] }, { t: 23, at: [6, 0, -5] }, { t: 28, at: [11, 0, -7.5] }, { t: 33, at: [11.5, 0, -18] }, { t: CUT, at: [12, 0, -18] },
   ],
 
-  sounds: [],
+  sounds: [
+    // The music carries it, each place adds one calm sound of its own, and in the bedroom the room is louder than the music
+    { t: 5.2, name: "cart", volume: 0.8 },
+    { t: 12.6, name: "SC001/birds", volume: 0.2 },
+    { t: 15.7, name: "children", volume: 0.8 },
+    { t: 18.2, name: "innkeeper", volume: 0.9 },
+    { t: 23.6, name: "forge", volume: 0.8 },
+    { t: 29.4, name: "garden", volume: 0.9 },
+    { t: 34.6, name: "mortar", volume: 0.9 },
+    { t: 41.6, name: "room", volume: 1 },
+    { t: 44.8, name: "linen", volume: 0.9 },
+    { t: 49.7, name: "steps", volume: 0.6 },
+  ],
 
   /** Who goes where. way: [{ t, at: [x, z] }]. face: from second t on somebody who stands looks there. */
   people: {
