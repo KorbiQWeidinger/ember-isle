@@ -436,10 +436,9 @@ export function createMorning(stage, game, kit, sequence) {
       ...dawn.does,
       stage() {
         dawn.lighten();
-        stock.want(["dawn", "memory", "sabri"]);
-        stock.keep("rooms");
+        dawn.does.fetch();
+        stock.want(["dawn", "memory", "sabri"]); // what flew above the valley is no longer seen
         for (const id of Object.keys(sequence.people)) lead(id);
-        stock.keep("props");
         game.dress("night");
         cats.out = true;
         for (const [id, { way }] of Object.entries(sequence.cats)) cats.find(id).way = { curve: curve(way.map(({ t, at: [x, z], rest }) => ({ t, at: [x, 0, z], rest }))), from: way[0].t, to: way.at(-1).t };
