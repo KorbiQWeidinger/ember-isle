@@ -67,7 +67,8 @@ async function turned() {
   const wrong = [];
   for (const [width, height] of [[390, 760], [844, 390], [390, 760]]) {
     Object.assign((game ? canvas : sky).style, { width: `${width}px`, height: `${height}px` });
-    await new Promise((done) => setTimeout(done, game ? 200 : 3000));
+    // The browser tells of the new size with its next picture, which takes a machine without a graphics card a while
+    for (const until = Date.now() + 15000; Date.now() < until && Math.abs(canvas.width / canvas.height / (width / height) - 1) > 0.02; ) await new Promise((done) => setTimeout(done, 100));
     game?.step(1 / 60);
     game?.draw();
     const seen = [["picture", canvas.width / canvas.height]];
