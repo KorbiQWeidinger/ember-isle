@@ -25,7 +25,7 @@ The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at 
 
 ## The cats (`src/town/cats.js`)
 
-One model with joints and four movements (idle, walk, sit, sleep), as many cats as `CATS` in `plan.js` names, each in its own `coat`. Korbi: "sleeping should be a rigged pose and we should use that one cat model and do color variations". They live by themselves until the feast begins; a sequence may lead one (`way`).
+One model with joints and four movements (idle, walk, sit, sleep), as many cats as `CATS` in `plan.js` names, each in its own `coat`: black and white with green eyes, or cream. Meshy's colours are those of a fox, which Ylvi is, so no cat keeps them. Korbi: "sleeping should be a rigged pose and we should use that one cat model and do color variations". They live by themselves until the feast begins; a sequence may lead one (`way`).
 
 ## The people (`src/town/people.js`)
 

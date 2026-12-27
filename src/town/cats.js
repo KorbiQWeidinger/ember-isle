@@ -10,20 +10,34 @@ const PACE = 0.38; // m/s at which the paws of the recorded steps stand still
 const STROLL = 0.62; // m/s
 const FAR = 45; // m from which nobody sees a cat
 
-/** A coat: how much colour is left of Meshy's, and what it is dyed with. The black of the paws and the white of the chest stay. */
+/**
+ * A coat: how much colour is left of Meshy's, what it is dyed with, and what the eyes, the black paws and the tips of the ears become, as light.
+ * The white of the chest stays. Meshy's own colours are those of a fox, and Ylvi is one, so no cat wears them.
+ */
 const COATS = {
-  ash: { left: 0.12, dye: [0.86, 0.9, 1], bright: 0.95 },
-  sand: { left: 0.4, dye: [1.05, 1, 0.78], bright: 1.3 },
+  magpie: { left: 0.03, dye: [0.17, 0.17, 0.19], paws: [0.72, 0.7, 0.67], ears: [0.03, 0.03, 0.035], eyes: [0.5, 1.6, 0.35] },
+  cream: { left: 0.1, dye: [2.55, 2.4, 1.7], paws: [0.74, 0.7, 0.62], ears: [0.42, 0.34, 0.24], eyes: [0.5, 1.6, 0.35] },
 };
-const coat = (material, name) => shade(twin(material, `${material.name} ${name}`), `coat ${name}`, {
-  fragment: {
-    albedo: /* glsl */ `{
-      float grey = dot(surfaceAlbedo, vec3(0.35, 0.55, 0.1));
-      float fur = smoothstep(0.35, 0.7, (surfaceAlbedo.r - surfaceAlbedo.b) / max(surfaceAlbedo.r, 0.02)); // what is orange
-      surfaceAlbedo = mix(surfaceAlbedo, mix(vec3(grey), surfaceAlbedo, ${COATS[name].left.toFixed(2)}) * vec3(${COATS[name].dye.map((v) => (v * COATS[name].bright).toFixed(3))}), fur);
-    }`,
-  },
-});
+const vec3 = (list) => `vec3(${list.map((v) => v.toFixed(3))})`;
+const coat = (material, name) => {
+  const { left, dye, paws, ears, eyes } = COATS[name];
+  return shade(twin(material, `${material.name} ${name}`), `coat ${name}`, {
+    vertex: { pars: "varying vec3 furAt;", end: "furAt = position;" }, // y: from the paws, -0.88, to the ears, 0.88. z: to the nose, 1
+    fragment: {
+      pars: "varying vec3 furAt;",
+      albedo: /* glsl */ `{
+        float grey = dot(surfaceAlbedo, vec3(0.35, 0.55, 0.1));
+        float fur = smoothstep(0.35, 0.7, (surfaceAlbedo.r - surfaceAlbedo.b) / max(surfaceAlbedo.r, 0.02)); // what is orange
+        float black = 1.0 - smoothstep(0.02, 0.09, grey);
+        float eye = step(0.78, furAt.z) * step(length(vec2(abs(furAt.x - 0.1) - 0.129, furAt.y - 0.426) / vec2(0.052, 0.042)), 1.0);
+        vec3 dyed = mix(vec3(grey), surfaceAlbedo, ${left.toFixed(2)}) * mix(${vec3(dye)}, ${vec3(eyes)}, eye);
+        surfaceAlbedo = mix(surfaceAlbedo, dyed, fur);
+        surfaceAlbedo = mix(surfaceAlbedo, ${vec3(paws)}, black * (1.0 - smoothstep(-0.4, -0.3, furAt.y)));
+        surfaceAlbedo = mix(surfaceAlbedo, ${vec3(ears)}, black * smoothstep(0.55, 0.62, furAt.y));
+      }`,
+    },
+  });
+};
 
 /** make(): one more cat, see copy() in stage.js. Returns { out, find, solid, update }. */
 export function createCats({ light }, make) {
