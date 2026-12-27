@@ -37,7 +37,7 @@ function coarser(mesh, offs, picture = true) {
   const painted = uvs ? metres(at, uvs, all[0]) : 0;
   for (const off of offs) {
     const last = all.at(-1);
-    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, more, 5, [off, off, off, painted, painted], null, 0, off, ["ErrorAbsolute", "Permissive", "RegularizeLight"]);
+    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(last, at, 3, more, 5, [off, off, off, painted, painted], null, 0, off, picture ? ["ErrorAbsolute", "Permissive", "RegularizeLight"] : ["ErrorAbsolute"]);
     if (!fewer.length || fewer.length > last.length * 0.8) continue; // not worth a level
     levels.push({ start: levels.at(-1).start + levels.at(-1).count, count: fewer.length, off });
     all.push(fewer);
