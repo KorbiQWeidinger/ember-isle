@@ -34,18 +34,26 @@ export const FURNITURE = {
   workshop: [["workbench", -2.4, -1.6, 0], ["lantern-rack", 0.2, -1.95, 0], ["barrel", 1.7, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
   mill: [["hearth", -1.6, -1.95, 0], ["millstones", 1.1, -1.5, 0], ["sacks", 2.95, -1.7, -20], ["crates", -2.9, 0.7, 80], ["barrel", -3.2, -1.95, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
   cottage: [["hearth", -0.15, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
-  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["bench", -2.05, -0.75, 90], ["door", -2.42, 1.25, 90], ["view", -1.25, -2.65, 0, 1.45]],
+  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["bench", -2.05, -0.75, 90], ["door", -2.42, 1.25, 90], ["view", -1.25, -2.65, 0, 1.45], ["curtains", -1.25, -2.3, 0, 2.05]],
 };
 /** What stands about: [piece, x, z, turn in degrees, y]. */
 export const OUTDOORS = [
   ["stall", -4.3, 1.6, 100], ["cart", -16.4, 17.8, 80], ["barrel", -12.6, -6.8, 0], ["barrel", 12.6, -3.6, 0], ["anvil", 11.6, -7.6, 200], ["bench", 4.6, -3.9, 130],
   ["bench", -11.4, 0.2, 180], ["crates", 9.6, 8.7, 20], ["sacks", 10.6, 9.6, -30], ["firewood", -4.2, -15.6, -20], ["flower-barrel", -3.1, -11.2, 0], ["flower-barrel", -13, -0.4, 0],
-  ["laundry", 19.2, -21.4, 80], ["flower-box", 6.1, 1.5, -75], ["draw-well", 8, -19.6, 25], ["flower-box", 10.55, -18.75, -28], ["flower-barrel", 9.55, -19.75, 0], ["flower-barrel", 9.75, -20.85, 70], ["roots", 18.2, 3.6, 50], ["firewood", 19.4, -17.4, -90],
+  ["laundry", 19.2, -21.4, 80], ["flower-box", 6.1, 1.5, -75], ["draw-well", 8, -19.6, 25], ["flower-box", 10.55, -18.75, -28], ["flower-barrel", 8.5, -19.2, 0], ["roots", 18.2, 3.6, 50], ["firewood", 19.4, -17.4, -90],
+  ["flower-barrel", -1.7, -6.2, 40], ["herb-rail", 9.7, -20.3, -5], ["herb-bed", 8.9, -17.5, 10], ["strange-pots", 10.2, -18.15, -20],
 ];
 
 /** The healer's herb beds: one corner, and what grows in each row. */
-export const HERBS = [[7.6, -18.3, ["flowers", "fern", "flowers"]], [9.1, -17.6, ["fern", "flowers"]]];
+export const HERBS = [[7.6, -18.3, ["flowers", "fern", "flowers"]]];
 
+/** The cats, of one model. spots: [x, z], where they sit down in turn. sleeps: stays where it is. y: m from the ground. coat: in cats.js, else as Meshy made it. */
+export const CATS = [
+  { id: "stroller", spots: [[-6.4, 11.7], [-3.5, 14.6], [-6.6, 16.4]], turn: -90 },
+  { id: "sleeper", spots: [[11.5, -5.9]], turn: 120, sleeps: true, coat: "sand" },
+];
+
+export const PAVED = 0.05; // m the stones and the grass lie above the ground they are laid on
 export const KIT = { wide: 2.5, high: 2.7, thick: 0.24, rise: 2.75, eave: 0.55 };
 
 /**

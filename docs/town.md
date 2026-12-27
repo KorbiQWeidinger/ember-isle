@@ -15,12 +15,17 @@ The slopes around it are steps of rock (`planCrags` in `gorge.js`) with dense wo
 
 From outside each house is one model of Meshy's (`HOUSES`). Behind its door lies a room, far away (x > 300, level ground), put together from one kit (`ROOMS`): `front: "WWdW"` is window, window, door, window. A wall piece is 2.5 m wide and 2.7 m high, every room is two pieces deep. In the story `house.toWorld` is a place in the room, `house.front` one before the house.
 Every house with a door can be entered, through a short dark moment (`pass` in `main.js`, `crossing` in `kit.js`). In a room only that room is drawn: everything out of doors is on a layer the camera then doesn't see, and the camera looks in from the front, where the light falls in at the door. During the attack the doors are shut (`houses.shut`). The forge is open and has no room. The furniture of a room is in `FURNITURE`; what belongs to one house only comes from the sheet `rooms`. Its pictures and those of the walls are the set `rooms` in the stock, which goes away when the wolves come.
+The hall has a second room, the `loft`: Ylvi's bedroom. `INNER` holds the doors between two rooms. It has a front wall, a ceiling and a sun of its own for the camera that flies in (`closes`, `sun`, `houses.closed`).
 
 ## What happens (`src/town/story.js`)
 
 One routine per chapter: `dawn` (the opening, [cinematics.md](cinematics.md)), `wake` (three knocks out of an old evening, her bed, Halvard, the first step out of the door), `town` (free, until she has listened to five people and remembered at the inn, or a while without the inn), `feast`, `attack`, `doors`, `ember`, `morning`. Walking out of the gate at the end opens the final fight as a new page, which also gives the phone all memory back.
 `/town/?at=ember` begins with that chapter. When the cold wins, `attack`, `doors` and `ember` start again.
 The wolves (`src/town/wolves.js`) are enemies like those of the final fight; at most two jump at the same time, and a beaten one thaws and runs away. The first six never leave her a way out in `ember`: there she is meant to nearly freeze before the crystal helps her.
+
+## The cats (`src/town/cats.js`)
+
+One model with joints and four movements (idle, walk, sit, sleep), as many cats as `CATS` in `plan.js` names, each in its own `coat`. Korbi: "sleeping should be a rigged pose and we should use that one cat model and do color variations". They live by themselves until the feast begins; a sequence may lead one (`way`).
 
 ## The people (`src/town/people.js`)
 
@@ -61,6 +66,6 @@ One picture took about 15 to 19 ms on an M4 Pro at 2880 × 1800 (final fight 15)
 
 ## Phones
 
-A phone throws a page away that holds too much. On touch screens the stock unpacks large pictures at 1024 (normal maps at 512), and a page hands its graphics memory back when it is left. The picture follows the size of the canvas, not of the window: an iPhone tells the window too early when it is turned. `node tools/check/phone.cjs` checks proportions and graphics memory of all pages, and nothing goes live without it.
+A phone throws a page away that holds too much. On touch screens the stock unpacks large pictures at 1024 (normal maps at 512), and a page hands its graphics memory back when it is left. The start screen and the town are there together, so what the town does not need at once comes later: the set `props` (healer's garden, morning things, cats) and `night` (nightclothes), hidden until their pictures are there. The picture follows the size of the canvas, not of the window: an iPhone tells the window too early when it is turned. `node tools/check/phone.cjs` checks proportions and graphics memory of all pages, and nothing goes live without it.
 
 To measure: open `?inspect&at=town` on a Mac, set the size, call `town.draw()` 30 times and read one pixel. That waits for the graphics card. A hidden tab gives wrong numbers.

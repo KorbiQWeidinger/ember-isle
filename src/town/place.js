@@ -15,7 +15,7 @@ import { createGround } from "./ground.js";
 import { planGorge } from "./gorge.js";
 import { createHouses } from "./kit.js";
 import { floorAt, nextTo, ROOMS, topAt, walks } from "./levels.js";
-import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, POST } from "./plan.js";
+import { BASE, CRYSTAL, GATE, HOOKS, KIT, lampAt, OUTDOORS, PAVED, POST } from "./plan.js";
 import { createWoods, outdoors } from "./woods.js";
 
 const BUILT = ["cliff-long", "stairs", "bridge", "plaza"]; // one piece of each sheet of the gorge
@@ -24,7 +24,7 @@ const SOLID = {
   "cliff-low": WALL | VIEW, "cliff-long": WALL | VIEW, "cliff-tall": WALL | VIEW, palisade: WALL | VIEW, bridge: GROUND | WALL, base: GROUND | WALL,
   boulders: WALL, "stone-wall": WALL, railing: WALL, "crystal-foot": WALL,
 };
-const PAVED = 0.05; // m the stones and the grass lie above the ground they are laid on
+const LATE = ["herb-rail", "herb-bed", "strange-pots"]; // their pictures come after the start, see furnish()
 const END = { x: 42, north: -46, south: 54 }; // where the world ends, deep in the woods
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
@@ -144,17 +144,23 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
 
   const houses = createHouses(sky, kit, solids);
   const strewn = createStrewn();
+  const late = [];
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
   const put = (piece, spots, { stops = SOLID[piece] } = {}) => {
     const [pattern] = kit[piece];
     const places = spots.map(([x, y, z, turn, size]) => matrixOf(x, y, z, turn, size));
     if (stops) solids.model(pattern, places, stops);
-    const { meshes } = strewn.add(strew([{ mesh: pattern, from: 0 }], places, piece === "stream" ? { offs: [] } : {}));
+    const all = strewn.add(strew([{ mesh: pattern, from: 0 }], places, { ...(piece === "stream" && { offs: [] }), ...(LATE.includes(piece) && { most: 0 }) }));
+    const { meshes } = all;
     sky.shade(meshes, { throws: false });
     // What throws a shadow is not always in the picture, so shadows have a mesh of their own, which no camera sees
     const caster = many(sibling(pattern), places);
     caster.layerMask = 0;
     sky.shade([caster], { catches: false, stands: true });
+    if (LATE.includes(piece)) {
+      show(caster, false);
+      late.push(() => (show(caster, true), (all.most = Infinity)));
+    }
     return meshes;
   };
   const one = (piece) => {
@@ -175,7 +181,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   const woods = createWoods(sky, strewn, kit, ground, houses, free);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
   // What lies out of doors gets snow. One material for each sheet
-  for (const material of new Set([...BUILT, "palisade", "stall"].map((piece) => kit[piece][0].material))) cover(material);
+  for (const material of new Set([...BUILT, "palisade", "stall", "herb-rail"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
   const { x, z } = stream.getBoundingInfo().boundingBox.maximum;
   flow(stream.material, woods.time, { x, y: z });
@@ -300,6 +306,13 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
 
   const place = {
     ground, woods, strewn, houses, sun, crystal, lamps, inHand, glow, solids,
+    furnished: false,
+    /** What came late is there now. */
+    furnish() {
+      place.furnished = true;
+      for (const appear of late) appear();
+      sky.still.again();
+    },
     /** The lamp for the empty hook. */
     last: {
       mesh: last,

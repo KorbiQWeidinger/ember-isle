@@ -2,7 +2,7 @@
 // walls, windows and furniture, each one model and drawn many times. The front of a room is left out, so that one can look in.
 import { Matrix, Vector3 } from "../core/babylon.js";
 import { flat, rad } from "../core/numbers.js";
-import { twin } from "../core/shade.js";
+import { shade, twin, uniform } from "../core/shade.js";
 import { crowd, many, matrixOf, settle, sibling } from "../core/space.js";
 import { GROUND, WALL } from "../core/walk.js";
 import { floorAt, ROOMS as FAR } from "./levels.js";
@@ -37,8 +37,25 @@ export function pattern(mesh) {
   return mesh;
 }
 
+const drapes = { time: uniform(0), open: uniform(0) };
+/** Curtains that move a little in the morning air, and make way for whoever comes in between them. */
+export function curtained(material) {
+  return shade(material, "curtains", {
+    uniforms: { drapesTime: drapes.time, drapesOpen: drapes.open },
+    vertex: {
+      position: /* glsl */ `{
+        float hangs = clamp(-positionUpdated.y - 0.08, 0.0, 1.0), side = sign(positionUpdated.x);
+        positionUpdated.x += side * (0.06 * hangs + 0.72 * sqrt(hangs) * drapesOpen) * (0.75 - abs(positionUpdated.x));
+        positionUpdated.z += hangs * hangs * (0.05 * sin(drapesTime * 1.1 + side) + 0.025 * sin(drapesTime * 2.3 + positionUpdated.x * 5.0) + 0.05 + 0.16 * drapesOpen);
+      }`,
+    },
+  });
+}
+
 /** kit: from openKit(). light: from the stage. solids: see walk.js. Everything of a house is as solid as it looks. */
 export function createHouses(light, kit, solids) {
+  const [curtains] = kit.curtains;
+  curtains.material = curtained(twin(curtains.material, "curtains"));
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
 
   /** Gives a house, or its upper floor, a room of its own. i: which one, they lie side by side. */
@@ -134,6 +151,12 @@ export function createHouses(light, kit, solids) {
   return {
     furniture: new Set([lid, ...[...drawn.values()].map(({ mesh }) => mesh)]),
     shut: false, // nobody gets in
+    /** How far the curtains upstairs make way, 0 to 1. */
+    set parted(k) {
+      drapes.open.value = k;
+    },
+    /** The curtains hang in the air. */
+    breathe: (dt) => (drapes.time.value += dt),
     /** With its front wall and its ceiling, for a camera that stands in the room itself. */
     set closed(on) {
       if (on === closed) return;

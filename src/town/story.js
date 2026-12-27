@@ -137,6 +137,7 @@ export function createStory(game, leave) {
       cam.place(player, 0);
       place.dawn = 1;
       stock.keep("rooms");
+      while (!stock.has("night", "props", "rooms")) yield;
       chapter = "town";
       if (skipped) yield* dark(0, 0.6);
       lookOn(false);
@@ -188,6 +189,7 @@ export function createStory(game, leave) {
     /** Free to explore. The evening comes a little further with everyone she has listened to. */
     *town() {
       chapter = "town";
+      game.cats.out = true;
       const table = houses.find("inn").toWorld(-3.3, 0.3);
       const keeper = who("ferenc");
       const soup = keeper.lines.findIndex((l) => l.id === "fer-6");
@@ -283,6 +285,7 @@ export function createStory(game, leave) {
       stock.want(["wolves", "frozen", "fox-ice"]);
       lookOn(true);
       yield* dark(1);
+      game.cats.out = false;
       gather();
       place.hour = 1;
       place.dawn = 0;

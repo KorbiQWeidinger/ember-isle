@@ -79,8 +79,8 @@ function attack(actor, times, clip, lead, extra = {}) {
   return { clip, hit, rate, ...extra };
 }
 
-/** The town loads just the heroine and the fox, and lends her its lamp. The fight also supplies the belt items. */
-export async function loadCast({ stage, load, items, texture, times, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
+/** The town loads just the heroine and the fox, and lends her its lamp. The fight also supplies the belt items. night: see loadHeroine(). */
+export async function loadCast({ stage, load, items, texture, times, night = null, who = ["hero", "fox", "golem", "rival", "dragon"] }) {
   const paces = (file) => ({ walk: times[file]?.walk?.pace ?? 1.3, run: times[file]?.run?.pace ?? 3.6 });
 
   /** A second picture for a model, on the same coordinates as its own. Without it the shader's colours do. */
@@ -98,7 +98,7 @@ export async function loadCast({ stage, load, items, texture, times, who = ["her
     const parts = { body: "body", band: "band", coat: "tunic", trousers: "trousers", boots: "boots" }; // material -> name of its pictures
     const looks = {};
     const [body, moves, more, sword, shield, bow, arrow, quiver, hammer, lantern] = await Promise.all([
-      loadHeroine(stage), load("heroine-moves"), load("heroine-item-moves"), load("sword"), load("shield"),
+      loadHeroine(stage, night), load("heroine-moves"), load("heroine-item-moves"), load("sword"), load("shield"),
       ...["bow", "arrow", "quiver", "hammer", "lantern"].map((name) => items?.[name].then(({ root }) => copyOf(root))),
       ...Object.entries(parts).map(async ([material, name]) => {
         const [ice, frozen] = await Promise.all([other(`heroine-ice-${name}`), other(`heroine-frozen-${name}`)]);
@@ -170,7 +170,7 @@ export async function loadCast({ stage, load, items, texture, times, who = ["her
     });
     const air = { from: 0.45, to: 0.82 };
     return {
-      actor, skin, body, edge, mouth,
+      actor, skin, body, edge, mouth, dress: body.dress,
       armed: true, // false: she has no sword and no shield yet
       voice: null, // how she sounds while she speaks
       moves: { run: 4.5, blows, air, bow: t["bow-shot"] },

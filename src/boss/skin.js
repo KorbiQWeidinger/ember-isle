@@ -200,7 +200,7 @@ export function createSkin(root, { emberMap = null, emberGlow = null, looks = nu
   };
   const { order } = rest;
   const spots = [];
-  share(meshes, rest, { frozen: glow > 0, whole: Boolean(emberMap), looks, all, bare, tail, even }, spots);
+  share(meshes.filter((mesh) => mesh.isEnabled(false)), rest, { frozen: glow > 0, whole: Boolean(emberMap), looks, all, bare, tail, even }, spots);
   for (const material of new Set(meshes.map((mesh) => mesh.material))) {
     if (material.albedoTexture) material.albedoTexture.anisotropicFilteringLevel = 8;
     const look = looks?.[material.name];

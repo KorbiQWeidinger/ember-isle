@@ -12,5 +12,6 @@
     { "asset": "/heroine/ember-tunic.glb", "covers": "upper-body" },
     { "asset": "/heroine/puffed-trousers.glb", "covers": "legs" },
     { "asset": "/heroine/buckled-boots.glb", "covers": "feet" }
-  ]
+  ],
+  "night": { "regions": "/heroine/nightclothes-regions.json", "wears": [{ "asset": "/heroine/nightclothes.glb", "covers": "nightclothes" }] }
 }

@@ -7,23 +7,24 @@ import { createReach, LEGS } from "../core/reach.js";
 import { shade, twin, uniform } from "../core/shade.js";
 import { find, holder, inWorld, many, matrixOf, sibling, turnRound, whereIs } from "../core/space.js";
 import { figureOf } from "./figure.js";
+import { curtained } from "./kit.js";
 import { floorAt } from "./levels.js";
-import { NEST } from "./plan.js";
+import { NEST, PAVED } from "./plan.js";
 import { SC001 } from "./SC001.js";
 
-const PAVED = 0.05; // m the stones lie above the ground, as in place.js
 const UP = Vector3.UpReadOnly;
-/** Meshy's open window: half of how wide and how high it is, and how high its middle is in a wall. */
-const PANE = { x: 0.47, y: 0.405, high: 1.45, wall: -2.5 };
+/** Meshy's open window: half of how wide and how high it is, aside: how far its opening is off its middle, and how high its middle is in a wall. */
+const PANE = { x: 0.465, y: 0.412, aside: 0.038, high: 1.45, wall: -2.5 };
 /** The two windows of the hall, in its own measures. size: of the room behind it, so that its window fits. */
 const UPSTAIRS = { x: 0.44, y: 3.225, z: 3.4, size: 0.64 };
 const BELOW = { x: -1.68, y: 1.84, z: 3.02, size: 0.8 };
+const ANVIL = { x: 11.6, z: -7.6, turn: rad(200) }; // see OUTDOORS
 const CART = { sides: [0.434, -0.433], axles: [-0.2074, -0.3324], r: 0.41, hitch: 1.05, lift: rad(17) };
 
 /** game: from play.js, with the crowd and the first sequence's stage, dawn. */
 export function createMorning(stage, game, kit, sequence) {
   const { scene, light, stock } = stage;
-  const { place, crowd, player, cast, dawn, fx } = game;
+  const { place, crowd, cats, player, cast, dawn, fx } = game;
   const { houses } = place;
   const [home, loft] = ["home", "loft"].map((id) => houses.find(id));
   const added = [];
@@ -164,6 +165,12 @@ export function createMorning(stage, game, kit, sequence) {
   }
 
   // ---- What the others do with their hands
+  /** Turns a thing about a point, rad. */
+  function turnAbout(thing, point, axis, angle) {
+    const by = Quaternion.RotationAxis(axis, angle);
+    thing.rotationQuaternion = by.multiply(Quaternion.RotationYawPitchRoll(thing.rotation.y, 0, 0));
+    thing.position.subtractInPlace(point).applyRotationQuaternionInPlace(by).addInPlace(point);
+  }
   /** Both hands at work on something before them, one after the other. */
   function works(one, { x = 0.2, y, z = 0.45, pace = 1.7, wide = 0.12, curl = 0.7, lift: up = 0.09 }, shift = 0) {
     sideOf(one.root);
@@ -176,23 +183,34 @@ export function createMorning(stage, game, kit, sequence) {
       one.hold(hand, other, { palm: UP.scale(-1), along: face, k: 1, curl: curl * (1 - 0.6 * lift) });
     }
   }
-  const crate = piece("bread-crate");
-  crate.scaling.setAll(0.6);
+  /** A thing in both arms. wide, high: m from its middle and its foot to where the hands are. */
+  function carries(one, thing, { ahead: far, up = 0, wide, high, wobble = 0, tilt = 0 }) {
+    sideOf(one.root);
+    const [face, across] = [ahead.clone(), right.clone()];
+    whereIs(one.back, thing.position).addInPlace(face.scale(far)).y += up;
+    thing.rotation.set(tilt, one.root.rotation.y, wobble);
+    thing.computeWorldMatrix(true);
+    for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
+      other.copyFrom(thing.position).addInPlace(across.scale(s * wide)).y += high + (s * wide * wobble);
+      one.hold(hand, other, { palm: across.scale(-s), along: face, k: 1, curl: 0.5 });
+    }
+  }
+  /** A stick, a sword or a handle in one hand. at: where the hand is; points: where its +y looks; flat: where its +z looks, at a right angle. */
+  function grips(one, thing, hand, at, points, flat) {
+    const s = hand === "Left" ? -1 : 1;
+    const palm = flat.scale(-1);
+    one.hold(hand, at, { palm, along: Vector3.Cross(palm, points).scaleInPlace(-s), k: 1, curl: 2.1, thumb: 0.6 });
+    thing.rotationQuaternion ??= new Quaternion();
+    Quaternion.RotationQuaternionFromAxisToRef(Vector3.Cross(points, flat), points, flat, thing.rotationQuaternion);
+    thing.position.copyFrom(at).addInPlace(flat.scale(0.02));
+  }
+  const crate = piece("supply-crate");
   function innkeeper(one) {
     const startled = (k.startle ?? 0) * (1 - (k.steady ?? 0));
     const wobble = startled * Math.sin(time * 11) + (k.startle ?? 0) * Math.exp(-(Math.max(0, time - 18.5)) * 2) * Math.sin((time - 18.5) * 8);
     one.bend(-0.08 - 0.22 * startled);
     one.lean(0.12 * wobble);
-    sideOf(one.root);
-    const [face, across] = [ahead.clone(), right.clone()];
-    whereIs(one.back, crate.position).addInPlace(face.scale(0.47));
-    crate.position.y += 0.0 + 0.09 * startled;
-    crate.rotation.set(-0.12 * startled, one.root.rotation.y, 0.16 * wobble);
-    crate.computeWorldMatrix(true);
-    for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
-      other.copyFrom(crate.position).addInPlace(across.scale(s * 0.31)).y += 0.1 + s * 0.05 * wobble;
-      one.hold(hand, other, { palm: across.scale(-s), along: face, k: 1, curl: 0.5 });
-    }
+    carries(one, crate, { ahead: 0.47, up: 0.09 * startled, wide: 0.31, high: 0.1, wobble: 0.16 * wobble, tilt: -0.12 * startled });
     // After the children, and then he can only shake his head
     const amused = k.amused ?? 0;
     whereIs(cast_.get("child-2").head, other);
@@ -200,11 +218,56 @@ export function createMorning(stage, game, kit, sequence) {
     one.shake(0.26 * Math.sin(amused * Math.PI * 5) * Math.sin(amused * Math.PI));
     one.nod(0.14 * Math.sin(amused * Math.PI));
   }
+  const basket = piece("bread-basket");
+
+  // ---- Wooden swords: one in the hand of each child, one that the smith looks over, and one that waits on his anvil
+  const swords = ["child-1", "child-2", "korbi", "anvil"].map((who) => [who, piece("training-sword")]);
+  const sword = Object.fromEntries(swords);
+  const steel = kit.anvil[0].getBoundingInfo().maximum.y;
+  sword.anvil.position.set(ANVIL.x, floorAt(ANVIL.x, ANVIL.z) + steel + 0.03, ANVIL.z);
+  sword.anvil.rotation.set(Math.PI / 2, ANVIL.turn, 0);
+  function chase(id, high, tilt) {
+    const one = cast_.get(id);
+    sideOf(one.root);
+    const [face, across] = [ahead.clone(), right.clone()];
+    const beat = Math.sin(time * 9.5 + high * 9);
+    const small = one.tall ??= whereIs(one.head, spot).y - one.root.position.y;
+    other.copyFrom(one.root.position).addInPlace(across.scale(small * 0.27)).addInPlace(face.scale(small * (0.24 + 0.05 * beat))).y += small * (high + 0.05 * beat);
+    const points = UP.scale(Math.cos(tilt)).addInPlace(face.scale(Math.sin(tilt)));
+    grips(one, sword[id], "Right", other.clone(), points, across);
+  }
+
+  // ---- Water for the flowers
+  const can = piece("watering-can");
+  function waters(one) {
+    if (one.person.pole) one.person.pole.setEnabled(false); // no lamp to light now
+    sideOf(one.root);
+    const [face, across] = [ahead.clone(), right.clone()];
+    const pours = 0.42 + 0.1 * Math.sin(time * 0.9);
+    one.bend(0.22);
+    one.nod(0.25);
+    other.copyFrom(one.root.position).addInPlace(across.scale(0.14)).addInPlace(face.scale(0.42)).y += 1.12;
+    one.hold("Right", other, { palm: UP, along: face, k: 1, curl: 1.8 });
+    can.rotation.set(0, one.root.rotation.y - Math.PI / 2, 0); // its spout is at its side
+    can.position.copyFrom(other);
+    can.position.y -= 0.42;
+    turnAbout(can, other, across, -pours);
+  }
   function couple() {
     const [he, she] = [cast_.get("korbi"), cast_.get("sabri")];
     const meet = (k.smile ?? 0) * (1 - smoothstep(time, 27.6, 28.4));
     he.bend(0.2 * (1 - 0.6 * meet));
-    works(he, { x: 0.17, y: 0.97, z: 0.4, pace: 0.7, wide: 0.02, lift: 0.015, curl: 0.35 });
+    // The blade lies across his left hand while he turns it over
+    sideOf(he.root);
+    const [face, across] = [ahead.clone(), right.clone()];
+    const rolls = 0.5 * Math.sin(time * 0.9);
+    const points = UP.scale(0.86).addInPlace(across.scale(-0.46)).addInPlace(face.scale(0.2)).normalize();
+    const flat = Vector3.Cross(points, across).normalize().scaleInPlace(Math.cos(rolls)).addInPlace(Vector3.Cross(points, face).normalize().scaleInPlace(Math.sin(rolls))).normalize();
+    const holds = he.root.position.add(across.scale(0.15)).addInPlace(face.scale(0.4));
+    holds.y += 1.02;
+    grips(he, sword.korbi, "Right", holds, points, flat);
+    other.copyFrom(holds).addInPlace(points.scale(0.38)).addInPlace(face.scale(0.02));
+    he.hold("Left", other, { palm: across, along: face.scale(0.8).addInPlace(UP.scale(0.6)), k: 1, curl: 0.9, thumb: 0.5 });
     he.look(whereIs(she.head, other), 0.9 * meet);
     he.nod(0.3 * (1 - meet));
     she.root.rotation.z = -0.15; // her shoulder at the post
@@ -221,11 +284,13 @@ export function createMorning(stage, game, kit, sequence) {
   }
   function openWindow(where, room, windowX, group = 0) {
     const at = home.front(where.x, where.z, home.y + where.y);
-    const frame = piece("window");
+    const frame = piece("open-window");
     frame.position.copyFrom(at);
     frame.rotation.y = home.turn;
-    frame.scaling.setAll(where.size);
+    frame.scaling.set(where.size, (where.size * PANE.y) / PANE.x, where.size);
+    frame.renderingGroupId = group;
     const inverse = room.clone().invert();
+    // Only what one sees through the front of the frame, whose beams hide the rest
     const looks = {
       uniforms: { throughEye: uniform(eye), throughBack: { value: inverse, type: "mat4" }, throughPane: uniform(new Vector3(windowX, PANE.high, PANE.wall)) },
       vertex: { pars: "varying vec3 throughAt;", end: "throughAt = worldPos.xyz;" },
@@ -233,8 +298,8 @@ export function createMorning(stage, game, kit, sequence) {
         pars: "varying vec3 throughAt;",
         begin: /* glsl */ `{
           vec3 a = (throughBack * vec4(throughEye, 1.0)).xyz, b = (throughBack * vec4(throughAt, 1.0)).xyz;
-          vec2 at = mix(a.xy, b.xy, (throughPane.z - 0.1 - a.z) / (b.z - a.z)) - throughPane.xy;
-          if (abs(at.x) > ${PANE.x.toFixed(3)} || abs(at.y) > ${PANE.y.toFixed(3)}) discard;
+          vec2 at = mix(a.xy, b.xy, (throughPane.z - a.z) / (b.z - a.z)) - throughPane.xy;
+          if (abs(at.x - ${PANE.aside}) > ${PANE.x.toFixed(3)} || abs(at.y) > ${PANE.y.toFixed(3)}) discard;
         }`,
       },
     };
@@ -242,7 +307,10 @@ export function createMorning(stage, game, kit, sequence) {
     return (name, places) => {
       const mesh = sibling(kit[name][0]);
       const { material } = mesh;
-      if (!materials.has(material)) materials.set(material, shade(twin(material, `${material.name} through`), "through", looks));
+      if (!materials.has(material)) {
+        const own = shade(twin(material, `${material.name} through`), "through", looks);
+        materials.set(material, name === "curtains" ? curtained(own) : own);
+      }
       mesh.material = materials.get(material);
       many(mesh, places.map((matrix) => matrix.multiply(room)));
       mesh.alwaysSelectAsActiveMesh = true;
@@ -274,6 +342,8 @@ export function createMorning(stage, game, kit, sequence) {
     show("table", [turned(0, -1.55, 0, 0.12)]);
     show("flower-box", [turned(-0.95, -1.7, 0, 0.9, 0.5)]);
     show("hang-lantern", [turned(1.3, 0.2, 200, 0.9, 0.7)]);
+    show("mortar", [turned(0.02, -1.42, 0, 0.12 + kit.table[0].getBoundingInfo().maximum.y, 0.85)]);
+    show("bottle", [turned(0.42, -1.6, 20, 0.12 + kit.table[0].getBoundingInfo().maximum.y), turned(0.62, -1.45, 150, 0.12 + kit.table[0].getBoundingInfo().maximum.y, 0.8)]);
   }
   const oruun = crowd.find("halvard");
   const old = figureOf(oruun.actor, { thick: 0.025 });
@@ -381,6 +451,10 @@ export function createMorning(stage, game, kit, sequence) {
         stock.want(["dawn", "memory", "sabri"]);
         stock.keep("rooms");
         for (const id of Object.keys(sequence.people)) lead(id);
+        stock.keep("props");
+        game.dress("night");
+        cats.out = true;
+        for (const [id, { way }] of Object.entries(sequence.cats)) cats.find(id).way = { curve: curve(way.map(({ t, at: [x, z], rest }) => ({ t, at: [x, 0, z], rest }))), from: way[0].t, to: way.at(-1).t };
         for (const id of ["kol", "jory"]) crowd.find(id).gone = true;
         Object.assign(oruun, { led: true });
         player.place(loft.toWorld(...NEST.stand).x, NEST.stand[1], rad(NEST.turn));
@@ -398,6 +472,9 @@ export function createMorning(stage, game, kit, sequence) {
     tracks: { ...dawn.tracks, ...Object.fromEntries([...new Set(sequence.tracks.map(({ do: name }) => name))].filter((name) => !(name in dawn.tracks)).map((name) => [name, (v) => (k[name] = v)])) },
     update(dt, now) {
       time = now;
+      for (const id of Object.keys(sequence.cats)) cats.find(id).time = now;
+      houses.parted = smoothstep(now, sequence.cut - 3, sequence.cut - 0.5) * (1 - smoothstep(now, sequence.cut + 1.5, sequence.cut + 4));
+      if (!inside()) houses.breathe(dt);
       dawn.update(dt, SC001.length + now);
       if (dawn.handed && !inside()) guard(dt);
       place.day = smoothstep(now, sequence.cut, sequence.cut + 3); // the eye gets used to the room
@@ -408,11 +485,24 @@ export function createMorning(stage, game, kit, sequence) {
       works(cast_.get("town-4"), { x: 0.2, y: 1.6, z: 0.35, pace: 1.1 });
       innkeeper(cast_.get("ferenc"));
       couple();
+      chase("child-1", 0.95, 0.35);
+      chase("child-2", 0.62, 1.2);
+      waters(cast_.get("berta"));
+      carries(cast_.get("town-3"), basket, { ahead: 0.36, up: -0.14, wide: 0.19, high: 0.16 });
       healer(dt);
     },
     /** Everything is again as the game knows it, and she stands beside her bed. */
     end() {
       stock.want([]);
+      stock.keep("props");
+      game.dress("night");
+      houses.parted = 0;
+      cats.out = true;
+      for (const id of Object.keys(sequence.cats)) {
+        const cat = cats.find(id);
+        const { at: [x, z] } = sequence.cats[id].way.at(-1);
+        Object.assign(cat, { way: null, x, z });
+      }
       for (const one of cast_.values()) {
         const { person, was } = one;
         one.root.rotation.z = 0;
