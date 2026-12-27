@@ -488,7 +488,7 @@ export function createMorning(stage, game, kit, sequence) {
       chase("child-1", 0.95, 0.35);
       chase("child-2", 0.62, 1.2);
       waters(cast_.get("berta"));
-      carries(cast_.get("town-3"), basket, { ahead: 0.36, up: -0.14, wide: 0.19, high: 0.16 });
+      carries(cast_.get("maja"), basket, { ahead: 0.36, up: -0.14, wide: 0.19, high: 0.16 });
       healer(dt);
     },
     /** Everything is again as the game knows it, and she stands beside her bed. */
