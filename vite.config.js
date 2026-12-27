@@ -24,6 +24,7 @@ export default {
   base: "/",
   plugins: [shared],
   define: { __BOSS_FILES__: JSON.stringify(versions) },
+  worker: { format: "es" }, // the flight's worker comes in several files, like the pages
   build: {
     target: "es2022",
     // The start screen at /, the opening at /town/, and the boss at /fight/.
