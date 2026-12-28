@@ -25,6 +25,7 @@ export { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial.js";
 export { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture.js";
 export { RawTexture3D } from "@babylonjs/core/Materials/Textures/rawTexture3D.js";
 export { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js";
+export { InternalTexture } from "@babylonjs/core/Materials/Textures/internalTexture.js";
 export { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture.js";
 export { Texture } from "@babylonjs/core/Materials/Textures/texture.js";
 export { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";

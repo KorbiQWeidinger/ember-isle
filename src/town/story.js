@@ -130,6 +130,7 @@ export function createStory(game, leave) {
       dawn.end();
       morning.end();
       cinema.end();
+      sound.pack("SC00");
       game.dawn = game.morning = null;
       const loft = houses.find("loft").toWorld(...NEST.stand);
       player.place(loft.x, loft.z, rad(NEST.turn));

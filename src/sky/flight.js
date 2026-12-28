@@ -67,8 +67,9 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   const inside = uniform(0);
   const deep = Color3.Lerp(colour(look.cloud.dark), colour(look.cloud.bright), 0.18);
 
+  // These two are what one waits for first: as small files, on a phone too
   const stock = createStock(scene, phone);
-  const [sunrise, puffs] = await Promise.all(["sunrise", "clouds"].map((name) => stock.picture(files[name], { turned: true })));
+  const [sunrise, puffs] = await Promise.all(["sunrise", "clouds"].map((name) => stock.picture(files[name], { turned: true, plain: true })));
   await stock.want([]);
 
   const ring = createBackdrop(scene, sunrise, { radius: 900, height: 942, bottom: -400 });
@@ -310,7 +311,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   };
   /** Everything but the clouds. What is new in the world waits until the graphics card knows it. */
   async function more() {
-    const [rocks, model, letters, words] = ["peaks", "bird", "letters", "words"].map((name) => files[name] && loadModel(files[name], scene));
+    const [rocks, model, letters, words] = ["peaks", "bird", "letters", "words"].map((name) => files[name] && loadModel(stock.file(files[name]), scene));
     raise(await rocks);
     await stock.want([]);
     await scene.whenReadyAsync();
