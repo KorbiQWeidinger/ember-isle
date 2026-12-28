@@ -68,7 +68,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   const deep = Color3.Lerp(colour(look.cloud.dark), colour(look.cloud.bright), 0.18);
 
   // These two are what one waits for first: as small files, on a phone too
-  const stock = createStock(scene, phone);
+  const stock = createStock(scene, { phone });
   const [sunrise, puffs] = await Promise.all(["sunrise", "clouds"].map((name) => stock.picture(files[name], { turned: true, plain: true })));
   await stock.want([]);
 

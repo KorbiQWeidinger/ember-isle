@@ -121,13 +121,13 @@ function laidGround(scene) {
 }
 
 /** kit: from openKit(). flake: a model. solids: see walk.js. */
-export function createPlace({ scene, light: sky }, { kit, flake, textures, solids }) {
+export async function createPlace({ scene, light: sky, rest }, { kit, flake, textures, solids }) {
   const before = new Set(scene.meshes);
   const { sun, rim, heaven } = sky;
 
   // ---- The painted mountains go with her, so that they stay as far away as mountains are
   const ring = createBackdrop(scene, textures.sky, { radius: 260, height: 416, bottom: -148 });
-  const ground = createGround(scene, textures);
+  const ground = await createGround(scene, textures, rest);
   const hearthTime = uniform(0);
   // The furniture shares an atlas. Only the stove gets animated emission.
   const [stove] = kit.hearth;
@@ -145,7 +145,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     { x: s * (wide + 1), z: END.north + deep, hx: 1, hz: deep, y: -9, high: 60 }, { x: 0, z: END.north + deep + s * (deep + 1), hx: wide, hz: 1, y: -9, high: 60 },
   ]), WALL);
 
-  const houses = createHouses(sky, kit, solids);
+  const houses = await createHouses(sky, kit, solids, rest);
   for (const piece of LATER) houses.hide(piece);
   const strewn = createStrewn();
   const late = [];
@@ -179,18 +179,21 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   // The kerb around the plaza is low enough to step over
   const [plaza] = kit.plaza;
   plaza.setVerticesData("position", plaza.getVerticesData("position").map((v, i) => (i % 3 === 1 && v > 0.05 ? 0.05 + (v - 0.05) * 0.18 : v)));
-  for (const [piece, spots] of Object.entries(planGorge(measures))) put(piece, spots);
+  for (const [piece, spots] of Object.entries(planGorge(measures))) {
+    put(piece, spots);
+    await rest();
+  }
   /** Nothing grows inside a rock. */
   const free = (x, z, y) => solids.below(x, y + 4, z, 3.9, WALL) === null;
-  const woods = createWoods(sky, strewn, kit, ground, houses, free);
+  const woods = await createWoods(sky, strewn, kit, ground, houses, free, rest);
   const cover = (material) => outdoors(material, woods.time, ground.snow);
   // What lies out of doors gets snow. One material for each sheet
   for (const material of new Set([...BUILT, "palisade", "stall", "herb-rail"].map((piece) => kit[piece][0].material))) cover(material);
   for (const { mesh } of houses.houses) cover(mesh.material);
   const { x, z } = stream.getBoundingInfo().boundingBox.maximum;
   flow(stream.material, woods.time, { x, y: z });
-  createSky(scene, {
-    from: [-37, -3, -37], size: [74, 18, 74], step: [0.6, 0.75],
+  await createSky(scene, {
+    rest, from: [-37, -3, -37], size: [74, 18, 74], step: [0.6, 0.75],
     height: (x, z) => solids.below(x, 45, z, 60, GROUND | WALL | VIEW),
     leaves(x, z) {
       const tree = woods.items.find((item) => item.r === 0.6 && Math.hypot(item.x - x, item.z - z) < 2 * item.size);
@@ -215,6 +218,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   const glow = lampOf("crystal", 14);
   glow.excludedMeshes = [gem]; // it is its own light
   for (const [piece, x, z, turn, y = 0] of OUTDOORS) put(piece, [[x, floorAt(x, z) + y, z, rad(turn)]], { stops: measures[piece].y > 1.6 ? WALL | VIEW : WALL }); // the camera stays out of what is tall
+  await rest();
 
   // ---- Lanterns: a post on every hook, its lamp burning or dark
   const hooks = HOOKS.map((h) => ({ ...h, lamp: lampAt(h), ground: floorAt(h.x, h.z) }));
@@ -239,6 +243,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     dark.flush();
   }
   hang();
+  await rest();
   // The lamp for the empty hook
   const last = one("lamp");
   last.material = twin(lampLook, "last lamp");

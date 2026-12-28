@@ -113,6 +113,7 @@ async function start() {
 
   const papers = late.splice(0, Object.keys(PAPERS).length);
   const [sky, white, ember] = late;
+  await stage.rest();
   const kit = openKit(sheets);
   const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
   boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
@@ -128,14 +129,16 @@ async function start() {
     kit[name] = [pattern(paper)];
   }
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight
-  const place = createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
+  const place = await createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
   // The belt of the final fight, still empty: in the menu what she has not been given yet lies in ice
   const belt = createBelt({ key: null, found: {} });
   const game = createPlay(stage, { name: "town", cast, place, pieces, sound, words, belt, models: (file) => loaded[file] });
   const { player, cam, input, part } = game;
   const scenes = Object.fromEntries([...new Set(lines.map((l) => l.id.split("-")[0]))].map((name) => [name, lines.filter((l) => l.id.startsWith(`${name}-`))]));
   cast.hero.lend(place.inHand);
+  await stage.rest();
   const crowd = createPeople(stage, { make, scenes, place, voice, pole });
+  await stage.rest();
   const cats = createCats(stage, () => cat.copy());
   const wolves = createWolves(game, stage, () => wolf.copy(), white);
   const { root, meshes, moves } = rival.copy();
@@ -163,6 +166,7 @@ async function start() {
   }
   hang(true);
   const cinema = createCinema(camera, cam, { sound, say: (line) => voice.say(line), hush: () => voice.stop() });
+  await stage.rest();
   const dawn = opening && createDawn(stage, Object.assign(game, { crowd }), await opening, make("jory"), SC001);
   Object.assign(game, { cinema, dawn });
   game.morning = dawn && createMorning(stage, game, kit, SC002);

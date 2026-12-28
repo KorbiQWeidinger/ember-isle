@@ -110,16 +110,18 @@ export function outdoors(material, wind, snow) {
   });
 }
 
-/** kit: piece -> its levels of detail, the finest first. strewn: from detail.js. free(x, z, y): no rock lies there. */
-export function createWoods(light, strewn, kit, ground, houses, free) {
+/** kit: piece -> its levels of detail, the finest first. strewn: from detail.js. free(x, z, y): no rock lies there. rest(): see breath.js. */
+export async function createWoods(light, strewn, kit, ground, houses, free, rest) {
   const time = uniform(0);
   const items = planWoods().filter(({ x, z }) => free(x, z, topAt(x, z)));
+  await rest();
   const tints = { maple: [0xffffff, 0xffe0c8, 0xf0d0d0], golden: [0xffffff, 0xffd8a8, 0xffc498], conifer: [0xffffff, 0xd8e8d0, 0xc4dcea], bush: [0xffffff, 0xffe0c0] };
   const kinds = new Map();
   for (const item of [...items, ...plants(ground, items, houses).filter(({ x, z }) => free(x, z, topAt(x, z)))]) kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item]);
 
   const trees = []; // all but the small plants
   for (const [kind, list] of kinds) {
+    await rest();
     const levels = kit[kind];
     const small = levels[0].material.name.includes("plants");
     const places = list.map((item) => matrixOf(item.x, topAt(item.x, item.z) - (item.r > 0.6 ? 0.12 : item.r ? 0.2 : 0.02), item.z, item.turn, item.size));

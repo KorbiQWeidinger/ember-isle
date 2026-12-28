@@ -5,6 +5,7 @@ import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, Engine, Scene, TargetCamera, Vector3 } from "./babylon.js";
 import { fetchFile } from "./files.js";
+import { createBreath } from "./breath.js";
 import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createBodies, detailReady } from "./detail.js";
@@ -17,6 +18,9 @@ import { clamp, rad } from "./numbers.js";
 import { lit } from "./shade.js";
 import { meshesOf } from "./space.js";
 import "../boss/boss.css";
+
+const PORTION = 3; // materials that are made ready between two breaths; each is up to four programs for the graphics card
+const TINY = 64; // pixels: how large the pictures are that only make things ready
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,12 +75,13 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
 
   // ---- Loading, while the bird flies: src/sky/
   note("the game begins to load");
-  const stock = createStock(scene);
+  const { breathe, rest } = createBreath(engine);
+  const stock = createStock(scene, { breathe });
   const bodies = createBodies();
   scene.onBeforeRenderObservable.add(() => bodies.update(scene.activeCamera));
 
   const stage = {
-    engine, scene, camera, finish, stock, sky, canvas,
+    engine, scene, camera, finish, stock, sky, canvas, rest,
     light: createLight(scene, light),
     /** Calls fn after every change of the size. */
     onResize: (fn) => arranged.push(fn),
@@ -126,24 +131,45 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
     /** A picture that lies on a model like the model's own. */
     skin: (url, set) => stock.picture(url, { set }),
 
-    /** Hands everything to the graphics card now, so that nothing stutters when it first comes into view. first(): sets up the first moment. */
+    /**
+     * Hands everything to the graphics card now, so that nothing stutters when it first comes into view, and in small portions, so that the bird flies on.
+     * first(): sets up the first moment.
+     */
     async warm(first, draw) {
-      const all = () => {
-        const back = [];
-        for (const node of [...scene.meshes, ...scene.transformNodes]) {
-          if (!node.isEnabled(false)) back.push(() => node.setEnabled(false)), node.setEnabled(true);
-          if (node.isVisible === false) back.push(() => (node.isVisible = false)), (node.isVisible = true);
-          if (node.getTotalVertices && !node.alwaysSelectAsActiveMesh) back.push(() => (node.alwaysSelectAsActiveMesh = false)), (node.alwaysSelectAsActiveMesh = true);
-        }
-        return () => back.forEach((undo) => undo());
-      };
       note("loaded");
       await first();
-      bodies.slim();
-      const undo = all();
+      await bodies.slim(rest);
+      // Everything there is, wherever it stands
+      const back = [];
+      for (const node of [...scene.meshes, ...scene.transformNodes]) {
+        if (!node.isEnabled(false)) back.push(() => node.setEnabled(false)), node.setEnabled(true);
+        if (node.isVisible === false) back.push(() => (node.isVisible = false));
+        if (node.getTotalVertices && !node.alwaysSelectAsActiveMesh) back.push(() => (node.alwaysSelectAsActiveMesh = false)), (node.alwaysSelectAsActiveMesh = true);
+      }
+      const all = scene.meshes.filter((mesh) => mesh.subMeshes?.length);
+      const of = new Map(all.map(({ material }) => [material, []]));
+      for (const mesh of all) of.get(mesh.material).push(mesh);
+      const lights = scene.lights.flatMap((light) => [...(light.getShadowGenerators()?.values() ?? [])]);
+      const again = () => lights.forEach((shadow) => shadow.getShadowMap().resetRefreshCounter());
+      const show = (meshes, on) => meshes.forEach((mesh) => (mesh.isVisible = on));
+      show(all, false);
+      engine.setSize(TINY, TINY); // nobody sees these, and a program does not ask how large the picture is
+      const kinds = [...of.values()];
+      while (kinds.length) {
+        const now = kinds.splice(0, PORTION).flat();
+        while (now.filter((mesh) => !mesh.isReady(true)).length) await breathe(); // asks all of them each time: their programs are made side by side
+        // Only a first picture with it makes a program ready for good
+        show(now, true);
+        again();
+        draw();
+        show(now, false);
+        await breathe();
+      }
+      show(all, true);
+      resize();
       await scene.whenReadyAsync(true);
-      draw();
-      undo();
+      for (const undo of back) undo();
+      again();
     },
     /** From now on the clock runs. */
     run(step, draw) {

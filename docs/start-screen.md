@@ -15,6 +15,7 @@ There is one sky (`src/sky/`): the Dawnwing flies above the clouds at sunrise. A
 - Controller: stick or cross, A. Keyboard: arrows or W and S, Enter or Space. Mouse and touch: the words themselves.
 - `src/progress.js` keeps the page and the chapter in the browser, nothing else: whoever continues begins that chapter again. The end of the fight forgets it.
 - `/town/` and `/fight/` without `?at=` also go on at the kept chapter. `?at=` wins, `?inspect` ignores it. `?inspect&arrive` shows the way down with a clock turned by hand.
+- **The bird must not stop while the game loads.** All pictures of a phone go through one queue to its graphics card, so whoever fills it for a second stops the bird for a second, although it flies on a thread of its own. So the game does its heavy work in portions, with a breath between them (`src/core/breath.js`): pictures by size (`stock.js`), materials three at a time and drawn once into a tiny picture (`stage.warm`), and building the town (`rest()` in its loops). Whoever adds a long loop to the loading puts a `rest()` into it.
 
 **How does it run?** `?debug` shows the numbers in a corner of any page: pictures a second, the slowest one, how long the page works on one, its size, what is drawn, what the pictures take up. **It does not start on some phone?** `?debug=log` also shows what the page does and what it did before it was thrown away. Both hold from page to page until the start screen is opened without them; otherwise nobody sees anything (`src/core/page/debug.js`, `src/core/meter.js`).
 
