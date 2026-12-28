@@ -1,6 +1,6 @@
 // Pictures of the flight above the clouds (src/sky/), which is the start screen and the loading of every page, without a graphics card.
-// usage: node tools/title/look.cjs <picture.jpg> '[{"t":0},{"t":12},{"unname":1,"dive":"opening","t":2}]' [width height] [region]
-// t: s that pass before each picture. unname: the letters go. dive: "opening" or "home", see src/sky/dives.js. region: see src/sky/regions.js.
+// usage: node tools/title/look.cjs <picture.jpg> '[{"t":0},{"t":12},{"dive":"opening","t":2}]' [width height] [region]
+// t: s that pass before each picture. dive: "opening" or "home", see src/sky/dives.js. region: see src/sky/regions.js.
 const { chromium } = require("playwright");
 const { MAC } = require("../check/inspect.cjs");
 const fs = require("fs");
@@ -24,14 +24,13 @@ const root = path.resolve(__dirname, "../..");
   const picture = await page.evaluate(async ({ views, w, h, region }) => {
     const { createFlight } = await import("/src/sky/flight.js");
     const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
-    const files = { bird: "/sky/dawnwing.glb", clouds: "/sky/clouds.webp", peaks: "/sky/peaks.glb", sunrise: "/sky/sunrise.webp", letters: "/sky/letters.glb" };
+    const files = { bird: "/sky/dawnwing.glb", clouds: "/sky/clouds.webp", sunrise: "/sky/sunrise.webp", letters: "/sky/letters.glb", rocks: "/town/gorge-rocks.glb", plants: "/town/plants.glb" };
     const flight = await createFlight(canvas, { region, files });
     await flight.full;
     flight.resize(w, h);
     const across = Math.min(w > h ? 3 : 6, views.length);
     const sheet = Object.assign(document.createElement("canvas"), { width: w * across, height: h * Math.ceil(views.length / across) });
     views.forEach((view, i) => {
-      if (view.unname) flight.unname();
       if (view.dive) flight.dive(view.dive);
       for (let t = 0; t < view.t; t += 1 / 60) flight.step(1 / 60);
       flight.draw();
