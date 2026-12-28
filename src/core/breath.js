@@ -2,7 +2,7 @@
 // which flies on a thread of its own while a page loads (src/sky/). Whoever fills that queue for a second stops the bird for a second.
 
 const LONGEST = 1500; // ms; a graphics card that never answers must not stop the game
-const LONG = 25; // ms of work after which it is time for the next one
+const LONG = 40; // ms of work after which it is time for the next one
 const HIDDEN = 100; // ms; a page nobody looks at gets no pictures
 
 const picture = () => new Promise((done) => {
