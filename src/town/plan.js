@@ -29,7 +29,7 @@ export const FURNITURE = {
     ["hearth", -0.9, -1.95, 0], ["shelf", 1.9, -2.2, 0, 0.95], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80], ["counter", 1.8, -0.75, 0],
     ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
   ],
-  home: [["hearth", 0, -1.95, 0], ["pot", 0.5, -1.2, 0], ["stairs", 2.6, -1.98, 0],
+  home: [["hearth", 0, -1.95, 0], ["pot", 0.5, -1.2, 0], ["house-stairs", 2.6, -1.98, 0],
     // Oruun's workplace: where the sick lie, his shelf and his table. And the small table where they eat
     ["cot", BED.x, BED.z, 90], ["healer-shelf", -2.95, -2.1, 0], ["journal", -1.15, 1.3, 15, 0.8],
     ["table", -1.7, 1.2, 0], ["mortar", -1.7, 0.85, 0, 0.8], ["bottle", -2.25, 1.05, 20, 0.8], ["bottle", -2.42, 1.3, 150, 0.8], ["herb-rail", -1.55, -2.3, 0, 1.35], ["shelf", 3.4, -0.3, -90], ["strange-pots", -2.95, 2.0, 60], ["breakfast", 2.45, 1, 0, 0.8],
@@ -87,7 +87,7 @@ export const NEST = { x: 1.62, z: -1.2, stand: [-0.55, -0.62], turn: 205 };
  * chimney: where its smoke comes out, x, y, z in the house. */
 export const HOUSES = [
   { id: "inn", model: "inn", at: [-16.6, -4.1], turn: 80, half: [3.4, 2.5], door: -0.65, chimney: [0.35, 8.6, 0.5] },
-  { id: "workshop", model: "tower", at: [-7.4, -14.6], turn: 28, half: [2.6, 1.3], door: 1.3 },
+  { id: "workshop", model: "bell-tower", at: [-7.4, -14.6], turn: 28, half: [2.6, 1.3], door: 1.3 },
   { id: "forge", model: "forge", at: [14.3, -7.2], turn: -88, half: [2.5, 2.8], chimney: [0.35, 5.6, -2.1] },
   { id: "home", model: "hall", at: [14.2, -21.6], turn: -28, half: [2.7, 4.6], door: 0 },
   { id: "mill", model: "mill", at: [15.2, 6.6], turn: -74, half: [3.4, 2.5], door: -2.1, chimney: [-1.6, 5.8, 1] },
