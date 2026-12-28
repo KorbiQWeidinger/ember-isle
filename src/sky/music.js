@@ -1,5 +1,7 @@
 // What one hears above the clouds: calm music and, very softly, the air. Browsers stay silent until the first
 // tap, click or key: all of it waits until then. If nobody touches anything while the page loads, it is never heard.
+import { fetchFile } from "../core/files.js";
+
 const START = 7.46; // s, the music goes round from START to END without a seam
 const END = 42.8;
 
@@ -14,8 +16,8 @@ export function createFlightMusic(folder) {
   const wake = () => ctx.state !== "running" && !document.hidden && ctx.resume().catch(() => {});
   const touches = ["pointerup", "touchend", "click", "keydown"];
   for (const type of touches) addEventListener(type, wake, true);
-  const get = (name) => fetch(`${folder}${name}.mp3`)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${name}`))))
+  const get = (name) => fetchFile(`${folder}${name}.mp3`)
+    .then((r) => r.arrayBuffer())
     .then((data) => ctx.decodeAudioData(data))
     .then((buffer) => (buffers[name] = buffer))
     .catch((error) => console.warn("Not to be heard:", error.message));

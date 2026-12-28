@@ -4,6 +4,7 @@ import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, Engine, Scene, TargetCamera, Vector3 } from "./babylon.js";
+import { fetchFile } from "./files.js";
 import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
 import { createBodies, detailReady } from "./detail.js";
@@ -115,7 +116,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
 
     /** Unpacks the pictures of these sets and all that belong to none. */
     unpack: (sets) => stock.want(sets),
-    json: (path) => fetch(address(path)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: ${r.status}`)))),
+    json: (path) => fetchFile(address(path)).then((r) => r.json()),
     /** A picture that repeats over a surface. What is no measure, such as a normal map, is in colour. */
     async surface(url, set) {
       const picture = await stock.picture(url, { set, turned: true, colour: !/-(normal|glow)\.webp/.test(url) });

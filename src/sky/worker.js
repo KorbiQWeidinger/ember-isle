@@ -7,3 +7,4 @@ onmessage = ({ data }) => {
   else flight.say(data);
   if (data.say === "end") close();
 };
+postMessage("awake"); // only now: Safari loses what the page says while this file is still loading
