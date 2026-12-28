@@ -1,5 +1,6 @@
 // The start screen: the flight above the clouds (src/sky/). When all of it is loaded, the page she will most likely want loads behind it, and only
 // when that is ready the words appear. So the choice is answered by the bird itself: it dives, and there is no other loading.
+// Whoever is in the final fight may want either of two pages. A phone has no room for both, so there the choice comes first, and the bird flies on while it loads.
 import { clamp } from "../core/numbers.js";
 import { createGamepad } from "../gamepad.js";
 import { choose as beginAt, progress } from "../progress.js";
@@ -14,6 +15,7 @@ const START = { page: "town", chapter: "dawn" };
 const title = document.getElementById("title");
 const kept = progress();
 const next = kept ?? START; // what loads behind the words
+const early = next.page === START.page; // both words lead to the same page, so it can load before the choice
 const choices = [...title.querySelectorAll("button")].filter((b) => !(b.hidden = b.dataset.do === "continue" && !kept));
 let chosen = 0;
 let gone = true; // nothing to choose yet
@@ -45,9 +47,12 @@ function go(button) {
   // What was kept stays until she is awake: a Start by mistake costs nothing
   const to = button.dataset.do === "start" ? START : next;
   const anew = to === START && kept ? `?at=${START.chapter}` : "";
-  if (to.page !== next.page) return sky.plunge("opening", `${base}${to.page}/${anew}`);
   beginAt(to.page, to.chapter);
-  sky.fall(to === START ? "opening" : "home");
+  if (early) sky.fall(to === START ? "opening" : "home");
+  else {
+    sky.unname();
+    load(to.page);
+  }
   history.replaceState(null, "", `${base}${to.page}/${anew}`); // loading the page again leads to where she is
   setTimeout(() => title.remove(), 1500);
   document.getElementById("view").focus({ preventScroll: true });
@@ -88,13 +93,18 @@ function listen(now) {
   requestAnimationFrame(listen);
 }
 
-// With a saved game in the town both ways lead there. It is loaded once and can begin with either: a phone has no room for a second one
-beginAt(next.page, next.chapter, kept?.page === START.page ? START.chapter : null);
-sky.full.then(PAGES[next.page]).catch((error) => {
-  console.error(error);
-  document.getElementById("trouble").hidden = false;
-});
-Promise.all([sky.ready, sky.flown]).then(() => {
+function load(page) {
+  PAGES[page]().catch((error) => {
+    console.error(error);
+    document.getElementById("trouble").hidden = false;
+  });
+}
+if (early) {
+  // With a saved game in the town both ways lead there. It is loaded once and can begin with either
+  beginAt(next.page, next.chapter, kept ? START.chapter : null);
+  sky.full.then(() => load(next.page));
+}
+Promise.all([early ? sky.ready : sky.full, sky.flown]).then(() => {
   title.inert = gone = false;
   carve();
   requestAnimationFrame((now) => listen((last = now)));

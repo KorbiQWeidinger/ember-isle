@@ -9,7 +9,6 @@ import { DIVES } from "./dives.js";
 import { createFlightMusic } from "./music.js";
 import { REGIONS, regionOf } from "./regions.js";
 
-const FALLING = "aythra-falling"; // kept from one page to the next: it is in the middle of a dive
 const LATE = 16; // s until a flight that has not begun is given up
 const PATIENCE = 6; // s the opening waits for a bird that is late
 
@@ -20,22 +19,9 @@ const params = new URLSearchParams(location.search);
 const still = params.has("inspect"); // for tools/, which turn the clock by hand
 const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
-/** Whether the page before has ended in a dive. */
-function fell() {
-  try {
-    const falling = sessionStorage.getItem(FALLING) !== null;
-    sessionStorage.removeItem(FALLING);
-    return falling;
-  } catch {
-    return false;
-  }
-}
-
 function createSky() {
-  const falling = fell();
   const region = regionOf(page, firstOf(page) ?? (page === "town" ? "dawn" : null));
   element.style.setProperty("--white", REGIONS[region].white);
-  element.classList.toggle("falling", falling);
   const music = createFlightMusic(`${base}sky/`);
   let flight = null; // { say, stop }: a flight that is drawn, see fly.js
   let flown = false; // the bird is where it belongs
@@ -71,7 +57,7 @@ function createSky() {
   }
 
   const files = Object.fromEntries(Object.entries({ bird: "sky/dawnwing.glb", clouds: "sky/clouds.webp", peaks: "sky/peaks.glb", sunrise: "sky/sunrise.webp", ...(page === "title" && { letters: "sky/letters.glb", words: "sky/words.glb" }) }).map(([name, path]) => [name, new URL(base + path, location.href).href]));
-  const how = () => ({ ...measure(), files, region, falling, phone: PHONE, debug, seed: Math.floor(Math.random() * 1000) });
+  const how = () => ({ ...measure(), files, region, phone: PHONE, debug, seed: Math.floor(Math.random() * 1000) });
   /** Beside the page, on a thread of its own. */
   function beside(wrong) {
     const canvas = element.querySelector("canvas");
@@ -119,7 +105,7 @@ function createSky() {
   // Whatever happens to the flight, the game comes
   pause(LATE * 2.5).then(() => (steps.full(), pause(LATE))).then(steps.flown);
 
-  let begun = falling ? 0 : null; // when the dive began, ms
+  let begun = null; // when the dive began, ms
   let chosen = null; // the start screen waits here until somebody says where to go
   let done;
   return {
@@ -160,17 +146,8 @@ function createSky() {
       flight?.say({ say: "unname" });
       flight?.say({ say: "dive", kind });
     },
-    /** It goes on falling on the next page. */
-    async plunge(kind, href) {
-      this.fall(kind);
-      await pause(DIVES[kind].white);
-      try {
-        sessionStorage.setItem(FALLING, "");
-      } catch {
-        // Then it flies there once more
-      }
-      location.href = href;
-    },
+    /** Somebody has chosen, but the page still has to load: the words and the name go, and it flies on. */
+    unname: () => flight?.say({ say: "unname" }),
     /** It goes on flying, however ready the world is, until this promise is kept. */
     until(promise) {
       chosen = promise;

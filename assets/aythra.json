@@ -74,7 +74,7 @@
     },
     {
       "picture": "Korbi made it in Meshy; the picture itself is not in the project files",
-      "korbi": "project files, Meshy_AI_Stylized_Fantasy_Standing_Cat_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only reduced and rigged; its closed eyes are its own fur, and the second cat is the same model dyed by a shader",
+      "korbi": "project files, Meshy_AI_Stylized_Fantasy_Standing_Cat_20261227_image-to-3d-texture.glb, sent by Korbi on 2026-12-27; only reduced and rigged; its closed eyes are its own fur, and all cats are this model, dyed by a shader",
       "files": [
         "public/town/cat.glb"
       ]

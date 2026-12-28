@@ -41,10 +41,10 @@ function toned({ r, g, b }) {
 }
 
 /**
- * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters and words where the name of the game and what one can choose are to be seen. region: see regions.js. falling: it begins in the middle of the cloud, where another page has ended. phone: see phone.js.
+ * canvas: may be an OffscreenCanvas. files: { bird, clouds, peaks, sunrise }, addresses, and letters and words where the name of the game and what one can choose are to be seen. region: see regions.js. phone: see phone.js.
  * tell(what): "full" when all of it is loaded, "flown" when the bird is where it belongs and the name can be read. The promise is kept as soon as there are clouds.
  */
-export async function createFlight(canvas, { files, region = "dawn", seed = 0, falling = false, phone, tell = () => {} }) {
+export async function createFlight(canvas, { files, region = "dawn", seed = 0, phone, tell = () => {} }) {
   const look = REGIONS[region] ?? REGIONS.dawn;
   const engine = new Engine(canvas, true, { powerPreference: "high-performance", stencil: false, doNotHandleContextLost: true, loseContextOnDispose: true, audioEngine: false });
   const scene = new Scene(engine);
@@ -308,11 +308,6 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     draw: () => scene.render(),
     dispose: () => engine.dispose(),
   };
-  if (falling) {
-    named = false;
-    dive = { ...DIVES.opening, time: DIVES.opening.white };
-    depth = dive.deep;
-  }
   /** Everything but the clouds. What is new in the world waits until the graphics card knows it. */
   async function more() {
     const [rocks, model, letters, words] = ["peaks", "bird", "letters", "words"].map((name) => files[name] && loadModel(files[name], scene));
@@ -336,14 +331,10 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, f
     }
     tell("full");
   }
-  if (falling) {
-    await (flight.full = more());
-    Object.assign(since, { peaks: PARTING, bird: COMING });
-  }
   flight.step(0);
   for (let i = 0; i < 30; i++) flight.step(1 / 30); // so that nothing swings into place in the first picture
   since.clouds = 0;
   await scene.whenReadyAsync();
-  flight.full ??= more();
+  flight.full = more();
   return flight;
 }
