@@ -11,9 +11,8 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { COLOUR, HEAD, MOST, PACKED, SIGN, TURNED, forPhone } from "../../src/core/packed.js";
+import { COLOUR, HEAD, MOST, PACKED, SIGN, TURNED, VERSION, forPhone } from "../../src/core/packed.js";
 
-const VERSION = 3; // of what is made here: a new number makes all of it anew
 const LOOSE = /^(boss|sky|town)\//; // what the game loads one by one; icons, the menu and the first loading picture belong to the page
 const SKIN = /\/characters\/|\/wolf-white\./; // lies on a model like the model's own picture; all others are turned over, see stage.surface and stage.skin
 const VAST = 2000; // a picture with a longer side than that, and not square, is a sky or the clouds: soft, so large blocks do

@@ -11,6 +11,13 @@ export const MOST = { colour: 1024, other: 512 };
 /** Where the phone's own file of this model or picture lies. */
 export const forPhone = (address) => address.replace(/\.(glb|webp)(?=\?|$)/, ".phone.$1");
 
+/** The address of the file it was made from. */
+export const plainOf = (address) => address.replace(/\.phone\.(?=(?:glb|webp)(?:\?|$))/, ".");
+/** A new number makes all of them anew. */
+export const VERSION = 3;
+/** What is added to the sign of a file's content for the phone's own: it changes with the way they are made. */
+export const PACKED_AS = `-${VERSION}-${MOST.colour}-${MOST.other}`;
+
 /** The smallest number OpenGL knows for each size of block; the browser's extension has the same. */
 const FORMAT = { 5: 0x93b2, 6: 0x93b4 };
 
