@@ -46,13 +46,15 @@ function paintMask() {
   return canvas;
 }
 
-export function createGround(scene, { meadow, earth }) {
+/** rest(): see breath.js. */
+export async function createGround(scene, { meadow, earth }, rest) {
   const data = paintMask().getContext("2d").getImageData(0, 0, PIXELS, PIXELS).data;
   const marks = RawTexture.CreateRGBATexture(data, PIXELS, PIXELS, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
   marks.wrapU = marks.wrapV = Texture.CLAMP_ADDRESSMODE;
   const snow = uniform(0);
   const clouded = uniform(0);
   const drift = uniform(0);
+  await rest();
   // Fine near the middle, coarse far away
   const mesh = CreateGround("ground", { width: 2, height: 2, subdivisions: GRID, updatable: true }, scene);
   const at = mesh.getVerticesData("position");
@@ -62,10 +64,13 @@ export function createGround(scene, { meadow, earth }) {
     [at[i], at[i + 1], at[i + 2]] = [x, landAt(x, z), z];
   }
   mesh.setVerticesData("position", at);
+  await rest();
   const normals = [];
   VertexData.ComputeNormals(at, mesh.getIndices(), normals); // upwards
   mesh.setVerticesData("normal", normals);
+  await rest();
   thinOut(mesh, 0.03);
+  await rest();
   mesh.receiveShadows = true;
   mesh.material = shade(surface("ground", scene, { picture: meadow }), "ground", {
     uniforms: { snow, clouded, drift },
