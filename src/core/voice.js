@@ -19,7 +19,10 @@ export function createVoice(sound, takes, words) {
   const kindOf = (line) => KINDS[line.type ?? "SPOKEN_DIALOGUE"];
   const voice = {
     async load() {
-      await Promise.allSettled(Object.entries(takes).map(async ([id, url]) => durations.set(id, await sound.loadLine(id, url))));
+      await Promise.allSettled(Object.entries(takes).map(async ([id, url]) => {
+        const long = await sound.loadLine(id, url);
+        if (long) durations.set(id, long); // else the text itself says how long it takes
+      }));
     },
     get speaking() {
       return left > 0;

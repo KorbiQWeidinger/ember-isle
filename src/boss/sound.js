@@ -1,5 +1,6 @@
 // Everything you can hear: public/boss/audio/. Browsers stay silent until the player has clicked, tapped or pressed a key.
 import { Vector3 } from "../core/babylon.js";
+import { fetchFile } from "../core/files.js";
 import { clamp, smoothstep } from "../core/numbers.js";
 import { seenFrom } from "../core/space.js";
 
@@ -54,10 +55,10 @@ export function createSound(camera, ctx = new AudioContext()) {
 
   const entry = (name) => list.sounds[name] ?? list.music[name] ?? list.loops[name] ?? list.lines[name];
   const files = (name) => entry(name)?.files ?? [entry(name)?.file ?? `${name}.mp3`];
-  const bytes = (file, url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status} for ${file}`))));
+  const bytes = (url) => fetchFile(url).then((r) => r.arrayBuffer());
   function load(file, url = address(`audio/${file}`)) {
     if (buffers.has(file)) return Promise.resolve(buffers.get(file));
-    const loading = (packed.has(file) ? Promise.resolve(packed.get(file).slice(0)) : bytes(file, url)).then((data) => ctx.decodeAudioData(data))
+    const loading = (packed.has(file) ? Promise.resolve(packed.get(file).slice(0)) : bytes(url)).then((data) => ctx.decodeAudioData(data))
       .then((buffer) => (buffers.set(file, buffer), buffer));
     loading.catch((error) => {
       console.warn("A sound is missing:", file, error.message);
@@ -66,13 +67,14 @@ export function createSound(camera, ctx = new AudioContext()) {
     buffers.set(file, loading);
     return loading;
   }
+  /** Returns the s it takes, or 0 if it does not come: nobody waits for a sound that is not there, least of all the whole game. */
   async function keepPacked(file, url = address(`audio/${file}`)) {
     try {
-      packed.set(file, await bytes(file, url));
+      packed.set(file, await bytes(url));
       return lengthOf(packed.get(file));
     } catch (error) {
       console.warn("A sound is missing:", file, error.message);
-      throw error;
+      return 0;
     }
   }
   /** One of the takes of a sound, if it is loaded. */
@@ -131,8 +133,7 @@ export function createSound(camera, ctx = new AudioContext()) {
     /** Reads what there is and loads the short sounds, or only those named. */
     async start(only = null) {
       try {
-        const r = await fetch(address("audio/audio.json"));
-        if (r.ok) list = { ...list, ...(await r.json()) };
+        list = { ...list, ...(await (await fetchFile(address("audio/audio.json"))).json()) };
       } catch (error) {
         console.warn("No list of sounds", error);
       }

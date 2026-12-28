@@ -5,6 +5,7 @@
 // packed on the graphics card too (src/core/packed.js). Only a phone that cannot read those takes the ordinary ones.
 import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
 import { InternalTexture, RawTexture, Texture } from "../core/babylon.js";
+import { fetchFile } from "../core/files.js";
 import { forPhone, MOST, open, PACKED as ASTC } from "../core/packed.js";
 import { PHONE } from "../core/phone.js";
 
@@ -175,9 +176,7 @@ export function createStock(scene, phone = PHONE) {
     async picture(address, { plain = false, ...how } = {}) {
       const small = packs && !plain;
       async function get() {
-        const answer = await fetch(small ? forPhone(address) : address);
-        if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-        const blob = await answer.blob();
+        const blob = await (await fetchFile(small ? forPhone(address) : address)).blob();
         return small ? blob.slice(0, blob.size, ASTC) : blob;
       }
       return keep(how.set && how.set !== "always" ? get : await get(), how); // what belongs to a later part waits
