@@ -124,13 +124,13 @@ export function createStillShadows(scene, { middle: [x, y, z], half }) {
 
 /**
  * How much of the sky each spot of a place sees. from, size: [x, y, z] of the room it is reckoned for, step: m between two spots, [across, up].
- * height(x, z): what lies highest there. leaves(x, z): { from, much } for a tree's crown, m above which it starts and how much light it takes, or null.
+ * height(x, z): what lies highest there. leaves(x, z): { from, much } for a tree's crown, m above which it starts and how much light it takes, or null. rest(): see breath.js.
  */
-export function createSky(scene, { from: [fx, fy, fz], size: [sx, sy, sz], step: [across, up], height, leaves }) {
+export async function createSky(scene, { from: [fx, fy, fz], size: [sx, sy, sz], step: [across, up], height, leaves, rest }) {
   const [nx, ny, nz] = [Math.round(sx / across), Math.round(sy / up), Math.round(sz / across)];
   const high = new Float32Array(nx * nz);
   const crowns = [];
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+  for (let k = 0; k < nz; k++, await rest()) for (let i = 0; i < nx; i++) {
     const [x, z] = [fx + (i + 0.5) * across, fz + (k + 0.5) * across];
     high[k * nx + i] = height(x, z) ?? fy;
     crowns.push(leaves(x, z));
@@ -138,7 +138,7 @@ export function createSky(scene, { from: [fx, fy, fz], size: [sx, sy, sz], step:
   const ways = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
   const reach = [1, 2, 3, 4.5, 7, 11];
   const data = new Uint8Array(nx * ny * nz);
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+  for (let k = 0; k < nz; k++, await rest()) for (let i = 0; i < nx; i++) {
     const own = high[k * nx + i];
     const crown = crowns[k * nx + i];
     const around = ways.map(([a, b]) => reach.map((d) => high[clamp(Math.round(k + b * d), 0, nz - 1) * nx + clamp(Math.round(i + a * d), 0, nx - 1)]));

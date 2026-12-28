@@ -12,6 +12,7 @@ import { PHONE } from "../core/phone.js";
 const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
 const PLAIN = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
 const PACKED = "EXT_texture_webp"; // most are; the loader asks here for all others too
+const PORTION = 3 * 2 ** 20; // bytes the graphics card gets at once while a page loads
 const PAUSE = 60; // ms between two pictures during play, so that no picture of the game waits for more than one
 
 /** most: a square picture that is wider gets this width. */
@@ -49,8 +50,8 @@ export function whenSeen(texture, fn) {
   ((texture.metadata ??= {}).seen ??= []).push(fn);
 }
 
-/** The pictures come and go in sets, one for each part of the game. What is in no set stays. */
-export function createStock(scene, phone = PHONE) {
+/** The pictures come and go in sets, one for each part of the game. What is in no set stays. breathe(): see src/core/breath.js, or none where nobody has to wait. */
+export function createStock(scene, { breathe = null, phone = PHONE } = {}) {
   const engine = scene.getEngine();
   const packs = phone && Boolean(engine.getCaps().astc);
   const all = new Map(); // texture -> { blob or fetch, set, here }
@@ -124,6 +125,7 @@ export function createStock(scene, phone = PHONE) {
   /** One after the other, until everything that is near is there. */
   async function work(step) {
     const failed = new Set();
+    let sent = 0;
     for (;;) {
       const [next] = [...all].filter(([texture, one]) => !one.here && wanted(one) && !failed.has(texture)).sort(([, a], [, b]) => asked.indexOf(a.set) - asked.indexOf(b.set));
       if (!next) break;
@@ -133,7 +135,12 @@ export function createStock(scene, phone = PHONE) {
         next[1].here = true; // the fight goes on without it
       });
       step?.();
+      sent += next[1].bytes ?? 0;
       if (!hurry && !borrowed.size && awake) await new Promise((done) => setTimeout(done, PAUSE));
+      else if (hurry && breathe && sent > PORTION) {
+        sent = 0;
+        await breathe();
+      }
     }
   }
 
@@ -246,7 +253,7 @@ export function createStock(scene, phone = PHONE) {
     /** From now on somebody plays. */
     calm() {
       hurry = false;
-      fetchRest();
+      return fetchRest();
     },
     /** How many are still to come. */
     get missing() {

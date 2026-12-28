@@ -102,7 +102,7 @@ async function turned() {
     if (!chapter) {
       const begun = await page.evaluate(() => performance.timeOrigin);
       await page.click("[data-do=start]");
-      await page.waitForFunction(() => !document.getElementById("loading"), null, { timeout: 180000, polling: 300 });
+      await page.waitForFunction(() => !document.getElementById("loading"), null, { timeout: 420000, polling: 300 });
       if (begun !== (await page.evaluate(() => performance.timeOrigin))) wrong.push("Start has loaded one more page over the town that was there");
     }
     const most = Math.round(await page.evaluate(() => window.card.most / 2 ** 20));

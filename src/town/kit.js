@@ -53,8 +53,8 @@ export function curtained(material) {
   });
 }
 
-/** kit: from openKit(). light: from the stage. solids: see walk.js. Everything of a house is as solid as it looks. */
-export function createHouses(light, kit, solids) {
+/** kit: from openKit(). light: from the stage. solids: see walk.js. Everything of a house is as solid as it looks. rest(): see breath.js. */
+export async function createHouses(light, kit, solids, rest) {
   const [curtains] = kit.curtains;
   curtains.material = curtained(twin(curtains.material, "curtains"));
   const lists = new Map(); // piece -> [{ matrix, house }], the rooms
@@ -102,7 +102,9 @@ export function createHouses(light, kit, solids) {
     return house;
   }
 
-  const houses = HOUSES.map(({ id, model, at: [x, z], turn, half: [hx, hz], door, chimney }, i) => {
+  const houses = [];
+  for (const [i, { id, model, at: [x, z], turn, half: [hx, hz], door, chimney }] of HOUSES.entries()) {
+    await rest();
     const angle = rad(turn);
     const y = floorAt(x, z);
     const world = matrixOf(x, 0, z, angle);
@@ -118,8 +120,8 @@ export function createHouses(light, kit, solids) {
     house.high = house.mesh.getBoundingInfo().maximum.y;
     light.shade([house.mesh], { stands: true });
     solids.model(kit[model][0], [matrixOf(x, y, z, angle)]);
-    return ROOMS[id] ? furnished(house, i) : house;
-  });
+    houses.push(ROOMS[id] ? furnished(house, i) : house);
+  }
   // Upstairs in the hall
   const { x, y, z } = houses.find(({ id }) => id === "home");
   const loft = furnished({ id: "loft", x, y, z }, houses.length);

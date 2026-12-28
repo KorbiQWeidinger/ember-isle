@@ -54,11 +54,12 @@ function pick(mesh, { start, count }) {
 }
 const coarseEnough = (levels, away) => levels.findLastIndex(({ off }) => off <= away * PIXEL);
 
-/** Gives a body coarser levels. Its copies have them too. */
-function slim(meshes, offs = [0.0012, 0.004, 0.012]) {
+/** Gives a body coarser levels. Its copies have them too. rest(): see breath.js. */
+async function slim(meshes, rest, offs = [0.0012, 0.004, 0.012]) {
   for (const mesh of meshes) {
     const { geometry } = mesh;
     if (geometry.levels || mesh.subMeshes.length !== 1) continue;
+    await rest();
     const { corners, levels } = coarser(mesh, offs, { seams: true, round: 0.02 }); // or skin and scales would tear when they move
     geometry.levels = levels;
     const [whole] = levels;
@@ -82,7 +83,7 @@ export function createBodies() {
       bodies.push(...meshes.filter((mesh) => mesh.skeleton && mesh.geometry));
     },
     /** Once everybody is dressed. */
-    slim: () => slim(bodies),
+    slim: (rest) => slim(bodies, rest),
     /** Before every picture. */
     update(camera) {
       for (const mesh of bodies) {
