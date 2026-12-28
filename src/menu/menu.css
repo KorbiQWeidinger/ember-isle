@@ -16,7 +16,7 @@
 #menu:not([data-device="touch"]) .back { display: none; }
 
 /* Keys and buttons that are pressed. Only those of the device in use. */
-#menu kbd { font: inherit; font-size: 0.82em; display: inline-grid; place-items: center; min-width: 2.1em; height: 2.1em; padding: 0 0.15em; box-sizing: border-box; color: #f8ecd8; text-shadow: 0 1px 2px #000c, 0 0 3px #0009; border: 0.42em solid transparent; border-image: url("/menu/key.webp") 34 fill / 0.42em; }
+:is(#menu, #hint, #prompt) kbd { font: inherit; font-size: 0.82em; display: inline-grid; place-items: center; min-width: 2.1em; height: 2.1em; padding: 0 0.15em; box-sizing: border-box; color: #f8ecd8; text-shadow: 0 1px 2px #000c, 0 0 3px #0009; border: 0.42em solid transparent; border-image: url("/menu/key.webp") 34 fill / 0.42em; }
 #menu .pad, #menu .keys, #menu .thumbs { display: none; }
 #menu[data-device="pad"] .pad, #menu[data-device="keyboard"] .keys, #menu[data-device="touch"] .thumbs { display: revert; }
 
@@ -32,6 +32,12 @@
 #menu .gems i { width: 22px; height: 24px; background: url("/menu/gem.webp") center / contain no-repeat; filter: grayscale(0.9) brightness(0.5); }
 #menu .gems i.lit { filter: none; }
 #menu .help { position: absolute; right: var(--safe); bottom: max(16px, env(safe-area-inset-bottom)); margin: 0; font-size: clamp(13px, 1.8vmin, 16px); opacity: 0.8; }
+#menu:not([data-page="items"]) .belt { display: none; }
+#menu .wear { position: absolute; left: var(--x); top: calc(var(--y) + clamp(58px, 11vmin, 92px)); transform: translateX(-50%); min-height: 44px; padding: 0 14px; font-size: clamp(17px, 2.8vmin, 26px); color: #ffd08a; white-space: nowrap; }
+#menu[data-device="touch"] .wear { padding-left: 44px; background: url("/menu/gem.webp") 8px center / 27px 30px no-repeat; }
+#menu .wear[hidden] { display: none; }
+#menu .subtitles { min-height: 34px; }
+#menu b { font-weight: 400; }
 #menu .help span span { margin-left: 18px; }
 
 /* The controls */
@@ -39,7 +45,7 @@
 #menu th { font-weight: 400; color: #ffd08a; }
 #menu small { display: none; position: absolute; left: var(--safe); bottom: max(16px, env(safe-area-inset-bottom)); opacity: 0.5; font-size: 12px; }
 #menu[data-page="controls"] :is(table, small) { display: revert; }
-#menu[data-page="controls"] :is([data-slot], .what, .help) { display: none; }
+#menu[data-page="controls"] :is([data-slot], .what, .help, .wear) { display: none; }
 
 @media (max-aspect-ratio: 1/1) {
   #menu table { left: 50%; top: auto; bottom: 7%; transform: translateX(-50%); width: max-content; max-width: 96vw; border-spacing: 16px 7px; }

@@ -195,6 +195,7 @@ export function createInput(el, { ring, her }) {
         shield: mouseShield || down("ShiftLeft", "ShiftRight", "KeyK") || look?.mode === "shield" || pad.held.has("LT") || pad.held.has("LB"),
         pause: has("pause", "Menu"),
         accept: has("accept", "A") || pressed.has("jump") || pressed.has("strike"),
+        use: has("accept", "A") || ["jump", "strike", "next"].some((name) => pressed.has(name)), // what she stands before
         hold: down("Space", "Enter") || pad.held.has("A") || Boolean(stick || look), // for as long as something is held
         any: pressed.size > 0 || pad.pressed.size > 0,
       };

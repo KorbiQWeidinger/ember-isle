@@ -213,6 +213,8 @@ export function createEffects(scene, models, sky) {
 
   const fx = {
     pieces,
+    /** A speck of dust that floats in the light. v: m/s, life: s. */
+    mote: (p, v, size, life) => flying.emit("mote", p.x, p.y, p.z, v.x, v.y, v.z, size, life, { drag: 0, spin: 0.6 }),
     changes,
     particles,
     zones,

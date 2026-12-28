@@ -22,19 +22,25 @@ export function lampAt({ x, z }) {
 }
 
 /** Her bed at home, in the coordinates of the house. */
-export const BED = { x: -1.55, z: -1.2, high: 0.68 };
+export const BED = { x: -1.72, z: -1.35, high: 0.72 };
 /** What stands in the rooms: [piece, x, z, turn in degrees, y], from the middle of the floor, front to +z. */
 export const FURNITURE = {
   inn: [
     ["hearth", -0.9, -1.95, 0], ["shelf", 1.9, -2.2, 0, 0.95], ["barrel", 4.4, -2, 20], ["barrel", 3.7, -2.1, 80], ["counter", 1.8, -0.75, 0],
     ["table", -3.3, 0.3, 0], ["bench", -3.3, 1.1, 0], ["bench", -3.3, -0.5, 0], ["table", 3.6, 0.9, 90], ["bench", 4.4, 0.9, 90],
   ],
-  // Two beds: the one at the wall belongs to the friend who is gone
-  home: [["hearth", 0.6, -1.95, 0], ["bed", -3.05, -1.2, 0], ["bed", BED.x, BED.z, 0], ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["chair", 2.1, -1.7, -15], ["chest", -3.25, 1.3, 90], ["door", 3.67, -1.25, -90]],
+  home: [["hearth", 0, -1.95, 0], ["pot", 0.5, -1.2, 0], ["stairs", 2.6, -1.98, 0],
+    // Oruun's workplace: where the sick lie, his shelf and his table. And the small table where they eat
+    ["cot", BED.x, BED.z, 90], ["healer-shelf", -2.95, -2.1, 0], ["journal", -1.15, 1.3, 15, 0.8],
+    ["table", -1.7, 1.2, 0], ["mortar", -1.7, 0.85, 0, 0.8], ["bottle", -2.25, 1.05, 20, 0.8], ["bottle", -2.42, 1.3, 150, 0.8], ["herb-rail", -1.55, -2.3, 0, 1.35], ["shelf", 3.4, -0.3, -90], ["strange-pots", -2.95, 2.0, 60], ["breakfast", 2.45, 1, 0, 0.8],
+    ["table", 2.6, 1, 0], ["bench", 2.6, 1.7, 0], ["chair", 1.35, 1.05, 90], ["chest", -3.25, 0.7, 90]],
   workshop: [["workbench", -2.4, -1.6, 0], ["lantern-rack", 0.2, -1.95, 0], ["barrel", 1.7, -2, 0], ["bed", 3, -1.2, 0], ["table", 2.6, 1.4, 0]],
   mill: [["hearth", -1.6, -1.95, 0], ["millstones", 1.1, -1.5, 0], ["sacks", 2.95, -1.7, -20], ["crates", -2.9, 0.7, 80], ["barrel", -3.2, -1.95, 40], ["table", 3.05, 1, 90], ["bench", 2.2, 1, 90]],
   cottage: [["hearth", -0.15, -1.95, 0], ["bed", 1.7, -1.2, 0], ["chest", -2.05, 0.7, 90]],
-  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["bench", -2.05, -0.75, 90], ["door", -2.42, 1.25, 90], ["view", -1.25, -2.65, 0, 1.45], ["curtains", -1.25, -2.3, 0, 2.05]],
+  loft: [["bed", 1.62, -1.2, 0], ["chest", 2.02, 0.85, -90], ["door", -2.42, 1.25, 90],
+    ["desk", -1.93, -0.75, 90], ["stool", -1.35, -0.62, 80], ["books", -1.95, -0.98, 75, 0.86], ["map", -2.34, -0.86, 90, 1.68], ["drawing", -2.34, -0.13, 90, 1.4],
+    ["clothes-rack", 0.48, -1.98, 0], ["rack-empty", 0.48, -1.98, 0], ["stones", -0.24, -2.35, 0, 1.3], ["pressed-flowers", 2.35, 0.85, -90, 1.5],
+    ["frame", 2.05, 0.95, -70, 0.62], ["portrait", 2.05, 0.95, -70, 0.62], ["training-sword", 1.24, 0.12, 0, 0.085, -14], ["view", -1.52, -2.65, 0, 1.45], ["curtains", -1.25, -2.3, 0, 2.05]],
 };
 /** What stands about: [piece, x, z, turn in degrees, y]. */
 export const OUTDOORS = [
@@ -64,7 +70,7 @@ export const KIT = { wide: 2.5, high: 2.7, thick: 0.24, rise: 2.75, eave: 0.55 }
  */
 export const ROOMS = {
   inn: { front: "WWdW", back: "wwww", left: "WW", right: "WW" },
-  home: { front: "WdW", back: "www", left: "WW", right: "dW" },
+  home: { front: "WdW", back: "www", left: "WW", right: "wW" },
   workshop: { front: "wdW", back: "WwW", left: "Ww", right: "wW" },
   mill: { front: "Wdw", back: "www", left: "wW", right: "Ww" },
   cottage: { front: "Wd", back: "ww", left: "Ww", right: "wW" },
@@ -72,8 +78,8 @@ export const ROOMS = {
 };
 /** Doors between two rooms: { from: room, at: [x, z], out: turn in degrees of who walks through, to: room, in: [x, z], turn: how one looks there }. */
 export const INNER = [
-  { from: "home", at: [3.55, -1.25], out: 90, to: "loft", in: [-1.6, 1.25], turn: 90 },
-  { from: "loft", at: [-2.3, 1.25], out: -90, to: "home", in: [2.9, -0.75], turn: -60 },
+  { from: "home", at: [1.4, -1.75], out: 90, to: "loft", in: [-1.6, 1.25], turn: 90 },
+  { from: "loft", at: [-2.3, 1.25], out: -90, to: "home", in: [1.35, -0.75], turn: -68 },
 ];
 /** Her bed upstairs, and where she stands when she has got up: in the coordinates of the loft. */
 export const NEST = { x: 1.62, z: -1.2, stand: [-0.55, -0.62], turn: 205 };

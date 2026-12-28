@@ -1,6 +1,6 @@
 // The heroine as the game shows her: her body and her clothes, all on one skeleton.
 import { fetchFile } from "../core/files.js";
-import { show, sibling } from "../core/space.js";
+import { holder, show, sibling } from "../core/space.js";
 import heroine from "./heroine.json";
 
 /** Leaves out the parts of her body that a garment covers, so that no skin comes through the cloth. */
@@ -39,7 +39,7 @@ async function wardrobe(stage, { regions, wears }, set) {
   return { regions: hides, garments, covered: wears.map(({ covers }) => covers) };
 }
 
-/** night: the set of pictures of her nightclothes, or null without them. Returns { root, moves: name -> clip, nodes: name -> joint, dress }. */
+/** night: the set of pictures of her nightclothes, or null without them. Returns { root, moves: name -> clip, nodes: name -> joint, dress, garment }. */
 export async function loadHeroine(stage, night = null) {
   const [her, ...clothes] = await Promise.all([stage.load(heroine.body), wardrobe(stage, heroine), night && wardrobe(stage, heroine.night, night)]);
   const skin = her.meshes.find(({ name }) => name === "Heroine");
@@ -61,8 +61,22 @@ export async function loadHeroine(stage, night = null) {
     for (const [outfit, meshes] of Object.entries(outfits)) for (const mesh of meshes) show(mesh, outfit === name);
   }
   dress("day");
+  const lying = new Map();
+  /** One of her everyday garments by itself, as it lies without her: { root }, or undefined. name: of its material. */
+  function garment(name) {
+    const worn = outfits.day.find((mesh) => mesh !== skin && mesh.material.name.startsWith(name));
+    if (worn && !lying.has(name)) {
+      const copy = sibling(worn, `${worn.name} by itself`);
+      copy.skeleton = null;
+      copy.parent = copy.rotationQuaternion = null;
+      const root = holder(copy.name, copy.getScene(), copy);
+      show(root, false);
+      lying.set(name, { root });
+    }
+    return lying.get(name);
+  }
   return {
-    root: her.root, dress,
+    root: her.root, dress, garment,
     moves: Object.fromEntries(Object.entries(heroine.moves).map(([name, clip]) => [name, her.moves.find((one) => one.name === clip)])),
     nodes: new Map(her.root.getDescendants(false).map((node) => [node.name, node])),
   };

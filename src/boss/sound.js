@@ -42,7 +42,7 @@ export function createSound(camera, ctx = new AudioContext()) {
   let mood = null;
   let coming = null; // the piece that was asked for ahead of time
   let round = null; // { gain, next, name, sources }
-  let speaking = null;
+  let speaking = null; // { source, gain, thought, from, tone, side }
   let asked = 0; // counts the lines, so that one that is still being unpacked knows whether another has come
   let speaker = null; // "hero", "rival" ...: from the name of the line
   const voice = { loud: 0, high: 0 };
@@ -80,10 +80,25 @@ export function createSound(camera, ctx = new AudioContext()) {
   /** One of the takes of a sound, if it is loaded. */
   function ready(name) {
     const takes = files(name);
-    const file = takes[Math.floor(Math.random() * takes.length)];
+    const file = takes[takes.length > 1 ? Math.floor(Math.random() * takes.length) : 0];
     if (buffers.get(file) instanceof AudioBuffer) return buffers.get(file);
     load(file).catch(() => {});
     return null;
+  }
+
+  /** Whoever speaks stops, without a click. */
+  function silence() {
+    asked++;
+    if (!speaking) return;
+    fade(speaking.gain.gain, 0, 0.16);
+    speaking.source.stop(ctx.currentTime + 0.3);
+    speaking = null;
+  }
+  /** How something that is somewhere else gets here. how: { loud, side, clear }: 0 to 1, -1 left to 1 right, Hz that still come through. */
+  function carry({ gain, tone, side }, { loud = 1, side: to = 0, clear = 20000 }, soon) {
+    gain.gain.setTargetAtTime(loud, ctx.currentTime, soon);
+    side.pan.setTargetAtTime(clamp(to, -0.8, 0.8), ctx.currentTime, soon);
+    tone.frequency.setTargetAtTime(clear, ctx.currentTime, soon);
   }
 
   function fade(gain, to, seconds) {
@@ -177,13 +192,16 @@ export function createSound(camera, ctx = new AudioContext()) {
         },
       };
     },
-    /** A spoken line. Returns the s it takes; the music steps back for it. */
-    say(name, who = name.split("-")[1]) {
+    /**
+     * A spoken line. Returns the s it takes; the music steps back for it. who: whose lips it moves, null for nobody's.
+     * thought: close, soft and in the middle, whatever the camera does, and everything else steps back a little too.
+     * from(): it comes from somewhere else, and is asked again as long as it lasts: { loud, side, clear }, see carry().
+     */
+    say(name, who = name.split("-")[1], { thought = false, from = null } = {}) {
       const [file] = files(name);
       const buffer = ready(name);
-      const mine = ++asked;
-      speaking?.stop();
-      speaking = null;
+      silence();
+      const mine = asked;
       if (ctx.state !== "running") return 0;
       if (!buffer && packed.has(file)) {
         load(file).then(() => (mine === asked ? this.say(...arguments) : buffers.delete(file)), () => {});
@@ -191,11 +209,29 @@ export function createSound(camera, ctx = new AudioContext()) {
       }
       if (!buffer) return 0;
       if (packed.has(file)) buffers.delete(file); // it is said only once
-      const source = (speaking = new AudioBufferSourceNode(ctx, { buffer }));
-      source.connect(voices);
-      source.connect(ear);
+      const source = new AudioBufferSourceNode(ctx, { buffer });
+      const one = (speaking = { source, thought, from, gain: new GainNode(ctx), tone: new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.3 }), side: new StereoPannerNode(ctx) });
+      let last = source;
+      if (thought) {
+        // As one hears a voice at one's own ear: fuller below, softer above, and a trace of width. What is wide is the same on both sides
+        // but turned over, so it is no echo, and gone on a phone with one speaker
+        const [warm, soft] = [new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 220, gain: 2.5 }), new BiquadFilterNode(ctx, { type: "highshelf", frequency: 5000, gain: -3.5 })];
+        last = source.connect(warm).connect(soft);
+        const both = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+        const late = last.connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: 500 })).connect(new DelayNode(ctx, { delayTime: 0.009 }));
+        late.connect(new GainNode(ctx, { gain: 0.14 })).connect(both, 0, 0);
+        late.connect(new GainNode(ctx, { gain: -0.14 })).connect(both, 0, 1);
+        both.connect(one.gain);
+      }
+      last.connect(one.gain);
+      if (from) {
+        const { loud = 1, side = 0, clear = 20000 } = from();
+        [one.gain.gain.value, one.side.pan.value, one.tone.frequency.value] = [loud, clamp(side, -0.8, 0.8), clear];
+      }
+      (from ? one.gain.connect(one.tone).connect(one.side) : one.gain).connect(voices);
+      if (who) source.connect(ear);
       speaker = who;
-      source.onended = () => speaking === source && (speaking = null);
+      source.onended = () => (one.gain.disconnect(), speaking === one && (speaking = null));
       source.start();
       return buffer.duration;
     },
@@ -203,25 +239,21 @@ export function createSound(camera, ctx = new AudioContext()) {
     voiceOf(who) {
       return speaking && speaker === who ? voice : null;
     },
-    quiet() {
-      asked++;
-      speaking?.stop();
-      speaking = null;
-    },
-    /** Something that goes on, like wind. */
-    loop(name, volume) {
+    quiet: silence,
+    /** Something that goes on, like wind. how: { side, clear } of something that is somewhere else, see carry(). */
+    loop(name, volume, how = {}) {
       const buffer = ready(name);
       if (!buffer || ctx.state !== "running") return;
       let voice = loops.get(name);
       if (!voice) {
         if (!volume) return;
         const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: list.loops[name]?.start ?? 0, loopEnd: list.loops[name]?.end ?? buffer.duration });
-        voice = new GainNode(ctx, { gain: 0 });
-        source.connect(voice).connect(effects);
+        voice = { gain: new GainNode(ctx, { gain: 0 }), tone: new BiquadFilterNode(ctx, { type: "lowpass", frequency: how.clear ?? 20000, Q: 0.3 }), side: new StereoPannerNode(ctx) };
+        source.connect(voice.gain).connect(voice.tone).connect(voice.side).connect(effects);
         source.start();
         loops.set(name, voice);
       }
-      voice.gain.setTargetAtTime(volume, ctx.currentTime, 0.4);
+      carry(voice, { loud: volume, ...how }, 0.4);
     },
     /** The piece that plays from now on, or null. */
     set music(name) {
@@ -238,6 +270,8 @@ export function createSound(camera, ctx = new AudioContext()) {
     },
     update() {
       if (ctx.state !== "running") return;
+      if (speaking?.from) carry(speaking, speaking.from(), 0.1);
+      effects.gain.setTargetAtTime(speaking?.thought ? 0.5 : 0.8, ctx.currentTime, 0.3);
       if (speaking) {
         ear.getFloatTimeDomainData(heard);
         let sum = 0;

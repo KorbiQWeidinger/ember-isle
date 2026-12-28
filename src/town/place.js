@@ -25,6 +25,9 @@ const SOLID = {
   boulders: WALL, "stone-wall": WALL, railing: WALL, "crystal-foot": WALL,
 };
 const LATE = ["herb-rail", "herb-bed", "strange-pots"]; // their pictures come after the start, see furnish()
+/** The same in the rooms. */
+const LATER = ["curtains", "view", "herb-rail", "strange-pots", "mortar", "bottle", "bread-basket", "training-sword", "desk", "stool", "books", "map", "drawing", "clothes-rack", "stones", "pressed-flowers", "frame", "portrait",
+  "pot", "stairs", "cot", "healer-shelf", "journal", "breakfast"];
 const END = { x: 42, north: -46, south: 54 }; // where the world ends, deep in the woods
 
 /** Late golden afternoon, dusk of the feast, the grey morning after. `hour` goes from one to the next. */
@@ -143,6 +146,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
   ]), WALL);
 
   const houses = createHouses(sky, kit, solids);
+  for (const piece of LATER) houses.hide(piece);
   const strewn = createStrewn();
   const late = [];
   /** One piece of the kit in many places: [x, y, z, turn, size]. */
@@ -311,6 +315,7 @@ export function createPlace({ scene, light: sky }, { kit, flake, textures, solid
     furnish() {
       place.furnished = true;
       for (const appear of late) appear();
+      for (const piece of LATER) houses.hide(piece, false);
       sky.still.again();
     },
     /** The lamp for the empty hook. */

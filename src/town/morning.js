@@ -171,18 +171,6 @@ export function createMorning(stage, game, kit, sequence) {
     thing.rotationQuaternion = by.multiply(Quaternion.RotationYawPitchRoll(thing.rotation.y, 0, 0));
     thing.position.subtractInPlace(point).applyRotationQuaternionInPlace(by).addInPlace(point);
   }
-  /** Both hands at work on something before them, one after the other. */
-  function works(one, { x = 0.2, y, z = 0.45, pace = 1.7, wide = 0.12, curl = 0.7, lift: up = 0.09 }, shift = 0) {
-    sideOf(one.root);
-    const face = ahead.clone();
-    const across = right.clone();
-    for (const [hand, s] of [["Left", -1], ["Right", 1]]) {
-      const t = time * pace + shift + (s > 0 ? 1.7 : 0);
-      const lift = Math.max(0, Math.sin(t));
-      other.copyFrom(one.root.position).addInPlace(across.scale(s * x + wide * Math.sin(t * 0.61))).addInPlace(face.scale(z + 0.07 * Math.cos(t))).y += y + up * lift;
-      one.hold(hand, other, { palm: UP.scale(-1), along: face, k: 1, curl: curl * (1 - 0.6 * lift) });
-    }
-  }
   /** A thing in both arms. wide, high: m from its middle and its foot to where the hands are. */
   function carries(one, thing, { ahead: far, up = 0, wide, high, wobble = 0, tilt = 0 }) {
     sideOf(one.root);
@@ -327,7 +315,7 @@ export function createMorning(stage, game, kit, sequence) {
   {
     const show = openWindow(UPSTAIRS, upstairs, middle - 1.25, 1);
     const all = new Map();
-    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (!/view/.test(name)) all.set(name, [...(all.get(name) ?? []), matrix]);
+    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (!/view|rack-empty/.test(name)) all.set(name, [...(all.get(name) ?? []), matrix]);
     for (const [name, places] of all) show(name, places);
   }
   // The healer's workroom, as much of it as one sees from outside
@@ -358,7 +346,7 @@ export function createMorning(stage, game, kit, sequence) {
     if (!old.actor.seen) return;
     old.actor.update(dt, 0);
     old.bend(0.3);
-    works(old, { x: 0.14, y: 0.86, z: 0.36, pace: 2.6, wide: 0.05, curl: 1 });
+    old.works(time, { x: 0.14, y: 0.86, z: 0.36, pace: 2.6, wide: 0.05, curl: 1 });
     old.nod(0.25 + 0.1 * Math.sin(time * 0.8));
   }
 
@@ -480,8 +468,8 @@ export function createMorning(stage, game, kit, sequence) {
       if (inside()) return ylvi(dt);
       for (const one of cast_.values()) walk(one, dt);
       pull(cast_.get("town-1"), dt);
-      works(cast_.get("town-2"), { x: 0.26, y: 1.02, z: 0.5 });
-      works(cast_.get("town-4"), { x: 0.2, y: 1.6, z: 0.35, pace: 1.1 });
+      cast_.get("town-2").works(time, { x: 0.26, y: 1.02, z: 0.5 });
+      cast_.get("town-4").works(time, { x: 0.2, y: 1.6, z: 0.35, pace: 1.1 });
       innkeeper(cast_.get("ferenc"));
       couple();
       chase("child-1", 0.95, 0.35);
