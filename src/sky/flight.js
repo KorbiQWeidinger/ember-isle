@@ -1,5 +1,5 @@
 // The Dawnwing above an endless sea of clouds at sunrise. It flies while the world loads, and dives when the world is there.
-// One after the other, as it comes from the server: the clouds, and as they part the mountains behind them, the bird flies in, the name appears.
+// One after the other, as it comes from the server: the clouds, the bird flies in, the clouds part before the mountains and the sky, the name appears.
 // A small scene that needs nothing of the game: it runs in a worker of its own (worker.js), so that loading cannot make it stutter.
 import { DIVES, FALL, TALL } from "./dives.js";
 import { bake } from "../boss/pieces.js";
@@ -21,8 +21,8 @@ const DECK = -36; // m: how far below the bird the clouds lie
 const SPEED = 12; // m/s
 const EXPOSURE = 1.05;
 const GUSTS = 150; // m
-/** s that pass between the clouds and the mountains, from there to the bird, and from there to the name, if all of it is loaded by then. */
-const AFTER = { peaks: 0.8, bird: 2.4, name: 3 };
+/** s that pass between the clouds and the bird, from there until they part, and from there to the name, if all of it is loaded by then. */
+const AFTER = { bird: 0.3, peaks: 2.2, name: 2.4 };
 const PARTING = 4.5; // s the clouds take to give way to the mountains
 const SLOW = 0.08; // how fast the mountains come closer, by how fast the clouds do: they are large and far away
 const COMING = 3; // s the bird takes
@@ -174,7 +174,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   let named = true;
   let told = false;
   function appear(dt) {
-    for (const [one, before] of [["name", "bird"], ["bird", "peaks"], ["peaks", "clouds"], ["clouds"]]) {
+    for (const [one, before] of [["name", "peaks"], ["peaks", "bird"], ["bird", "clouds"], ["clouds"]]) {
       if (since[one] !== null) since[one] += dt;
       else if (loaded[one] && since[before] >= AFTER[one]) since[one] = 0;
     }
@@ -312,10 +312,6 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   /** Everything but the clouds. What is new in the world waits until the graphics card knows it. */
   async function more() {
     const [rocks, model, letters, words] = ["peaks", "bird", "letters", "words"].map((name) => files[name] && loadModel(stock.file(files[name]), scene));
-    raise(await rocks);
-    await stock.want([]);
-    await scene.whenReadyAsync();
-    loaded.peaks = true;
     (await model).addAllToScene();
     const flying = createDawnwing((await model).rootNodes[0]);
     flying.root.position.copyFrom(here).addInPlace(FROM);
@@ -323,6 +319,10 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
     await scene.whenReadyAsync();
     bird = flying;
     loaded.bird = true;
+    raise(await rocks);
+    await stock.want([]);
+    await scene.whenReadyAsync();
+    loaded.peaks = true;
     if (letters) {
       title = createStartScreen(camera, (await letters).rootNodes[0], (await words).rootNodes[0]);
       title.shown = 0.01;

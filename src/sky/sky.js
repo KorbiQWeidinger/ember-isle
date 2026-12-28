@@ -9,7 +9,7 @@ import { DIVES } from "./dives.js";
 import { createFlightMusic } from "./music.js";
 import { REGIONS, regionOf } from "./regions.js";
 
-const LATE = 16; // s until a flight that has not begun is given up
+const LATE = 8; // s until a flight that has not begun is given up
 const PATIENCE = 6; // s the opening waits for a bird that is late
 
 const base = import.meta.env.BASE_URL;
@@ -63,11 +63,18 @@ function createSky() {
     const canvas = element.querySelector("canvas");
     if (!canvas.transferControlToOffscreen) throw new Error("this browser cannot draw beside the page");
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-    flight = { say: (message) => worker.postMessage(message), stop: () => worker.terminate() };
-    worker.onmessage = ({ data }) => (data.trouble ? wrong(data.trouble) : tell(data));
+    let early = []; // what is said before it listens
+    flight = { say: (message) => (early ? early.push([message]) : worker.postMessage(message)), stop: () => worker.terminate() };
+    worker.onmessage = ({ data }) => {
+      if (data === "awake") {
+        for (const words of early) worker.postMessage(...words);
+        early = null;
+      } else if (data.trouble) wrong(data.trouble);
+      else tell(data);
+    };
     worker.onerror = (event) => wrong(event.message);
     const offscreen = canvas.transferControlToOffscreen();
-    worker.postMessage({ say: "begin", canvas: offscreen, ...how() }, [offscreen]);
+    early.push([{ say: "begin", canvas: offscreen, ...how() }, [offscreen]]);
   }
   /** In the page itself. Only for the start screen, which loads the game after it: they would take each other's pictures (see stock.js). */
   async function within(wrong) {
@@ -103,7 +110,7 @@ function createSky() {
   if (still) none();
   else begin();
   // Whatever happens to the flight, the game comes
-  pause(LATE * 2.5).then(() => (steps.full(), pause(LATE))).then(steps.flown);
+  pause(LATE * 5).then(() => (steps.full(), pause(LATE * 2))).then(steps.flown);
 
   let begun = null; // when the dive began, ms
   let chosen = null; // the start screen waits here until somebody says where to go

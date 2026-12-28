@@ -6,6 +6,7 @@ import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization.js";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader.js";
 import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression.js";
 import { MeshoptDecoder } from "meshoptimizer/decoder";
+import { fetchFile } from "./files.js";
 
 // Babylon would fetch this from its own server
 MeshoptCompression._Default = {
@@ -18,4 +19,4 @@ MeshoptCompression._Default = {
 };
 
 /** Everything in a model, not yet in the world. None of its movements runs. */
-export const loadModel = (url, scene) => LoadAssetContainerAsync(url, scene, { pluginExtension: ".glb", pluginOptions: { gltf: { animationStartMode: 0 } } });
+export const loadModel = async (url, scene) => LoadAssetContainerAsync(new Uint8Array(await (await fetchFile(url)).arrayBuffer()), scene, { pluginExtension: ".glb", pluginOptions: { gltf: { animationStartMode: 0 } } });

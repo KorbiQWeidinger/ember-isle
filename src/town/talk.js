@@ -9,7 +9,8 @@ export function createVoice(sound) {
     async load() {
       await Promise.allSettled([sound.loadLine("town-knock", knock), ...Object.entries(takes).map(async ([path, url]) => {
         const id = path.split("/").pop().slice(0, -4);
-        durations.set(id, await sound.loadLine(id, url));
+        const long = await sound.loadLine(id, url);
+        if (long) durations.set(id, long); // else the text itself says how long it takes
       })]);
     },
     get speaking() {

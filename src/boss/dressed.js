@@ -1,4 +1,5 @@
 // The heroine as the game shows her: her body and her clothes, all on one skeleton.
+import { fetchFile } from "../core/files.js";
 import { show, sibling } from "../core/space.js";
 import heroine from "./heroine.json";
 
@@ -34,7 +35,7 @@ function again(body, name) {
 
 /** Loads what she wears: { regions, garments, covered }. set: of pictures, see stock.js. */
 async function wardrobe(stage, { regions, wears }, set) {
-  const [hides, ...garments] = await Promise.all([fetch(regions).then((r) => r.json()), ...wears.map(({ asset }) => stage.load(asset, set))]);
+  const [hides, ...garments] = await Promise.all([fetchFile(regions).then((r) => r.json()), ...wears.map(({ asset }) => stage.load(asset, set))]);
   return { regions: hides, garments, covered: wears.map(({ covers }) => covers) };
 }
 
