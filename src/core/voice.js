@@ -18,8 +18,9 @@ export function createVoice(sound, takes, words) {
   let now = null; // the line
   const kindOf = (line) => KINDS[line.type ?? "SPOKEN_DIALOGUE"];
   const voice = {
-    async load() {
-      await Promise.allSettled(Object.entries(takes).map(async ([id, url]) => {
+    /** which(name): only these. */
+    async load(which = () => true) {
+      await Promise.allSettled(Object.entries(takes).filter(([id]) => which(id)).map(async ([id, url]) => {
         const long = await sound.loadLine(id, url);
         if (long) durations.set(id, long); // else the text itself says how long it takes
       }));

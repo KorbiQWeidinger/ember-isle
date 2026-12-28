@@ -3,12 +3,13 @@
 // again, a little later each time, before anybody has to do without it.
 // What has come once is kept, each file under a sign of its content. The site is built anew many times a day, and only what has changed since then has
 // another sign and is fetched again. What no longer belongs to the game is thrown away. The code itself is left to the browser.
-import { PACKED_AS, plainOf } from "./packed.js";
+import { PACKED_AS, PICTURES, plainOf, SHAPE } from "./packed.js";
 
 const SIGNS = import.meta.env.PROD ? __FILES__ : {}; // path in public/ -> sign of its content, see tools/assets/signs.mjs. The dev server's files change all the time
 const BASE = import.meta.env.BASE_URL;
 const STORE = "aythra-files"; // shared with the previews of pull requests, which lie on the same site
 const AGAIN = [0.4, 1, 2.5, 5]; // s before each further try
+const SPLIT = new RegExp(`(${SHAPE}|${PICTURES})\\?`.replaceAll(".", "\\.")); // models are only fetched in two parts
 const PASSING = (status) => status >= 500 || status === 429 || status === 408; // it may be better in a moment
 
 const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * (0.7 + 0.6 * Math.random()) * 1000)); // not all of them at once
@@ -67,6 +68,6 @@ export async function tidy() {
   await last;
   for (const { url } of await kept.keys()) {
     const name = url.slice(keyOf("").length);
-    if (name.startsWith("assets/") ? !assets.has(name) : name !== signed(BASE + name)) await kept.delete(url);
+    if (name.startsWith("assets/") ? !assets.has(name) : name !== signed(BASE + name) || /\.glb/.test(name) && !SPLIT.test(name)) await kept.delete(url);
   }
 }

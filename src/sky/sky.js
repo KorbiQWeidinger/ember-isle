@@ -117,6 +117,8 @@ function createSky() {
     /** Kept when the page behind it is ready. */
     ready: new Promise((resolve) => (done = resolve)),
     ctx: music.ctx,
+    /** Does somebody wait for something? Then the picture says so. */
+    waits: (on) => element.classList.toggle("ready", !on),
     /** The page behind it is ready. Kept when somebody has said where to go: on the start screen that takes a while, elsewhere it is known. */
     async choice() {
       note("the game is ready");

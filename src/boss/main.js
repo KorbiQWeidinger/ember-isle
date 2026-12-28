@@ -2,7 +2,7 @@
 import { firstOf } from "../progress.js";
 import { createBelt } from "../items/belt.js";
 import { createPlay } from "../core/play.js";
-import { createStage, open } from "../core/stage.js";
+import { createStage, open, SOON } from "../core/stage.js";
 import { loadSolids } from "../core/walk.js";
 import { address } from "./address.js";
 import { loadCast } from "./cast.js";
@@ -20,6 +20,7 @@ const { stock } = stage;
 /** What only one part of the fight needs, by file. */
 const SETS = Object.fromEntries(
   Object.entries({
+    [SOON]: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-ice-${part}.webp`), "characters/fox-ice.webp", ...PIECES.filter((name) => name !== "frost-puff").map((name) => `effects/${name}`), "temple/spike", "temple/icicle", "items/arrow"],
     frozen: [...["body", "band", "tunic", "trousers", "boots"].map((part) => `characters/heroine-frozen-${part}.webp`), "characters/fox-frozen.webp"],
     fox: ["characters/fox"],
     golem: ["characters/golem"],
@@ -47,6 +48,10 @@ async function start() {
   const [layout, times] = await Promise.all([stage.json("temple/layout.json"), stage.json("characters/clips.json")]);
   const names = [...new Set([...layout.pieces.map((p) => p.file), "gate-leaf", "fire-bowl", "icicle", "spike"])];
   const pictures = layout.textures ?? ["floor-court", "floor-court-normal", "floor-hall", "floor-hall-normal", "floor-snow", "floor-snow-normal", "backdrop", "sky-evening", "sky-morning", "emblem", "emblem-glow"];
+  const begins = firstOf("fight"); // null: she comes here for the first time
+  const first = begins ?? "golem";
+  const seen = SCENERY[first].filter((set) => set !== "fox"); // the story asks for all of them, but she arrives on two legs
+  stock.expect(seen);
   const sound = createSound(stage.camera, stage.sky.ctx);
   const pieces = {};
   const textures = {};
@@ -95,9 +100,7 @@ async function start() {
     rests: () => (stock.bytes > TIGHT ? ["throne"] : []), // nobody sees it behind the menu
   });
 
-  const begins = firstOf("fight"); // null: she comes here for the first time
-  const first = begins ?? "golem";
-  await stage.unpack(SCENERY[first]);
+  await stage.unpack(seen);
   await game.open("boss", { high: 0.5, begin: () => story.begin(first, begins !== null) }); // from higher up one would see that nothing lies beyond the walls
   Object.assign(game, { foes });
 }

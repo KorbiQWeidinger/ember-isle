@@ -3,6 +3,10 @@
 .loading::after { content: ""; position: absolute; inset: 0; background: var(--white); opacity: 0; transition: opacity .25s; }
 .loading.white:not(.flown)::after { opacity: 1; }
 .loading canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s ease-out; }
+.loading p { position: absolute; inset: auto 0 calc(max(7vh, 34px) + env(safe-area-inset-bottom)); margin: 0; text-align: center; font: clamp(24px, 3.6vh, 34px)/1.2 Marcellus, serif; letter-spacing: .06em; color: #fffaf0; text-shadow: 0 1px 3px #24123ccc, 0 0 12px #24123ccc, 0 0 34px #24123c; pointer-events: none; transition: opacity .4s; animation: breathe 2.4s ease-in-out infinite; }
+.loading.ready p, .loading.white p, .loading.rising p, body:has(#trouble:not([hidden])) .loading p { opacity: 0; animation: none; }
+@keyframes breathe { 50% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .loading p { animation: none; } }
 .loading.there canvas { opacity: 1; }
 .loading.done { opacity: 0; pointer-events: none; }
 .loading.rising { z-index: 12; animation: rise 1s ease-in both; }

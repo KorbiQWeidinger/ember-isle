@@ -313,7 +313,11 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   };
   /** Everything but the clouds. What is new in the world waits until the graphics card knows it. */
   async function more() {
-    const [model, ...land] = ["bird", ...(titled ? ["letters", "rocks", "plants"] : ["peaks"])].map((name) => loadModel(stock.file(files[name]), scene));
+    const [model, ...land] = ["bird", ...(titled ? ["letters", "rocks", "plants"] : ["peaks"])].map(async (name) => {
+      const container = await loadModel(stock.file(files[name]), scene);
+      stock.sort(container);
+      return container;
+    });
     (await model).addAllToScene();
     const flying = createDawnwing((await model).rootNodes[0]);
     flying.root.position.copyFrom(here).addInPlace(FROM);

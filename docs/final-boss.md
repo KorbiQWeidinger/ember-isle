@@ -77,6 +77,9 @@ beaten, the rival once he has gone, her frozen looks go 4 s after she has thawed
 (about 1,190 MiB at most on 2026-12-24, 1,036 at the start). `boss.stock.bytes` in the console of `/fight/?inspect` says how much is there. Of the songs only the current and the next one stay unpacked.
 Nothing is made smaller for phones. If the browser takes the graphics card away, the page starts over once.
 
+The page waits only for what one sees at the beginning (`stock.expect` in `main.js`): a chapter's own sets without the fox. The set `SOON` (what the cold does to her, ice,
+embers, the arrow) comes as soon as somebody plays, then the pictures of all later chapters one after the other. How models and pictures are split: [town.md](town.md), Phones.
+
 While it loads, the Dawnwing flies above the clouds: [start-screen.md](start-screen.md).
 
 In the hall the camera may stand outside the walls. `cut` in `place.js` then leaves out the walls, columns and steps that are nearer to it
