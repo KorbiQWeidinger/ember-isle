@@ -23,6 +23,7 @@ const KINDS = {
   "ice-shard-c": { most: 300 },
   "frost-puff": { most: 200, puff: true },
   smoke: { most: 60, puff: true, as: "frost-puff" },
+  mote: { most: 60, puff: true, as: "frost-puff" },
 };
 export const PIECES = Object.keys(KINDS).filter((name) => !KINDS[name].as);
 
@@ -69,6 +70,7 @@ export function createPieces(scene, models, light) {
       material.emissiveColor = new Color3(0.9, 0.9, 0.9);
       material.albedoColor.scaleInPlace?.(0.8);
     } else if (name === "smoke") material.albedoColor = colour(0x57504e);
+    else if (name === "mote") material.emissiveColor = colour(0xffdca8, 0.7); // dust in the sun
     else if (puff) material.emissiveColor = colour(0x9fc4e0, 0.3); // stays the white of snow in violet light
     else if (!material.emissiveTexture) material.emissiveColor = colour(0x0c4a66);
     if (!fire && !puff) light.shadow.addShadowCaster(mesh);

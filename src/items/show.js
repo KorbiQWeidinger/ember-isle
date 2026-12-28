@@ -25,9 +25,9 @@ export function kindle(model, light, much, own = 1) {
   return model;
 }
 
-/** models(file): the loaded model of a file in public/boss, or nothing. Returns { root, frozen }: a node, its thing about 1 high. */
-export function showItem(id, models, frozen) {
-  const parts = frozen ? [] : ITEMS[id].models.filter(({ file }) => models(file));
+/** things: what the ids stand for. models(file): the loaded model of a file in public/boss, or nothing. Returns { root, frozen }: a node, its thing about 1 high. */
+export function showItem(id, models, frozen, things = ITEMS) {
+  const parts = frozen ? [] : things[id].models.filter(({ file }) => models(file));
   const shown = parts.map(({ file, size = 1, turn = 0, at = [0, 0, 0] }) => {
     const part = centred(models(file));
     part.scaling.setAll(size);

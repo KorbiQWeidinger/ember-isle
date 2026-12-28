@@ -64,11 +64,10 @@ function createShot({ ride, path, ...shot }) {
 /** What of a sequence is heard belongs to it by name: "SC001/bell". */
 const own = (sequence, name) => (name.includes("/") ? name : `${sequence.id}/${name}`);
 
-/** cam: from camera.js. sound: from sound.js. say(line): speaks one line and returns nothing; hush(): stops it. */
+/** cam: from camera.js. sound: from sound.js. say(line): speaks one line, with its subtitle; hush(): stops it. */
 export function createCinema(camera, cam, { sound, say = () => {}, hush = () => {} }) {
   const gem = Object.assign(document.createElement("div"), { id: "skip", ariaHidden: "true" });
-  const words = Object.assign(document.createElement("p"), { id: "subtitle" });
-  document.body.append(gem, words);
+  document.body.append(gem);
   const [from, at, focus] = [new Vector3(), new Vector3(), new Vector3()];
   let cued = null; // { sequence, begun, track, heard } since its first second
   let running = null;
@@ -85,13 +84,6 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
     }
   }
   const begin = (sequence, time) => ({ sequence, begun: performance.now() - time * 1000, track: null, heard: 0, timer: 0 });
-  const subtitles = () => {
-    try {
-      return localStorage.getItem("aythra-subtitles") === "on";
-    } catch {
-      return false;
-    }
-  };
 
   const cinema = {
     /** The sequence that runs, or null. */
@@ -126,7 +118,6 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
       time = sequence.from;
       let held = 0;
       let calm = false; // the button that started the game has been let go
-      let until = 0; // when the subtitle goes
       const happen = () => {
         while (events[0]?.t <= time) {
           const { do: what, value } = events.shift();
@@ -170,12 +161,7 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
         hear(one, time);
         happen();
         light?.(time, focus);
-        while (spoken[0]?.t <= time) {
-          const line = spoken.shift();
-          until = time + (say(line) || 0.7 + line.text.length * 0.065);
-          if (subtitles()) words.textContent = line.text;
-        }
-        if (time > until) words.textContent = "";
+        while (spoken[0]?.t <= time) say(spoken.shift());
         yield;
         const { hold = false, pause = false } = tell.input;
         calm ||= !hold;
@@ -193,7 +179,6 @@ export function createCinema(camera, cam, { sound, say = () => {}, hush = () => 
       if (skipped) hush();
       happen(); // whatever it was to leave behind is there now
       gem.classList.remove("on");
-      words.textContent = "";
       one.track?.fade(skipped ? 1.2 : (sequence.fade ?? 3));
       return skipped;
     },

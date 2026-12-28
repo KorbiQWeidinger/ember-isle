@@ -91,7 +91,7 @@ export function createPeople({ light }, { make, scenes, place, voice, pole }) {
     /** Puts someone somewhere at once. */
     put(id, x, z, turn = 0, y = 0) {
       const p = this.find(id);
-      Object.assign(p, { goal: null, rest: turn, heading: turn, speed: 0, gone: false, lying: 0, fallen: false, house: undefined });
+      Object.assign(p, { goal: null, rest: turn, heading: turn, speed: 0, gone: false, led: false, lying: 0, fallen: false, house: undefined });
       p.stand(x, z, y);
       p.play("stand");
       return p;
