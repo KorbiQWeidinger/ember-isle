@@ -82,7 +82,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
 
     /** A model with its moves, not yet in the world: { root, meshes, moves, container }. put(): puts it there. */
     async load(url, set) {
-      const container = await loadModel(url, scene);
+      const container = await loadModel(stock.file(url), scene);
       const [root] = container.rootNodes;
       await detailReady;
       root.rotationQuaternion = null;

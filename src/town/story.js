@@ -131,6 +131,7 @@ export function createStory(game, leave) {
       dawn.end();
       morning.end();
       cinema.end();
+      sound.pack("SC00");
       game.dawn = game.morning = null;
       marks.clear();
       marks.set("cinematic");

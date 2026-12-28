@@ -229,6 +229,7 @@ export function createFirst(game) {
     },
     /** Oruun is at his work, and says nothing until his next lines are written. */
     settle() {
+      sound.unpack("SC003/"); // cloth and bottles are heard on the instant
       Object.assign(oruun, { led: true, gone: false, lines: [], again: undefined });
       old.root.rotation.y = rad(SC003.oruun.turn);
       old.actor.stop?.(0);

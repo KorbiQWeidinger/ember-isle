@@ -61,6 +61,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The pictures for phones take minutes to make (tools/assets/phone.mjs): those that are the same as last time are kept
+      - uses: actions/cache@v4
+        if: steps.pull.outputs.ready == 'true'
+        with:
+          path: .cache/phone
+          key: phone-${{ hashFiles('tools/assets/phone.mjs', 'public/**/*.glb', 'public/**/*.webp') }}
+          restore-keys: phone-
       - run: |
           npm ci
           npm run build -- --base="/pr-preview/pr-$PR/"
