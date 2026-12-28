@@ -52,7 +52,7 @@ export function whenSeen(texture, fn) {
 export function createStock(scene, phone = PHONE) {
   const engine = scene.getEngine();
   const packs = phone && Boolean(engine.getCaps().astc);
-  const all = new Map(); // texture -> { blob, set, here }
+  const all = new Map(); // texture -> { blob or fetch, set, here }
   let near = new Set(); // sets that should be there
   const kept = new Set(); // sets that stay from now on
   let hurry = true; // nobody is playing yet
@@ -71,14 +71,14 @@ export function createStock(scene, phone = PHONE) {
     texture._texture = dot;
   }
 
-  /** A texture whose picture is still packed. turned: it is upside down, as pictures are that belong to no model. */
+  /** A texture whose picture is still packed. blob: or a function that fetches it as soon as it is needed. turned: it is upside down, as pictures are that belong to no model. */
   function keep(blob, { set = "always", turned = false, colour = true, wrap = [] } = {}) {
     const texture = new Texture(null, scene, { invertY: turned, useSRGBBuffer: colour });
     texture.gammaSpace = false; // the graphics card itself turns colours into light
     texture.isBlocking = false;
     empty(texture);
     [texture.wrapU, texture.wrapV] = [0, 1].map((i) => WRAP[wrap[i]] ?? Texture.WRAP_ADDRESSMODE);
-    all.set(texture, { blob, set, here: false, most: !phone ? Infinity : colour ? MOST.colour : MOST.other });
+    all.set(texture, { ...(typeof blob === "function" ? { fetch: blob } : { blob }), set, here: false, most: !phone ? Infinity : colour ? MOST.colour : MOST.other });
     return texture;
   }
   const ask = (...sets) => (asked = [...asked.filter((set) => !sets.includes(set)), ...sets]);
@@ -102,7 +102,13 @@ export function createStock(scene, phone = PHONE) {
     one.here = true;
     one.bytes = picture.bytes;
   }
+  const packedOf = (one) => (one.coming ??= one.fetch().catch((error) => ((one.coming = null), Promise.reject(error)))).then((blob) => (one.blob = blob));
+  /** Fetches, one after the other, what only later parts of the game need. */
+  async function fetchRest() {
+    for (const one of all.values()) if (!one.blob) await packedOf(one).catch(() => {}); // then again when it is needed
+  }
   async function bring(texture, one) {
+    if (!one.blob) await packedOf(one);
     if (one.blob.type === ASTC) return bringPacked(texture, one);
     const image = await unpack(one.blob, texture.invertY, one.most);
     for (const fn of texture.metadata?.seen ?? []) fn(image);
@@ -168,10 +174,13 @@ export function createStock(scene, phone = PHONE) {
     /** A picture of its own. plain: the ordinary file, also on a phone. */
     async picture(address, { plain = false, ...how } = {}) {
       const small = packs && !plain;
-      const answer = await fetch(small ? forPhone(address) : address);
-      if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-      const blob = await answer.blob();
-      return keep(small ? blob.slice(0, blob.size, ASTC) : blob, how);
+      async function get() {
+        const answer = await fetch(small ? forPhone(address) : address);
+        if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
+        const blob = await answer.blob();
+        return small ? blob.slice(0, blob.size, ASTC) : blob;
+      }
+      return keep(how.set && how.set !== "always" ? get : await get(), how); // what belongs to a later part waits
     },
     /** Says to which set the pictures of a model belong. container: a loaded file. */
     sort(container, set) {
@@ -236,7 +245,10 @@ export function createStock(scene, phone = PHONE) {
     /** Is all of this there? */
     has: (...sets) => [...all.values()].every((one) => one.here || !sets.includes(one.set)),
     /** From now on somebody plays. */
-    calm: () => (hurry = false),
+    calm() {
+      hurry = false;
+      fetchRest();
+    },
     /** How many are still to come. */
     get missing() {
       return [...all.values()].filter((one) => !one.here && wanted(one)).length;

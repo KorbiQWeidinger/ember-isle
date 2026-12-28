@@ -9,6 +9,7 @@ const { inspect } = require("./inspect.cjs");
 
 const MOST = 400; // MiB for pictures, shapes and all that is drawn into. An iPhone gave up on a town of 1,200, and perhaps on 700
 const PAGES = [["", "", { page: "town", chapter: "town" }], ["", "", { page: "fight", chapter: "golem" }], ["town", "at=wake"], ["town", "at=attack"], ["fight", ""]];
+const LOUD = 120; // MiB for the sounds that are unpacked before anybody plays. One piece of the fight's music takes 40
 const only = process.argv.slice(2).map(Number);
 const { userAgent, isMobile, hasTouch } = devices["iPhone 14"];
 
@@ -17,7 +18,13 @@ function count() {
   delete HTMLCanvasElement.prototype.transferControlToOffscreen; // the flight beside the page could not be counted
   const gl = WebGL2RenderingContext.prototype;
   const held = new Map(); // texture, buffer ... -> Map(part -> bytes)
-  const card = (window.card = { now: 0, most: 0 });
+  const card = (window.card = { now: 0, most: 0, sounds: 0 });
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = async function (...all) {
+    const buffer = await decode.apply(this, all);
+    card.sounds += buffer.length * buffer.numberOfChannels * 4;
+    return buffer;
+  };
   const PACKED = Object.fromEntries([[0x93b2, 25], [0x93b4, 36]].flatMap(([format, block]) => [[format, 16 / block], [format + 0x20, 16 / block]])); // ASTC in blocks of 5 x 5 and 6 x 6, as a measure and as a colour
   const BYTES = { [gl.R8]: 1, [gl.RG8]: 2, [gl.RGBA16F]: 8, [gl.RGBA32F]: 16, [gl.DEPTH_COMPONENT16]: 2, ...PACKED }; // all others have 4
   const hold = (thing, part, bytes) => {
@@ -90,6 +97,8 @@ async function turned() {
   for (const [chapter, query, kept = null] of only.length ? only.map((i) => PAGES[i]) : PAGES) {
     const { page, browser, server, errors } = await inspect({ chapter, query, width: 390, height: 760, sharp: 3, device: { userAgent, isMobile, hasTouch }, before: `localStorage.setItem("ember-isle-progress", ${JSON.stringify(JSON.stringify(kept))});(${count})();` });
     const wrong = [...(await page.evaluate(turned)), ...errors];
+    const loud = Math.round(await page.evaluate(() => window.card.sounds / 2 ** 20));
+    if (loud > LOUD) wrong.push(`${loud} MiB of unpacked sounds, at most ${LOUD}: leave them packed until they are needed, see sound.js`);
     if (!chapter) {
       const begun = await page.evaluate(() => performance.timeOrigin);
       await page.click("[data-do=start]");
@@ -99,7 +108,7 @@ async function turned() {
     const most = Math.round(await page.evaluate(() => window.card.most / 2 ** 20));
     if (!(most > 100)) wrong.push(`only ${most} MiB were counted, so this check no longer sees the graphics card`);
     if (most > MOST) wrong.push(`${most} MiB on the graphics card, a phone gets at most ${MOST}`);
-    console.log(`${chapter || `start screen, ${kept.page} kept`} ${query}: ${most} MiB${wrong.map((text) => `\n  WRONG: ${text}`).join("")}`);
+    console.log(`${chapter || `start screen, ${kept.page} kept`} ${query}: ${most} MiB, sounds ${loud} MiB${wrong.map((text) => `\n  WRONG: ${text}`).join("")}`);
     faults += wrong.length;
     await browser.close();
     await server.close();

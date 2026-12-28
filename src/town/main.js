@@ -50,7 +50,8 @@ async function start() {
   const voice = createVoice(sound);
   const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
   const heard = opening ? Object.entries(import.meta.glob("./SC00*/*.mp3", { eager: true, import: "default", query: "?url" })) : [];
-  const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))]);
+  const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))])
+    .then(() => first === "dawn" && sound.unpack("SC001/")); // the other sequences follow while it plays
   const times = await stage.json("characters/clips.json");
   const loaded = {}; // what the menu shows, by file
   const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
@@ -239,6 +240,7 @@ async function start() {
       const now = firstOf("town") ?? "wake";
       if (now !== first) await unpack(now);
       if (now !== "dawn" && game.dawn) game.dawn = game.dawn.end() ?? null;
+      if (now === "dawn") sound.unpack("SC00");
       story.begin(now);
       return now === "dawn" && { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) };
     },
