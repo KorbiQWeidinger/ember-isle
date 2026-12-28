@@ -87,7 +87,7 @@ export const NEST = { x: 1.62, z: -1.2, stand: [-0.55, -0.62], turn: 205 };
  * chimney: where its smoke comes out, x, y, z in the house. */
 export const HOUSES = [
   { id: "inn", model: "inn", at: [-16.6, -4.1], turn: 80, half: [3.4, 2.5], door: -0.65, chimney: [0.35, 8.6, 0.5] },
-  { id: "workshop", model: "bell-tower", at: [-7.4, -14.6], turn: 28, half: [2.6, 1.3], door: 1.3 },
+  { id: "workshop", model: "tower", at: [-7.4, -14.6], turn: 28, half: [2.6, 1.3], door: 1.3 },
   { id: "forge", model: "forge", at: [14.3, -7.2], turn: -88, half: [2.5, 2.8], chimney: [0.35, 5.6, -2.1] },
   { id: "home", model: "hall", at: [14.2, -21.6], turn: -28, half: [2.7, 4.6], door: 0 },
   { id: "mill", model: "mill", at: [15.2, 6.6], turn: -74, half: [3.4, 2.5], door: -2.1, chimney: [-1.6, 5.8, 1] },
