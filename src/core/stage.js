@@ -4,7 +4,7 @@ import { address } from "../boss/address.js";
 import { startOver, takeNewest } from "../boss/keep.js";
 import { createStock } from "../boss/stock.js";
 import { Color4, Engine, Scene, TargetCamera, Vector3 } from "./babylon.js";
-import { fetchFile } from "./files.js";
+import { fetchFile, tidy } from "./files.js";
 import { createBreath } from "./breath.js";
 import { createFinish } from "./finish.js";
 import { keepApart, RING, WORLD } from "./layers.js";
@@ -173,7 +173,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
     },
     /** From now on the clock runs. */
     run(step, draw) {
-      stock.calm();
+      stock.calm().then(tidy).catch(() => {});
       const count = debug && createMeter(readout);
       let slow = 0;
       let last = performance.now();

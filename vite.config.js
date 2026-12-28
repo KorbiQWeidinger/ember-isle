@@ -1,30 +1,24 @@
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { phoneFiles } from "./tools/assets/phone.mjs";
+import { namedFiles, signs } from "./tools/assets/signs.mjs";
 
-/** Path in public/boss -> a short sign of its content, for src/boss/address.js. */
-const folder = resolve(import.meta.dirname, "public/boss");
-const versions = Object.fromEntries(
-  readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => resolve(entry.parentPath, entry.name))
-    .map((file) => [file.slice(folder.length + 1).replaceAll("\\", "/"), createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 8)]),
-);
-
+const files = signs();
+/** What a page fetches ahead has the address the game will ask for, with its sign. */
+const signed = (html) => html.replace(/(<link rel="preload" href="\/)([^"?]+)"/g, (whole, start, path) => (files[path] ? `${start}${path}?v=${files[path]}"` : whole));
 /** What every page of the game has in common stands once, in src/core/page/: a page names the file in a comment. */
 const shared = {
   name: "shared-page-parts",
   transformIndexHtml: {
     order: "pre",
-    handler: (html) => html.replace(/^( *)<!-- (src\/core\/page\/\w+\.html) -->\n/gm, (_, indent, file) => readFileSync(resolve(import.meta.dirname, file), "utf8").replace(/^(?=.)/gm, indent)),
+    handler: (html, { server }) => (server ? (html) => html : signed)(html.replace(/^( *)<!-- (src\/core\/page\/\w+\.html) -->\n/gm, (_, indent, file) => readFileSync(resolve(import.meta.dirname, file), "utf8").replace(/^(?=.)/gm, indent))),
   },
 };
 
 export default {
   base: "/",
-  plugins: [shared, phoneFiles()],
-  define: { __BOSS_FILES__: JSON.stringify(versions) },
+  plugins: [shared, phoneFiles(), namedFiles()],
+  define: { __FILES__: JSON.stringify(files) },
   worker: { format: "es" }, // the flight's worker comes in several files, like the pages
   build: {
     target: "es2022",

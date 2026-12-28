@@ -6,6 +6,7 @@ import {
   HavokPlugin, PhysicsBody, PhysicsCharacterController, PhysicsMotionType, PhysicsRaycastResult, PhysicsShapeBox, PhysicsShapeCapsule, PhysicsShapeContainer, PhysicsShapeCylinder,
   PhysicsShapeMesh, ProximityCastResult, Quaternion, TransformNode, Vector3,
 } from "./babylon.js";
+import { fetchFile } from "./files.js";
 import { clamp } from "./numbers.js";
 
 const STEP = 0.42; // m, what one simply steps onto
@@ -32,7 +33,7 @@ class Still extends HavokPlugin {
 const WEIGHTLESS = { centerOfMass: Vector3.Zero(), mass: 0, inertia: Vector3.Zero(), inertiaOrientation: Quaternion.Identity() };
 
 /** Loads the physics, 2 MB, and makes a world of solid things. */
-export const loadSolids = async (scene) => createSolids(scene, await HavokPhysics({ locateFile: () => HAVOK }));
+export const loadSolids = async (scene) => createSolids(scene, await HavokPhysics({ wasmBinary: await (await fetchFile(HAVOK)).arrayBuffer() }));
 
 /** havok: the loaded engine, from HavokPhysics(). */
 export function createSolids(scene, havok) {
