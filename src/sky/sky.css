@@ -1,5 +1,5 @@
 /* The flight that lies over a page while it loads: first the colours of the sky, then the picture, at last nothing but cloud, which opens. */
-.loading { --white: #fdebd8; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: linear-gradient(#a99fdb, #f2b9b4 34%, #f7cfb4 48%, #cfc3e6 74%, #b7aedd); transition: opacity 1s ease-in-out; }
+.loading { --white: #f6dbe2; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: linear-gradient(#7d6fc6, #c98fca 26%, #f3a9a6 40%, #a98ac4 56%, #6f5fa8); transition: opacity 1s ease-in-out; }
 .loading::after { content: ""; position: absolute; inset: 0; background: var(--white); opacity: 0; transition: opacity .25s; }
 .loading.white:not(.flown)::after { opacity: 1; }
 .loading canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s ease-out; }

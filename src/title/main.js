@@ -23,18 +23,7 @@ let gone = true; // nothing to choose yet
 function choose(i) {
   chosen = clamp(i, 0, choices.length - 1);
   choices.forEach((b, k) => b.classList.toggle("chosen", k === chosen));
-  carve();
 }
-/** The words stand in the picture, where the buttons are. */
-function carve() {
-  if (gone) return;
-  const { clientWidth: w, clientHeight: h } = document.documentElement;
-  sky.words(choices.map((b, k) => {
-    const { left, right, top, bottom } = b.firstElementChild.getBoundingClientRect();
-    return { text: b.textContent.toUpperCase(), x: (left + right) / w - 1, y: 1 - (top + bottom) / h, high: (bottom - top) / h, chosen: k === chosen };
-  }));
-}
-new ResizeObserver(carve).observe(title);
 choose(0);
 
 let leave;
@@ -49,10 +38,7 @@ function go(button) {
   const anew = to === START && kept ? `?at=${START.chapter}` : "";
   beginAt(to.page, to.chapter);
   if (early) sky.fall(to === START ? "opening" : "home");
-  else {
-    sky.unname();
-    load(to.page);
-  }
+  else load(to.page);
   history.replaceState(null, "", `${base}${to.page}/${anew}`); // loading the page again leads to where she is
   setTimeout(() => title.remove(), 1500);
   document.getElementById("view").focus({ preventScroll: true });
@@ -106,6 +92,5 @@ if (early) {
 }
 Promise.all([early ? sky.ready : sky.full, sky.flown]).then(() => {
   title.inert = gone = false;
-  carve();
   requestAnimationFrame((now) => listen((last = now)));
 });
