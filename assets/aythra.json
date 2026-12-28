@@ -92,6 +92,29 @@
       "files": [
         "public/town/healer-props.glb"
       ]
+    },
+    {
+      "picture": "project files, aythra/pictures/003/bedroom-sheet.png, sent by Korbi on 2026-12-28 from Meshy",
+      "korbi": "project files, Meshy_AI_Vintage_Leather_Backpack_with_Roll_Up_20261228_texture_fbx.zip (Meshy gave it a wrong name), sent by Korbi on 2026-12-28; only taken apart, stood upright and reduced",
+      "files": [
+        "public/town/bedroom-props.glb"
+      ]
+    },
+    {
+      "picture": "project files, aythra/pictures/003/downstairs-sheet.png, sent by Korbi on 2026-12-28 from Meshy",
+      "korbi": "project files, Meshy_AI_Vintage_Leather_Backpack_with_Roll_Up_20261228_texture_fbx (1).zip (Meshy gave it a wrong name), sent by Korbi on 2026-12-28; only taken apart, stood upright and reduced",
+      "files": [
+        "public/town/cottage-props.glb"
+      ]
+    },
+    {
+      "picture": "project files, aythra/pictures/003/map.png, sent by Korbi on 2026-12-28 from Meshy, drawing.png and portrait.png",
+      "korbi": "flat pictures, only cropped and scaled",
+      "files": [
+        "public/town/map.webp",
+        "public/town/drawing.webp",
+        "public/town/portrait.webp"
+      ]
     }
   ],
   "code": [

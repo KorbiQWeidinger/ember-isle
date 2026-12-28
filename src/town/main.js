@@ -31,6 +31,7 @@ import { createPlace } from "./place.js";
 import { RIDGE } from "./plan.js";
 import { SC001 } from "./SC001.js";
 import { SC002 } from "./SC002.js";
+import { SC003 } from "./SC003.js";
 import { createStory } from "./story.js";
 import { createWolves } from "./wolves.js";
 
@@ -43,7 +44,14 @@ const CROWD = ["people-1", "people-2", "people-3", "korbi", "ferenc"];
 const SHEETS = {
   "house-1": "rooms", "house-2": "town", plants: "town", trees: "town", indoors: "town", outdoors: "town", rooms: "rooms",
   "gorge-inn": "gorge", "gorge-hall": "gorge", "gorge-mill": "gorge", "gorge-rocks": "gorge", "gorge-bridge": "gorge", "gorge-floor": "gorge", "gorge-things": "gorge", "bell-gate": "town",
-  "healer-props": "props", "morning-props": "props",
+  "healer-props": "props", "morning-props": "props", "bedroom-props": "props", "cottage-props": "props",
+};
+
+/** What Ylvi has on her wall and in the frame: flat pictures, in m. The portrait lies in Meshy's frame, which leans back. */
+const PAPERS = {
+  map: { size: [0.93, 0.8] },
+  drawing: { size: [0.45, 0.6] },
+  portrait: { size: [0.182, 0.288], at: [0, 0.18, 0.031], lean: -0.473 },
 };
 
 /** The spoken lines by name, and what else is heard in the sequences. */
@@ -70,7 +78,7 @@ async function start() {
   const pieces = {};
   const people = {}; // name -> the sheet they are on
   let pole; // Berta's
-  const [cast, solids, rival, wolf, cat, sheets, meadow, earth, planks, morning, sky, white, ember] = await Promise.all([
+  const [cast, solids, rival, wolf, cat, sheets, meadow, earth, planks, morning, ...late] = await Promise.all([
     loadCast({ stage, load: (file) => show(`characters/${file}`), texture: (path) => stage.skin(address(path), setOf(path)), times, who: ["hero", "fox"], night: asleep ? NIGHT : null }),
     loadSolids(scene),
     stage.load(address("characters/rival.glb"), "sabri"),
@@ -78,7 +86,7 @@ async function start() {
     stage.load(town("cat.glb"), "props"),
     Promise.all(Object.entries(SHEETS).map(([name, set]) => stage.load(town(`${name}.glb`), set))),
     ...["meadow", "earth", "planks"].map((name) => stage.surface(town(`${name}.webp`))),
-    stage.surface(town("morning.webp"), "props"),
+    ...["morning", ...Object.keys(PAPERS)].map((name) => stage.surface(town(`${name}.webp`), "props")),
     stage.surface(address("temple/backdrop.webp")),
     stage.skin(town("wolf-white.webp"), "wolves"),
     stage.skin(address("characters/rival-ember.webp"), "memory"),
@@ -102,6 +110,8 @@ async function start() {
     return red;
   }
 
+  const papers = late.splice(0, Object.keys(PAPERS).length);
+  const [sky, white, ember] = late;
   const kit = openKit(sheets);
   const boards = CreateGround("floor", { width: 2.5, height: 2.5 }, scene);
   boards.material = surface("planks", scene, { picture: planks, rough: 0.85 });
@@ -109,6 +119,13 @@ async function start() {
   const view = CreatePlane("view", { width: 2, height: 1.65 }, scene); // what one sees out of her window: the town itself, on the morning of the opening
   view.material = surface("view", scene, { picture: morning, unlit: true, backFaceCulling: false, fogEnabled: false });
   kit.view = [pattern(view)];
+  for (const [i, [name, { size: [width, height], at = [0, 0, 0], lean = 0 }]] of Object.entries(PAPERS).entries()) {
+    const paper = CreatePlane(name, { width, height }, scene);
+    paper.material = surface(name, scene, { picture: papers[i], rough: 0.95, backFaceCulling: false });
+    paper.position.set(...at);
+    paper.rotation.x = lean;
+    kit[name] = [pattern(paper)];
+  }
   for (const piece of ["wall-window", "hearth", "lamp"]) kit[piece][0].material.emissiveColor = colour(0xffb070); // firelight
   const place = createPlace(stage, { kit, flake: pieces["frost-puff"], textures: { meadow, earth, sky }, solids });
   // The belt of the final fight, still empty: in the menu what she has not been given yet lies in ice
@@ -134,9 +151,16 @@ async function start() {
     dress(name) {
       stock[name === "night" ? "keep" : "drop"](NIGHT);
       cast.hero.dress(name);
-      game.clothes.worn = name === "day";
+      hang(name === "day");
     },
   });
+  /** Her day clothes are on her or on their rack. */
+  function hang(worn) {
+    game.clothes.worn = worn;
+    place.houses.hide(SC003.clothes.on, worn, "worn");
+    place.houses.hide(SC003.clothes.off, !worn, "worn");
+  }
+  hang(true);
   const cinema = createCinema(camera, cam, { sound, say: (line) => voice.say(line), hush: () => voice.stop() });
   const dawn = opening && createDawn(stage, Object.assign(game, { crowd }), await opening, make("jory"), SC001);
   Object.assign(game, { cinema, dawn });

@@ -5,7 +5,7 @@ import { clamp, flat, lerp, near, rad, smoothstep, wrap } from "../core/numbers.
 import { seenFrom, whereIs } from "../core/space.js";
 import { marks } from "../progress.js";
 import { figureOf } from "./figure.js";
-import { NEST } from "./plan.js";
+import { INNER, NEST } from "./plan.js";
 import { SC003 } from "./SC003.js";
 
 const CALLS = 9.5; // s of quiet before Oruun calls
@@ -49,7 +49,6 @@ export function createFirst(game) {
   const sees = new Vector3();
   let hinted = 0;
   const thought = new Map(); // line -> when she last had it
-  const wears = SC003.clothes.on.find((piece) => houses.has(piece));
 
   // ---- What she thinks
   const heard = () => marks.get("thoughts") ?? [];
@@ -73,7 +72,7 @@ export function createFirst(game) {
   }));
   const rack = {
     ...SC003.clothes, at: up(SC003.clothes.at),
-    lit: (k) => houses.lit(wears, k),
+    lit: (k) => houses.lit(SC003.clothes.on, k),
     off: () => houses.inside !== loft || clothes.worn || changing >= 0,
     use: () => game.pause("clothes"),
   };
@@ -81,14 +80,6 @@ export function createFirst(game) {
   for (const one of [...sights, rack]) one.lit?.(0);
 
   // ---- Getting dressed
-  function wear(on) {
-    game.dress(on ? "day" : "night");
-    const { off } = SC003.clothes;
-    if (houses.has(off)) {
-      houses.hide(wears, on);
-      houses.hide(off, !on);
-    }
-  }
   clothes.put = () => {
     if (changing >= 0) return;
     changing = 0;
@@ -99,7 +90,7 @@ export function createFirst(game) {
     const before = changing;
     changing += dt;
     if (before < DARK && changing >= DARK) {
-      wear(true);
+      game.dress("day");
       marks.set("dressed");
       marks.set("taught");
       ahead();
@@ -223,14 +214,15 @@ export function createFirst(game) {
     begin() {
       playing = true;
       const worn = Boolean(marks.get("dressed"));
-      wear(worn);
+      game.dress(worn ? "day" : "night");
       place.dawn = 1;
       const below = marks.get("down") && worn;
       const room = below ? home : loft;
-      const at = below ? home.toWorld(2.9, -0.75) : loft.toWorld(...NEST.stand);
+      const down = INNER.find(({ to }) => to === "home");
+      const at = below ? home.toWorld(...down.in) : loft.toWorld(...NEST.stand);
       houses.enter(room);
       player.rest = null;
-      player.place(at.x, at.z, rad(below ? -60 : NEST.turn));
+      player.place(at.x, at.z, rad(below ? down.turn : NEST.turn));
       houses.arrive(player.pos);
       cam.place(player, 0);
       first.settle();

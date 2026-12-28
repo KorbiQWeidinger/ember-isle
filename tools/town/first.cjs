@@ -5,14 +5,6 @@ const path = require("path");
 const { inspect } = require("../check/inspect.cjs");
 const [, , out, only] = process.argv;
 
-/** Meshy's pieces that are not there yet: other furniture lends its name, so that every line is tried. Nobody sees this. */
-const LENT = { "clothes-rack": "", map: "bed", stones: "bench", drawing: "curtains", portrait: "door" };
-const lend = {
-  name: "lend",
-  transform: (code, id) => id.endsWith("/town/SC003.js") ? code.replace(/piece: "([\w-]+)"/g, (all, piece) => (LENT[piece] && !/\["(map|stones|drawing|portrait)"/.test(PLAN) ? `piece: "${LENT[piece]}"` : all)) : null,
-};
-const PLAN = fs.readFileSync(path.join(__dirname, "../../src/town/plan.js"), "utf8");
-
 /** Runs in the page: hands and eyes for a path. */
 function hands() {
   const { town } = window;
@@ -96,8 +88,8 @@ function hands() {
     await T.until(`${thought} ends`, () => !voice.speaking);
   };
   T.dress = async () => {
-    await T.walk("loft", [[0.3, 0.4], [1.1, 0.75]]);
-    await T.face(1.95, 0.85);
+    await T.walk("loft", [[0.2, 0.3], [0.45, -1.05]]);
+    await T.face(0.48, -1.98);
     await T.use();
     T.is("the menu is not open at the clothes", menu.open && document.getElementById("menu").dataset.page === "clothes");
     await T.wait(0.6);
@@ -120,12 +112,12 @@ function hands() {
 }
 
 const SIGHTS = {
-  SC003_THOUGHT_001: [[[0.35, -1.3]], [0.62, -2.2]],
+  SC003_THOUGHT_001: [[[0.3, 0.6], [1.05, 0.8]], [1.24, 0.05]],
   SC003_THOUGHT_006: [[[-0.6, -0.8], [-1.25, -1.6]], [-1.25, -2.4]],
-  SC003_THOUGHT_004: [[[-1.3, -1.5]], [-2.4, -1.6]],
-  SC003_THOUGHT_002: [[[-1.3, -0.75]], [-2.4, -0.75]],
-  SC003_THOUGHT_003: [[[-0.2, -1.4]], [-0.2, -2.35]],
-  SC003_THOUGHT_005: [[[0.2, -0.7]], [0.85, -0.75]],
+  SC003_THOUGHT_004: [[[-0.6, -0.8], [-0.6, 0.2], [-1.45, 0.15]], [-2.4, -0.13]],
+  SC003_THOUGHT_002: [[[-0.6, 0.2], [-0.9, -1]], [-2.4, -0.86]],
+  SC003_THOUGHT_003: [[[-0.2, -1.4]], [-0.24, -2.35]],
+  SC003_THOUGHT_005: [[[0.2, -0.7], [0.5, 1], [1.3, 1.2]], [2, 0.95]],
 };
 const CALL = ["SC003_ORUUN_001", "SC003_YLVI_001", "SC003_ORUUN_002"];
 const count = (list, id) => list.filter((one) => one === id).length;
@@ -182,14 +174,14 @@ const PATHS = {
   "the page is loaded again after she is dressed, and downstairs": { run: async (at, again) => {
     await at(async () => { await T.called(); await T.dress(); await T.wait(4); });
     await again();
-    await at(async () => { T.is("her day clothes are gone", town.clothes.worn); T.is("the clothes can be put on again", !(await (async () => { await T.walk("loft", [[0.3, 0.4], [1.1, 0.75]]); await T.face(1.95, 0.85); return town.spots.chosen; })())); await T.stairs(); await T.down(); });
+    await at(async () => { T.is("her day clothes are gone", town.clothes.worn); T.is("the clothes can be put on again", !(await (async () => { await T.walk("loft", [[0.2, 0.3], [0.45, -1.05]]); await T.face(0.48, -1.98); return town.spots.chosen && !town.spots.chosen.thought; })())); await T.stairs(); await T.down(); });
     await again();
     await at(async () => { T.is(`she is not downstairs but in ${T.inside()}`, T.inside() === "home"); await T.meet(); });
     await again();
     await at(async () => { T.is("the chapter does not go on", town.story.chapter === "town"); await T.wait(3); T.is(`said again: ${T.said}`, !T.said.length); });
   }, resumed: true },
   "subtitles are on": { subtitles: true, run: async (at) => {
-    await at(async () => { await T.sight("SC003_THOUGHT_001", [[0.35, -1.3]], [0.62, -2.2]); await T.called(); await T.dress(); await T.wait(5); T.is(`subtitles: ${JSON.stringify(T.subs)}`, T.subs.every(Boolean) && T.subs[0].startsWith("Kyran promised")); T.is("still there after the line", !document.getElementById("subtitle").textContent); await T.home(); });
+    await at(async () => { await T.sight("SC003_THOUGHT_001", [[0.3, 0.6], [1.05, 0.8]], [1.24, 0.05]); await T.called(); await T.dress(); await T.wait(5); T.is(`subtitles: ${JSON.stringify(T.subs)}`, T.subs.every(Boolean) && T.subs[0].startsWith("Kyran promised")); T.is("still there after the line", !document.getElementById("subtitle").textContent); await T.home(); });
   } },
   "the opening is skipped": { query: "at=dawn", run: async (at) => {
     await at(async () => {
@@ -205,7 +197,7 @@ const PATHS = {
 
 (async () => {
   const names = Object.keys(PATHS).filter((name) => !only || only.split(",").some((part) => name.includes(part)));
-  const { browser, server, page: first } = await inspect({ chapter: "town", query: "at=first", width: 320, height: 200, plugins: [lend] });
+  const { browser, server, page: first } = await inspect({ chapter: "town", query: "at=first", width: 320, height: 200 });
   const base = `http://localhost:${server.httpServer.address().port}/town/?inspect&keep`;
   await first.close();
   let failed = 0;

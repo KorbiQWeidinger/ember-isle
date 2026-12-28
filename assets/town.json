@@ -194,9 +194,9 @@
     {
       "file": "src/town/main.js",
       "shape": "CreatePlane",
-      "count": 1,
+      "count": 2,
       "as": "carrier",
-      "why": "what one sees out of the open window of the bedroom: carries a view of our own village, see assets/aythra.json"
+      "why": "what one sees out of the open window of the bedroom: carries a view of our own village, and what hangs on her wall and stands in the frame: Meshy's flat pictures, see assets/aythra.json"
     },
     {
       "file": "src/town/main.js",

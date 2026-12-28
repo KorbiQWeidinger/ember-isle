@@ -29,15 +29,15 @@ export const SC003 = {
    * if not anywhere around it. look: a closer look while she stands still, and how far the curtains make way for it.
    */
   sights: [
-    { piece: "training-sword", at: [0.62, 0.62, -2.2], reach: 1.25, thought: "SC003_THOUGHT_001" },
-    { piece: "map", at: [-2.4, 1.6, -0.75], reach: 1.5, thought: "SC003_THOUGHT_002" },
-    { piece: "stones", at: [-0.2, 1.3, -2.35], reach: 1.35, thought: "SC003_THOUGHT_003" },
-    { piece: "drawing", at: [-2.4, 1.5, -1.6], reach: 1.4, thought: "SC003_THOUGHT_004", look: { from: [-1.35, 1.6, -1.45], at: [-2.4, 1.5, -1.6] } },
-    { piece: "portrait", at: [0.85, 0.7, -0.75], reach: 1, thought: "SC003_THOUGHT_005" },
+    { piece: "training-sword", at: [1.24, 0.6, 0.08], reach: 1.05, thought: "SC003_THOUGHT_001" },
+    { piece: "map", at: [-2.3, 1.68, -0.86], stand: [-0.95, -0.9], reach: 0.75, thought: "SC003_THOUGHT_002" },
+    { piece: "stones", at: [-0.24, 1.4, -2.2], reach: 1.15, thought: "SC003_THOUGHT_003" },
+    { piece: "drawing", at: [-2.3, 1.4, -0.13], reach: 1.15, thought: "SC003_THOUGHT_004", look: { from: [-1.2, 1.5, -0.03], at: [-2.4, 1.4, -0.13] } },
+    { piece: "portrait", at: [2, 0.85, 0.95], reach: 1.15, thought: "SC003_THOUGHT_005" },
     { piece: "view", at: [-1.25, 1.35, -2.45], stand: [-1.25, -1.75], reach: 0.95, thought: "SC003_THOUGHT_006", look: { from: [-0.98, 1.62, -0.62], at: [-1.3, 1.42, -2.65], parts: 0.8 } },
   ],
-  /** Her clothes. on: the piece with them; off: the same without, once she wears them. Until Meshy's rack is there they lie in her chest. */
-  clothes: { on: ["clothes-rack", "chest"], off: "rack-empty", at: [1.95, 0.75, 0.85], reach: 1.45, word: "Get dressed" },
+  /** Her clothes. on: the piece with them; off: the same without, once she wears them. */
+  clothes: { on: "clothes-rack", off: "rack-empty", at: [0.48, 1.1, -1.85], reach: 1.3, word: "Get dressed" },
   stairs: [-2.3, 1.25],
 
   tasks: { dress: "Get dressed and meet Grandpa downstairs.", go: "Meet Grandpa downstairs." },

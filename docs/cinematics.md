@@ -48,7 +48,8 @@ The first one that is played. `src/town/SC003.js` holds the words, the places an
 
 - **Three kinds of voice**, `KINDS` in `src/core/voice.js`: `SPOKEN_DIALOGUE` moves lips and goes before all else, `ENVIRONMENTAL_VOICE`, and `INNER_THOUGHT`, which is heard close by in the middle while the world grows quieter, never talks over anybody and leaves lips and hands alone. A new kind is one line there.
 - **What she can look at** are the `sights`. One whose `piece` is not in the room (`FURNITURE.loft` in `plan.js`) does not exist: put Meshy's piece there and its thought is there too. `src/core/spots.js` lights up the nearest one and shows its key.
-- **Her clothes** hang on `clothes-rack` once Meshy has made it, `rack-empty` takes its place when she wears them. Until then they lie in her chest. The menu has a page for them (`src/items/clothes.js`).
+- **Her clothes** hang on `clothes-rack`; `rack-empty` takes its place while she wears them (`hang` in `src/town/main.js`, in every chapter). The menu has a page for them (`src/items/clothes.js`).
+- **The map, the drawing and the portrait** are flat pictures from Meshy, `PAPERS` in `src/town/main.js`.
 - **Oruun calls** after 9.5 s, or at once when she goes to the stairs; a thought may end first. His voice comes from there, duller the further away she is.
 - **What is kept**: `marks` in `src/progress.js`: `cinematic`, `control`, `called`, `dressed`, `taught`, `thoughts`, `task`, `down`, `arrived`, `greeted`.
 - **The view out of the window** is a picture of our own village in the opening, `public/town/morning.webp`. When the village changes much, take it again.

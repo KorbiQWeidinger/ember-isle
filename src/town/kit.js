@@ -139,12 +139,12 @@ export function createHouses(light, kit, solids) {
   }));
   let inside = null;
   let closed = false;
-  const hidden = new Set(); // pieces that are not there now
+  const hidden = new Map(); // piece -> why it is not there now, one or several reasons
   const lights = new Map(); // piece -> a material of its own that can shine
   function furnish() {
     lid.setEnabled(Boolean(inside && ROOMS[inside.id].closes));
     for (const [piece, all] of drawn) {
-      if (!hidden.has(piece)) for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
+      if (!hidden.get(piece)?.size) for (const { house, matrix, closes } of lists.get(piece)) if (house === inside && (closed || !closes)) all.put(matrix);
       all.flush();
     }
   }
@@ -170,10 +170,12 @@ export function createHouses(light, kit, solids) {
       for (const piece of ["wall-view", "view"]) drawn.get(piece).mesh.material = on ? lid.material : kit[piece][0].material;
     },
     has: (piece) => drawn.has(piece),
-    /** Takes a piece out of the rooms, or puts it back. */
-    hide(piece, on = true) {
-      if (on === hidden.has(piece)) return;
-      hidden[on ? "add" : "delete"](piece);
+    /** Takes a piece out of the rooms, or puts it back as soon as there is no other reason left. */
+    hide(piece, on = true, why = "") {
+      const reasons = hidden.get(piece) ?? new Set();
+      if (on === reasons.has(why)) return;
+      reasons[on ? "add" : "delete"](why);
+      hidden.set(piece, reasons);
       furnish();
     },
     /** Lets a piece of the room shine in its own colours, 0 to 1. The first call makes it ready, so it belongs to the setting up. */

@@ -315,7 +315,7 @@ export function createMorning(stage, game, kit, sequence) {
   {
     const show = openWindow(UPSTAIRS, upstairs, middle - 1.25, 1);
     const all = new Map();
-    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (!/view/.test(name)) all.set(name, [...(all.get(name) ?? []), matrix]);
+    for (const { piece: name, matrix } of houses.piecesOf(loft)) if (!/view|rack-empty/.test(name)) all.set(name, [...(all.get(name) ?? []), matrix]);
     for (const [name, places] of all) show(name, places);
   }
   // The healer's workroom, as much of it as one sees from outside
