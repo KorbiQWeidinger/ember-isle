@@ -18,6 +18,7 @@ import { crackle } from "./crackle.js";
 import { clamp } from "./numbers.js";
 import { eyeAxis } from "./space.js";
 import { createSpots } from "./spots.js";
+import { SOON } from "./stage.js";
 import { createThings } from "./things.js";
 import { createWords } from "./words.js";
 
@@ -223,6 +224,7 @@ export function createPlay(stage, { name, cast, place, pieces, sound, models, be
       game.draw();
       note(`drawn once, pictures ${Math.round(stock.bytes / 2 ** 20)} MiB`);
       if (!inspect) await stage.sky.dive(how.dive, how.begins);
+      stock.keep(SOON);
       if (inspect) window[window_] = Object.assign(game, { story: part.story });
       else {
         input.read(0); // what was pressed on the start screen is no wish of hers

@@ -1,12 +1,13 @@
-// The pictures of the fight. Unpacked they take over a gigabyte, more than a phone gives to one page. So a model keeps
-// its pictures packed, as they came from the server. They are unpacked one at a time, handed to the graphics card and
-// let go, and only those of the chapters that are near are there. Their quality stays as it is,
-// but a phone gets the large ones smaller, which its small screen does not show, and files of its own, whose pictures stay
+// The pictures of the game. Each model has them in a file of their own, apart from its shape (tools/assets/split.mjs), and a page waits only for
+// those one sees first: it says at its beginning which sets that are (expect). The others come one after the other once somebody plays.
+// Unpacked they take over a gigabyte, more than a phone gives to one page. So a picture is kept packed, as it came from the server.
+// They are unpacked one at a time, handed to the graphics card and let go, and only those of the chapters that are near are there. Their quality
+// stays as it is, but a phone gets the large ones smaller, which its small screen does not show, and files of its own, whose pictures stay
 // packed on the graphics card too (src/core/packed.js). Only a phone that cannot read those takes the ordinary ones.
 import { registerGLTFExtension, unregisterGLTFExtension } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry.js";
 import { InternalTexture, RawTexture, Texture } from "../core/babylon.js";
 import { fetchFile } from "../core/files.js";
-import { forPhone, MOST, open, PACKED as ASTC } from "../core/packed.js";
+import { forPhone, MOST, open, PACKED as ASTC, shapeOf } from "../core/packed.js";
 import { PHONE } from "../core/phone.js";
 
 const WRAP = { 10497: Texture.WRAP_ADDRESSMODE, 33071: Texture.CLAMP_ADDRESSMODE, 33648: Texture.MIRROR_ADDRESSMODE };
@@ -105,6 +106,10 @@ export function createStock(scene, { breathe = null, phone = PHONE } = {}) {
     one.bytes = picture.bytes;
   }
   const packedOf = (one) => (one.coming ??= one.fetch().catch((error) => ((one.coming = null), Promise.reject(error)))).then((blob) => (one.blob = blob));
+  /** Fetches all that is wanted, side by side: they are unpacked one after the other. */
+  function fetchAhead() {
+    for (const one of all.values()) if (!one.blob && wanted(one)) packedOf(one).catch(() => {}); // bring() asks again
+  }
   /** Fetches, one after the other, what only later parts of the game need. */
   async function fetchRest() {
     for (const one of all.values()) if (!one.blob) await packedOf(one).catch(() => {}); // then again when it is needed
@@ -153,32 +158,41 @@ export function createStock(scene, { breathe = null, phone = PHONE } = {}) {
     }
   }
   function bringAll(step) {
+    fetchAhead();
     working = Promise.resolve(working).then(() => work(step));
     return working;
   }
 
   // Takes the pictures out of a model without unpacking them, instead of the loader's own way
   unregisterGLTFExtension(PACKED);
-  registerGLTFExtension(PACKED, false, (loader) => ({
-    name: PACKED,
-    enabled: true,
-    dispose() {},
-    async _loadTextureAsync(context, texture, assign) {
-      const { images, samplers } = loader.gltf;
-      const image = images[texture.extensions?.[PACKED]?.source ?? texture.source];
-      const { wrapS, wrapT } = samplers?.[texture.sampler] ?? {};
-      const data = await loader.loadImageAsync(`/images/${image.index}`, image);
-      const colour = !texture._textureInfo.nonColorData;
-      // A picture that several materials share is unpacked only once
-      const mine = ((texture.shared ??= {})[colour] ??= keep(new Blob([data], { type: image.mimeType }), { colour, wrap: [wrapS, wrapT] }));
-      assign(mine);
-      return mine;
-    },
-  }));
+  registerGLTFExtension(PACKED, false, (loader) => {
+    let coming = null; // the file with all pictures of this model
+    const album = (uri) => (coming ??= fetchFile(`${import.meta.env.BASE_URL}${uri}`).then((answer) => answer.blob()).catch((error) => ((coming = null), Promise.reject(error))));
+    return {
+      name: PACKED,
+      enabled: true,
+      dispose() {},
+      async _loadTextureAsync(context, texture, assign) {
+        const { images, samplers } = loader.gltf;
+        const image = images[texture.extensions?.[PACKED]?.source ?? texture.source];
+        const { wrapS, wrapT } = samplers?.[texture.sampler] ?? {};
+        const colour = !texture._textureInfo.nonColorData;
+        // A picture that several materials share is unpacked only once
+        const mine = ((texture.shared ??= {})[colour] ??= keep(async () => (await album(image.uri)).slice(image.extras.from, image.extras.to, image.mimeType), { set: null, colour, wrap: [wrapS, wrapT] })); // sort() says where it belongs
+        assign(mine);
+        return mine;
+      },
+    };
+  });
 
   return {
-    /** Where this model lies, or the phone's own file of it. */
-    file: (address) => (packs ? forPhone(address) : address),
+    /** Where the shape of this model lies, or the phone's own file of it. */
+    file: (address) => shapeOf(packs ? forPhone(address) : address),
+    /** These sets are the first that will be needed: they are fetched as soon as it is known where they are. */
+    expect(sets) {
+      near = new Set(sets);
+      ask(...sets);
+    },
     /** A picture of its own. plain: the ordinary file, also on a phone. */
     async picture(address, { plain = false, ...how } = {}) {
       const small = packs && !plain;
@@ -186,11 +200,15 @@ export function createStock(scene, { breathe = null, phone = PHONE } = {}) {
         const blob = await (await fetchFile(small ? forPhone(address) : address)).blob();
         return small ? blob.slice(0, blob.size, ASTC) : blob;
       }
-      return keep(how.set && how.set !== "always" ? get : await get(), how); // what belongs to a later part waits
+      if (!how.set || how.set === "always") return keep(await get(), how);
+      const texture = keep(get, how); // what belongs to a later part waits
+      fetchAhead();
+      return texture;
     },
-    /** Says to which set the pictures of a model belong. container: a loaded file. */
-    sort(container, set) {
+    /** Says to which set the pictures of a model belong, and has them fetched if that one is wanted. container: a loaded file. */
+    sort(container, set = "always") {
       for (const material of container.materials) for (const texture of material.getActiveTextures()) if (all.has(texture)) all.get(texture).set = set;
+      fetchAhead();
     },
     /** These sets are needed now or soon, all others go. step: called after each picture. Returns a promise of all being there. */
     want(sets, step) {

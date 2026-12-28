@@ -19,7 +19,10 @@ import { lit } from "./shade.js";
 import { meshesOf } from "./space.js";
 import "../boss/boss.css";
 
+/** The set of pictures that are not seen in the first moments, but may be soon after: hits, ice, embers. They come first of all once somebody plays. */
+export const SOON = "soon";
 const PORTION = 3; // materials that are made ready between two breaths; each is up to four programs for the graphics card
+const PATIENCE = 60000; // ms after which nobody waits any longer for what never gets ready
 const TINY = 64; // pixels: how large the pictures are that only make things ready
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +95,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
       const [root] = container.rootNodes;
       await detailReady;
       root.rotationQuaternion = null;
-      if (set) stock.sort(container, set);
+      stock.sort(container, set);
       // Babylon tells only the materials of the world when a light or the sky's glow comes or goes
       for (const material of [...container.materials]) {
         lit(material);
@@ -138,6 +141,7 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
     async warm(first, draw) {
       note("loaded");
       await first();
+      note("the first moment stands");
       await bodies.slim(rest);
       // Everything there is, wherever it stands
       const back = [];
@@ -153,11 +157,20 @@ export function createStage({ script, light, sees = 320, bloom = [2.1, 0.84] }) 
       const again = () => lights.forEach((shadow) => shadow.getShadowMap().resetRefreshCounter());
       const show = (meshes, on) => meshes.forEach((mesh) => (mesh.isVisible = on));
       show(all, false);
+      note(`${of.size} materials get ready`);
       engine.setSize(TINY, TINY); // nobody sees these, and a program does not ask how large the picture is
       const kinds = [...of.values()];
+      const waits = (meshes) => meshes.filter((mesh) => !mesh.isReady(true)).length; // asks all of them each time
+      for (const meshes of kinds) waits(meshes), await rest(); // whoever is asked has its programs made: all of them side by side, beside the page
+      const late = performance.now() + PATIENCE;
       while (kinds.length) {
         const now = kinds.splice(0, PORTION).flat();
-        while (now.filter((mesh) => !mesh.isReady(true)).length) await breathe(); // asks all of them each time: their programs are made side by side
+        while (waits(now)) {
+          await breathe();
+          if (performance.now() < late) continue;
+          console.warn("Not ready:", now.filter((mesh) => !mesh.isReady(true)).map(({ name }) => name).join(", ")); // the game goes on without it
+          break;
+        }
         // Only a first picture with it makes a program ready for good
         show(now, true);
         again();

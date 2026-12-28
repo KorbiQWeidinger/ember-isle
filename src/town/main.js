@@ -10,7 +10,7 @@ import { createPlay } from "../core/play.js";
 import { surface, twin } from "../core/shade.js";
 import { find } from "../core/space.js";
 import { createCinema } from "../core/cinema.js";
-import { createStage, open } from "../core/stage.js";
+import { createStage, open, SOON } from "../core/stage.js";
 import { createVoice } from "../core/voice.js";
 import { loadSolids } from "../core/walk.js";
 import { createWords } from "../core/words.js";
@@ -58,6 +58,13 @@ const PAPERS = {
 const VOICES = Object.fromEntries(Object.entries(import.meta.glob(["./voices/*.mp3", "./SC003/SC003_*.mp3"], { eager: true, import: "default", query: "?url" })).map(([file, url]) => [file.split("/").pop().slice(0, -4), url]));
 const SOUNDS = import.meta.glob(["./SC00*/*.mp3", "!./SC003/SC003_*.mp3"], { eager: true, import: "default", query: "?url" });
 const HOUSE = /SC003|mortar|room/; // of those, what one hears in Oruun's house on any day
+/** What of all this one may hear as soon as a chapter begins: that is waited for. The rest comes while somebody plays. */
+const HEARD = { dawn: /SC001/, first: /SC003|mortar|room/, wake: /^(wake|pro|town-knock)/, town: /^(home|item)/, feast: /^feast/, attack: /^att/, doors: /^(att|safe)/, ember: /^(att|safe|fox)/, morning: /^morn/ };
+/** Shut during these chapters, for the wolves need the space. The opening does not see the rooms either: they come when it is over. */
+const SHUT = ["dawn", "feast", "attack", "doors", "ember"];
+/** Which pictures a chapter begins with. The memory at the inn fetches Korbi and Sabri itself, who returns after the last fight. */
+const SCENERY = { dawn: ["dawn", "above"], first: ["props"], wake: ["props"], town: [], morning: ["fox-ice"] };
+const sceneryOf = (chapter) => SCENERY[chapter] ?? ["wolves", "frozen", "fox-ice"];
 
 async function start() {
   const first = firstOf("town") ?? "wake";
@@ -68,9 +75,14 @@ async function start() {
   const voice = createVoice(sound, { ...VOICES, "town-knock": knock }, words);
   const opening = [first, other].includes("dawn") && loadDawn(stage, base); // only who begins sees it
   const asleep = opening || (first === "first" && !marks.get("dressed")); // then she still wears her nightclothes
-  const heard = Object.entries(SOUNDS).filter(([file]) => opening || HOUSE.test(file));
-  const audio = Promise.all([sound.start(), voice.load(), ...heard.map(([file, url]) => sound.loadLine(file.slice(2, -4), url))])
-    .then(() => first === "dawn" && sound.unpack("SC001/")); // the other sequences follow while it plays
+  const heard = Object.entries(SOUNDS).filter(([file]) => opening || HOUSE.test(file)).map(([file, url]) => [file.slice(2, -4), url]);
+  /** Fetches what one may hear at the beginning, or all the rest. */
+  const hear = (soon) => {
+    const now = (id) => [first, other].some((chapter) => HEARD[chapter]?.test(id)) === soon;
+    return Promise.all([voice.load(now), ...heard.filter(([id]) => now(id)).map(([id, url]) => sound.loadLine(id, url))]);
+  };
+  stock.expect(["town", "gorge", ...(SHUT.includes(first) ? [] : ["rooms"]), ...sceneryOf(first), ...(asleep && first === "first" ? [NIGHT] : [])]);
+  const audio = hear(true).then(() => first === "dawn" && sound.unpack("SC001/")); // the other sequences follow while it plays
   const times = await stage.json("characters/clips.json");
   const loaded = {}; // what the menu shows, by file
   const show = async (file, set) => (loaded[file] = await stage.load(address(`${file}.glb`), set));
@@ -91,15 +103,16 @@ async function start() {
     stage.surface(address("temple/backdrop.webp")),
     stage.skin(town("wolf-white.webp"), "wolves"),
     stage.skin(address("characters/rival-ember.webp"), "memory"),
-    ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`)))),
+    ...PIECES.map(async (name) => (pieces[name] = await stage.load(address(`effects/${name}.glb`), /^ice/.test(name) ? SOON : undefined))),
     ...["rune", "pedestal"].map((name) => show(`items/${name}`, "menu")),
-    ...["spike", "icicle"].map(async (name) => (pieces[name] = await stage.load(address(`temple/${name}.glb`)))),
+    ...["spike", "icicle"].map(async (name) => (pieces[name] = await stage.load(address(`temple/${name}.glb`), SOON))),
     ...CROWD.map(async (name) => {
       const sheet = await stage.load(town(`${name}.glb`), name === "korbi" ? "memory" : undefined);
       for (const move of sheet.moves) people[move.name.split("|")[0]] = sheet;
       pole ??= find(sheet.root, "pole_0");
     }),
   ]);
+  const rest = Promise.all([sound.start(), audio.then(() => hear(false))]); // comes when it comes
   loaded["effects/ice-cluster"] = pieces["ice-cluster"];
   stock.keep("town");
   stock.keep("gorge"); // away only while the memory at the inn table plays
@@ -273,12 +286,9 @@ async function start() {
     rests: () => ["town", "gorge", "rooms"], // nobody sees them behind the menu, and a phone needs the room
   });
 
-  // The memory at the inn fetches Korbi and Sabri itself. Sabri returns after the last fight.
-  const NEEDS = { dawn: ["dawn", "above"], first: ["props", ...(asleep ? [NIGHT] : [])], wake: ["props"], town: [], morning: ["fox-ice"] };
   function unpack(chapter) {
-    // Shut during the attack. The opening does not see them either, and needs the room for itself: they come when it is over
-    stock[["dawn", "feast", "attack", "doors", "ember"].includes(chapter) ? "drop" : "keep"]("rooms");
-    return stage.unpack(NEEDS[chapter] ?? ["wolves", "frozen", "fox-ice"]);
+    stock[SHUT.includes(chapter) ? "drop" : "keep"]("rooms");
+    return stage.unpack([...sceneryOf(chapter), ...(asleep && chapter === "first" ? [NIGHT] : [])]);
   }
   await Promise.all([unpack(first), audio]);
   await game.open("town", {
@@ -287,7 +297,7 @@ async function start() {
       const now = firstOf("town") ?? "wake";
       if (now !== first) await unpack(now);
       if (now !== "dawn" && game.dawn) game.dawn = game.dawn.end() ?? null;
-      if (now === "dawn") sound.unpack("SC00");
+      if (now === "dawn") for (const there of [audio, rest]) there.then(() => sound.unpack("SC00"));
       story.begin(now);
       return now === "dawn" && { dive: "opening", begins: (lead) => cinema.cue(SC001, lead) };
     },

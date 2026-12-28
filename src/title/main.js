@@ -38,7 +38,10 @@ function go(button) {
   const anew = to === START && kept ? `?at=${START.chapter}` : "";
   beginAt(to.page, to.chapter);
   if (early) sky.fall(to === START ? "opening" : "home");
-  else load(to.page);
+  else {
+    sky.waits(true);
+    load(to.page);
+  }
   history.replaceState(null, "", `${base}${to.page}/${anew}`); // loading the page again leads to where she is
   setTimeout(() => title.remove(), 1500);
   document.getElementById("view").focus({ preventScroll: true });
@@ -92,5 +95,6 @@ if (early) {
 }
 Promise.all([early ? sky.ready : sky.full, sky.flown]).then(() => {
   title.inert = gone = false;
+  sky.waits(false);
   requestAnimationFrame((now) => listen((last = now)));
 });

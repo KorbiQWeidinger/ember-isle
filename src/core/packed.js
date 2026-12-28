@@ -11,8 +11,13 @@ export const MOST = { colour: 1024, other: 512 };
 /** Where the phone's own file of this model or picture lies. */
 export const forPhone = (address) => address.replace(/\.(glb|webp)(?=\?|$)/, ".phone.$1");
 
+/** A model comes in two files, see tools/assets/split.mjs: what its name ends with. */
+export const [SHAPE, PICTURES] = [".shape.glb", ".pictures.glb"];
+/** Where the shape of this model lies. */
+export const shapeOf = (address) => address.replace(/\.glb(?=\?|$)/, SHAPE);
+
 /** The address of the file it was made from. */
-export const plainOf = (address) => address.replace(/\.phone\.(?=(?:glb|webp)(?:\?|$))/, ".");
+export const plainOf = (address) => address.replace(/(?:\.phone)?(?:\.shape|\.pictures)?\.(glb|webp)(?=\?|$)/, ".$1");
 /** A new number makes all of them anew. */
 export const VERSION = 3;
 /** What is added to the sign of a file's content for the phone's own: it changes with the way they are made. */

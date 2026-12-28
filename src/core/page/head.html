@@ -8,4 +8,19 @@
 <link rel="stylesheet" href="/src/sky/sky.css" />
 <link rel="preload" href="/sky/clouds.webp" as="fetch" crossorigin fetchpriority="high" />
 <link rel="preload" href="/sky/sunrise.webp" as="fetch" crossorigin fetchpriority="high" />
+<script>
+  // A browser may still have a page from before an update, whose code is no longer on the server. Take the new one, once; if that does not help, say so
+  addEventListener("error", async ({ target }) => {
+    if (target.tagName !== "SCRIPT") return;
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem("anew"));
+      sessionStorage.setItem("anew", Date.now());
+    } catch {
+      last = Date.now(); // it could go on forever
+    }
+    if (Date.now() - last > 60000 && (await fetch(location.href, { cache: "reload" }).catch(() => null))?.ok) location.reload();
+    else document.getElementById("trouble").hidden = false;
+  }, true);
+</script>
 <style>html, body { margin: 0; height: 100%; background: #c08fc4; }</style>

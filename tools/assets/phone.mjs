@@ -1,7 +1,8 @@
 // The same models and pictures once more, for phones: with pictures the graphics card can use while they are packed (ASTC), which take about a
 // sixth of the room. Nobody keeps these files: they are made from the ones in public/ when the site is built, or when the dev server is asked for one.
 // What has been made once is kept in .cache/phone; node tools/assets/phone.mjs fills it ahead of time.
-// public/town/cat.glb -> town/cat.phone.glb, public/town/earth.webp -> town/earth.phone.webp. src/boss/stock.js reads them.
+// Every model, for phones or not, is split into its shape and its pictures at the same time, see split.mjs.
+// public/town/cat.glb -> town/cat.phone.shape.glb and town/cat.phone.pictures.glb, public/town/earth.webp -> town/earth.phone.webp. src/boss/stock.js reads them.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -11,7 +12,8 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { COLOUR, HEAD, MOST, PACKED, SIGN, TURNED, VERSION, forPhone } from "../../src/core/packed.js";
+import { COLOUR, HEAD, MOST, PACKED, PICTURES, SHAPE, SIGN, TURNED, VERSION, forPhone, plainOf } from "../../src/core/packed.js";
+import { contentsOf, read, split, write } from "./split.mjs";
 
 const LOOSE = /^(boss|sky|town)\//; // what the game loads one by one; icons, the menu and the first loading picture belong to the page
 const SKIN = /\/characters\/|\/wolf-white\./; // lies on a model like the model's own picture; all others are turned over, see stage.surface and stage.skin
@@ -115,50 +117,36 @@ function coloursOf({ materials = [], textures = [] }) {
 
 /** A model with its pictures exchanged. Everything else stays byte for byte. */
 async function packModel(file) {
-  const long = file.readUInt32LE(12);
-  const gltf = JSON.parse(file.subarray(20, 20 + long));
+  const model = read(file);
+  const { gltf } = model;
   if (!gltf.images?.length) return file;
-  const body = file.subarray(28 + long);
+  const contents = contentsOf(model);
   const colours = coloursOf(gltf);
-  const pictures = new Map(); // number of its view -> its new content
   await Promise.all(gltf.images.map(async (image, i) => {
-    const { byteOffset = 0, byteLength } = gltf.bufferViews[image.bufferView];
     const colour = colours.has(i);
-    pictures.set(image.bufferView, await pack(body.subarray(byteOffset, byteOffset + byteLength), { colour, glimpse: colour }));
+    contents.set(image.bufferView, await pack(contents.get(image.bufferView), { colour, glimpse: colour }));
     image.mimeType = PACKED;
   }));
-  const parts = [];
-  let size = 0;
-  gltf.bufferViews.forEach((view, i) => {
-    const place = view.extensions?.EXT_meshopt_compression ?? view;
-    if (place.buffer !== 0) return;
-    const { byteOffset = 0, byteLength } = place;
-    const content = pictures.get(i) ?? body.subarray(byteOffset, byteOffset + byteLength);
-    const gap = Buffer.alloc(-content.length & 7);
-    Object.assign(place, { byteOffset: size, byteLength: content.length });
-    parts.push(content, gap);
-    size += content.length + gap.length;
-  });
-  gltf.buffers[0].byteLength = size;
-  const text = Buffer.from(JSON.stringify(gltf));
-  const words = Buffer.concat([text, Buffer.alloc(-text.length & 3, " ")]);
-  const head = Buffer.alloc(20);
-  ["glTF", 2, 28 + words.length + size, words.length, "JSON"].forEach((value, i) => (typeof value === "string" ? head.write(value, 4 * i) : head.writeUInt32LE(value, 4 * i)));
-  const second = Buffer.alloc(8);
-  second.writeUInt32LE(size, 0);
-  second.write("BIN\0", 4);
-  return Buffer.concat([head, words, second, ...parts]);
+  return write(gltf, contents);
 }
 
-/** path: in public/. */
-async function make(path) {
+/** path: of a picture in public/. */
+async function makePicture(path) {
   const file = await readFile(join(root, "public", path));
-  if (path.endsWith(".glb")) return packModel(file);
   const turned = !SKIN.test(path);
   return pack(file, { colour: !(turned && /-(normal|glow)\.webp$/.test(path)), turned, glimpse: !turned });
 }
 
-/** All that phones have files of their own for, in public/. */
+/** What the game loads in place of this file of public/, by path: on a phone, or everywhere else. */
+async function make(path, phone) {
+  const name = phone ? forPhone(path) : path;
+  if (!path.endsWith(".glb")) return { [name]: await makePicture(path) };
+  const file = await readFile(join(root, "public", path));
+  const { shape, pictures } = split(phone ? await packModel(file) : file, name);
+  return { [name.replace(/\.glb$/, SHAPE)]: shape, ...(pictures && { [name.replace(/\.glb$/, PICTURES)]: pictures }) };
+}
+
+/** All that is made anew for phones, in public/. */
 async function everything() {
   const all = await readdir(join(root, "public"), { recursive: true });
   return all.map((path) => path.replaceAll("\\", "/")).filter((path) => path.endsWith(".glb") || (path.endsWith(".webp") && LOOSE.test(path)));
@@ -171,10 +159,11 @@ export const phoneFiles = () => {
     name: "phone-files",
     configResolved: (config) => (out = resolve(config.root, config.build.outDir)),
     configureServer(server) {
-      server.middlewares.use(async (request, answer, next) => {
-        const [, name, kind] = /^\/(.+)\.phone\.(glb|webp)(?:\?|$)/.exec(request.url) ?? [];
-        if (!name || name.includes("..")) return next();
-        make(`${name}.${kind}`).then((file) => answer.end(file), next);
+      server.middlewares.use((request, answer, next) => {
+        const name = decodeURIComponent(request.url.split("?")[0].slice(1));
+        const path = plainOf(name);
+        if (path === name || name.includes("..")) return next();
+        make(path, name.includes(".phone.")).then((files) => (files[name] ? answer.end(files[name]) : next()), next);
       });
     },
     async closeBundle() {
@@ -182,14 +171,16 @@ export const phoneFiles = () => {
       const begun = Date.now();
       const all = await everything();
       let bytes = 0;
-      await Promise.all(all.map(async (path) => {
-        const file = await make(path);
-        bytes += file.length;
-        await writeFile(join(out, forPhone(path)), file);
-      }));
+      const put = async (path, phone) => {
+        for (const [name, file] of Object.entries(await make(path, phone))) {
+          if (phone) bytes += file.length;
+          await writeFile(join(out, name), file);
+        }
+      };
+      await Promise.all(all.flatMap((path) => (path.endsWith(".glb") ? [put(path, true), put(path, false).then(() => rm(join(out, path)))] : [put(path, true)])));
       console.log(`${all.length} models and pictures for phones, ${Math.round(bytes / 2 ** 20)} MiB, in ${Math.round((Date.now() - begun) / 1000)} s`);
     },
   };
 };
 
-if (process.argv[1] === import.meta.filename) await Promise.all((await everything()).map(make));
+if (process.argv[1] === import.meta.filename) await Promise.all((await everything()).map((path) => make(path, true)));
