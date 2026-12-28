@@ -40,10 +40,10 @@ export function createGate(scene, sky, kit, solids) {
   const bar = one("gate-bar");
   bar.scaling.set(...BAR);
 
-  const tower = one("tower");
+  const tower = one("bell-tower");
   tower.position.set(TOWER.x, TOWER.y, TOWER.z);
   tower.rotation.y = rad(TOWER.turn);
-  solids.model(kit.tower[0], [matrixOf(TOWER.x, TOWER.y, TOWER.z, rad(TOWER.turn))], WALL | VIEW);
+  solids.model(kit["bell-tower"][0], [matrixOf(TOWER.x, TOWER.y, TOWER.z, rad(TOWER.turn))], WALL | VIEW);
   const [bell, rope] = [one("bell"), one("rope")];
   const chamber = holder("bell chamber", scene, bell, rope);
   chamber.position.copyFrom(tower.position);

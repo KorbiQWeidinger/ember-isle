@@ -20,6 +20,7 @@ export function openKit(sheets) {
     settle(sheet.root);
     for (const mesh of sheet.meshes) {
       const [, piece, level] = mesh.name.match(/^(.+)_(\d)$/);
+      if (kit[piece]?.[level]) throw new Error(`Two sheets have a piece called ${piece}: one would stand wherever the other belongs`);
       (kit[piece] ??= [])[+level] = pattern(mesh);
     }
   }
