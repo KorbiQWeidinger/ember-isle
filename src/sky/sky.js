@@ -63,18 +63,11 @@ function createSky() {
     const canvas = element.querySelector("canvas");
     if (!canvas.transferControlToOffscreen) throw new Error("this browser cannot draw beside the page");
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-    let early = []; // what is said before it listens
-    flight = { say: (message) => (early ? early.push([message]) : worker.postMessage(message)), stop: () => worker.terminate() };
-    worker.onmessage = ({ data }) => {
-      if (data === "awake") {
-        for (const words of early) worker.postMessage(...words);
-        early = null;
-      } else if (data.trouble) wrong(data.trouble);
-      else tell(data);
-    };
+    flight = { say: (message) => worker.postMessage(message), stop: () => worker.terminate() };
+    worker.onmessage = ({ data }) => (data.trouble ? wrong(data.trouble) : tell(data));
     worker.onerror = (event) => wrong(event.message);
     const offscreen = canvas.transferControlToOffscreen();
-    early.push([{ say: "begin", canvas: offscreen, ...how() }, [offscreen]]);
+    worker.postMessage({ say: "begin", canvas: offscreen, ...how() }, [offscreen]);
   }
   /** In the page itself. Only for the start screen, which loads the game after it: they would take each other's pictures (see stock.js). */
   async function within(wrong) {

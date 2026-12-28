@@ -14,12 +14,22 @@ const shared = {
     handler: (html, { server }) => (server ? (html) => html : signed)(html.replace(/^( *)<!-- (src\/core\/page\/\w+\.html) -->\n/gm, (_, indent, file) => readFileSync(resolve(import.meta.dirname, file), "utf8").replace(/^(?=.)/gm, indent))),
   },
 };
+/** Safari runs a worker's first file twice when another file imports from it, see src/sky/worker.js. */
+const lonelyWorker = {
+  name: "lonely-worker",
+  generateBundle(_, bundle) {
+    const chunks = Object.values(bundle).filter(({ type }) => type === "chunk");
+    const firsts = chunks.filter(({ isEntry }) => isEntry).map(({ fileName }) => fileName);
+    const guest = chunks.find(({ imports, dynamicImports }) => [...imports, ...dynamicImports].some((name) => firsts.includes(name)));
+    if (guest) this.error(`${guest.fileName} imports from the worker's first file (${firsts}): Safari would run that twice`);
+  },
+};
 
 export default {
   base: "/",
   plugins: [shared, phoneFiles(), namedFiles()],
   define: { __FILES__: JSON.stringify(files) },
-  worker: { format: "es" }, // the flight's worker comes in several files, like the pages
+  worker: { format: "es", plugins: () => [lonelyWorker] }, // the flight's worker comes in several files, like the pages
   build: {
     target: "es2022",
     // The start screen at /, the opening at /town/, and the boss at /fight/.
