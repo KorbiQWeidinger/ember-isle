@@ -11,7 +11,6 @@ import { shade, uniform } from "../core/shade.js";
 import { crowd, find, inWorld, matrixOf, sibling, whereIs } from "../core/space.js";
 import { CLOUDS, createClouds } from "../sky/clouds.js";
 import { REGIONS } from "../sky/regions.js";
-import { createTitle } from "../sky/title.js";
 import { createFigure } from "./figure.js";
 import { BARRED, LAID } from "./gate.js";
 import { landAt, offGround, offStream } from "./levels.js";
@@ -23,13 +22,14 @@ const ABOVE = "above"; // what is only seen on the way down
 const EDGE = 149; // m, how far the ground of the town reaches
 const LAND = 900; // m, how far this one does
 const PEAKS = [["peak-c", -300, -430, 300, 0.4], ["peak-a", 60, -560, 380, 2.8], ["peak-b", 330, -400, 280, 1.2], ["peak-d", -560, -120, 330, 4], ["peak-a", 590, -60, 330, 5.2], ["peak-d", -180, -700, 420, 1.9], ["peak-b", -520, 330, 260, 3.3], ["peak-c", 480, 420, 250, 2.2]];
+const WOODED = 340; // m, beyond that nobody sees a single tree
 const SUN = new Vector3(0.24, 0.34, 0.92).normalize(); // to where it stands in the painted sky
 const NODDING = 0.013; // m the corners of his mouth go up
 
 /** What the opening loads: from public/town/ and public/sky/. */
 export async function loadDawn(stage, base) {
-  const load = (path) => stage.load(`${base}${path}`, /letters/.test(path) ? ABOVE : SET);
-  const names = { bird: "sky/dawnwing.glb", peaks: "sky/peaks.glb", letters: "sky/letters.glb", ram: "town/ram.glb", keeper: "town/bellkeeper.glb", songbird: "town/songbird.glb" };
+  const load = (path) => stage.load(`${base}${path}`, SET);
+  const names = { bird: "sky/dawnwing.glb", peaks: "sky/peaks.glb", ram: "town/ram.glb", keeper: "town/bellkeeper.glb", songbird: "town/songbird.glb" };
   const [sunrise, clouds, ...models] = await Promise.all([...["sunrise", "clouds"].map((name) => stage.surface(`${base}sky/${name}.webp`, name === "clouds" ? ABOVE : SET)), ...Object.values(names).map(load)]);
   return { sunrise, clouds, ...Object.fromEntries(Object.keys(names).map((name, i) => [name, models[i]])) };
 }
@@ -75,11 +75,12 @@ export function createDawn(stage, game, models, guard, sequence) {
     land.alwaysSelectAsActiveMesh = true;
   }
   const forests = [];
-  for (const [kind, much] of [["conifer", 2100], ["golden", 420], ["maple", 260]]) {
+  for (const [kind, much] of [["conifer", 1400], ["golden", 280], ["maple", 175]]) {
     const levels = woods.kit[kind];
     const spots = [];
     for (let i = 0; i < much * 6 && spots.length < much; i++) {
       const r = lerp(84, 520, chance(i, 1) ** 1.3);
+      if (r > WOODED) continue;
       const a = chance(i, 2) * 2 * Math.PI;
       const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
       const thick = Math.sin(x * 0.03 + Math.sin(z * 0.021) * 2) + Math.sin(z * 0.037 + 1.3);
@@ -104,15 +105,15 @@ export function createDawn(stage, game, models, guard, sequence) {
   const banks = Array.from({ length: 58 }, (_, i) => {
     const one = { kind: Math.floor(chance(i, 15) * CLOUDS), turned: chance(i, 16) < 0.5 ? -1 : 1 };
     if (i < 26) {
-      const [a, r] = [chance(i, 11) * 6.28, lerp(30, 190, chance(i, 12))];
-      return { ...one, wide: lerp(50, 110, chance(i, 13)), x: -10 + Math.sin(a) * r * 1.4, y: lerp(108, 138, chance(i, 14)), z: 190 + Math.cos(a) * r * 0.7, thick: 0.9 };
+      // Along the way it falls, and behind the camera before the bird is over the gate
+      return { ...one, wide: lerp(24, 48, chance(i, 13)), x: -23 + (((i * 11) % 26) / 25 - 0.5) * 96, y: lerp(33, 66, chance(i, 14)), z: lerp(56, 98, chance(i, 12)), thick: 0.95 };
     }
     const [a, r] = [Math.PI + (chance(i, 21) - 0.5) * 3.6, lerp(330, 520, chance(i, 22))];
     const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
     const wide = lerp(130, 290, chance(i, 23));
     return { ...one, wide, x, y: hills(x, z) + wide * 0.16, z, thick: 0.7 };
   });
-  const clouds = createClouds(scene, models.clouds, REGIONS.dawn, banks.length, { white, near: [10, 60], far: [700, 1100] });
+  const clouds = createClouds(scene, models.clouds, REGIONS.dawn, banks.length, { white, near: [4, 24], far: [700, 1100] });
   clouds.mesh.alphaIndex = 10;
   function drift(dt) {
     for (const one of banks) {
@@ -136,15 +137,15 @@ export function createDawn(stage, game, models, guard, sequence) {
     way(t, here);
     bird.fall = 1 - smoothstep(t, 6, 7.1);
     bird.fold = 1 - smoothstep(t, 6.1, 7.1);
-    bird.flare = smoothstep(t, 21.1, 21.9) * (1 - smoothstep(t, 22.4, 22.8));
-    bird.perch = smoothstep(t, 22.3, 22.9);
-    const strong = Math.max(smoothstep(t, 6.6, 7) * (1 - smoothstep(t, 8.2, 8.9)), 0.8 * smoothstep(t, 11.6, 12) * (1 - smoothstep(t, 13, 13.5)), 0.7 * smoothstep(t, 17, 17.5) * (1 - smoothstep(t, 18.4, 18.8)));
-    bird.effort = Math.max(strong, 0.5 * smoothstep(t, 20.4, 21));
-    bird.gaze.yaw = 0.7 * notice * (1 - smoothstep(t, 25, 25.6));
-    bird.gaze.pitch = 0.25 * smoothstep(t, 13, 14) * (1 - smoothstep(t, 21, 22));
+    bird.flare = smoothstep(t, 14.4, 15.2) * (1 - smoothstep(t, 15.7, 16.1));
+    bird.perch = smoothstep(t, 15.6, 16.2);
+    const strong = Math.max(smoothstep(t, 6.6, 7) * (1 - smoothstep(t, 8.2, 8.9)), 0.7 * smoothstep(t, 10.3, 10.8) * (1 - smoothstep(t, 11.7, 12.1)));
+    bird.effort = Math.max(strong, 0.5 * smoothstep(t, 13.7, 14.3));
+    bird.gaze.yaw = 0.7 * notice * (1 - smoothstep(t, 18.3, 18.9));
+    bird.gaze.pitch = 0.25 * smoothstep(t, 7.3, 8.2) * (1 - smoothstep(t, 14.3, 15.3));
     bird.go(here, dt, TOWER_YAW);
     bird.update(dt);
-    if (bird.stroke !== stroke && (stroke = !stroke) && t < 22.6 && t > 8.4) sound.play("SC001/wings", { volume: 0.22 * bird.strength, vary: 0.12, gap: 0.1 });
+    if (bird.stroke !== stroke && (stroke = !stroke) && t < 15.9 && t > 8.4) sound.play("SC001/wings", { volume: 0.22 * bird.strength, vary: 0.12, gap: 0.1 });
     riding.yaw = Math.atan2(way(t + 0.12, next).x - way(t - 0.12, behind).x, next.z - behind.z);
   }
   const [next, behind] = [new Vector3(), new Vector3()];
@@ -318,13 +319,12 @@ export function createDawn(stage, game, models, guard, sequence) {
     wings.flush();
   }
 
-  const title = createTitle(camera, models.letters.root);
   const added = [...scene.meshes, ...scene.lights, ...scene.transformNodes].filter((one) => !before.has(one));
   for (const one of added) if (one.getTotalVertices?.()) one.layerMask = OUT;
   const kept = { guard: people.find("jory"), far: camera.maxZ };
   const villagers = [["town-2", -4.4, 5.6], ["town-1", 6.4, 3.8]];
 
-  let falls = true; // title and clouds are still there
+  let falls = true; // the clouds are still there
   const dawn = {
     ram, jory,
     handed: false, // the two at the gate belong to the next sequence now
@@ -352,7 +352,6 @@ export function createDawn(stage, game, models, guard, sequence) {
       ring: () => (rung = time),
     },
     tracks: {
-      title: (k) => (title.shown = k), untitle: (k) => (title.shown = 1 - k),
       notice: (k) => (notice = k), smile: (k) => (smile = k), grasp: (k) => (grasp = k), pull: (k) => (pull = k),
       release(k) {
         pull = 1 - k;
@@ -368,17 +367,15 @@ export function createDawn(stage, game, models, guard, sequence) {
       ringing(dt);
       if (!dawn.handed) opening(dt);
       flutterBy(dt);
-      if (falls) title.update(dt);
       ground.drift.value += dt * 0.004;
       ring.position.set(camera.position.x, 0, camera.position.z);
       if (falls) drift(dt);
     },
-    /** Title and clouds are behind us: a phone needs the room for what comes next. */
+    /** The clouds are behind us: a phone needs the room for what comes next. */
     lighten() {
       if (!falls) return;
       falls = false;
       clouds.mesh.dispose();
-      models.letters.container.dispose();
       stage.stock.forget(ABOVE);
     },
     /** Everything is again as the game knows it. */

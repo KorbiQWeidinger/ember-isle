@@ -1,11 +1,11 @@
 // The sky above each part of the world: where the bird flies while a page loads, and through what it comes down.
 // New places get a line here: forest, coast, desert, ruins or night need nothing but their own colours and, if they have one, their own picture.
 const DAWN = {
-  sun: 0xffc27a, power: 3.6, above: 0xc9c4f4, below: 0xffc9a4, sky: 2.2, // the light on the bird
+  sun: 0xffc27a, power: 3.6, above: 0xc3b6f6, below: 0xffb9b0, sky: 2.2, // the light on the bird
   glow: 0xffc266, gleam: 0.5, // around the sun, and how strongly
-  tint: 0xffffff, mist: 0xf4c9a8, haze: 0.12, // over the painted sunrise; the haze at the horizon and how thick it is
-  cloud: { bright: 0xffe9cf, dark: 0xa596cc }, // the clouds are as painted; elsewhere tinted, and grey: 0 to 1, how much of their own colour is gone
-  white: "#fdebd8", // inside the cloud
+  tint: 0xffffff, mist: 0xe9a9b4, haze: 0.1, // over the painted sunrise; the haze at the horizon and how thick it is
+  cloud: { bright: 0xffd2c0, dark: 0x7a68b4 }, // the clouds are as painted; elsewhere tinted, and grey: 0 to 1, how much of their own colour is gone
+  white: "#f6dbe2", // inside the cloud
 };
 export const REGIONS = {
   dawn: DAWN,

@@ -44,8 +44,8 @@
       ]
     },
     {
-      "picture": "project files, aythra/pictures/sunrise-above-clouds-panorama-tileable.png",
-      "korbi": "sent by Korbi on 2026-12-26; scaled, and eight clouds cut out of it",
+      "picture": "project files, aythra/pictures/violet/sky.png and clouds-on-green.png, made from Korbi's own picture of the start screen (aythra/for-meshy/start-screen/)",
+      "korbi": "made by Korbi with ChatGPT and sent on 2026-12-28; the sky is scaled and its two edges go over into each other, the eight clouds are cut out of the green (project files, aythra/scripts/violet.py)",
       "files": [
         "public/sky/sunrise.webp",
         "public/sky/clouds.webp"

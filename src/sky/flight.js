@@ -19,7 +19,7 @@ import { AROUND, createHills } from "./hills.js";
 const ASIDE = rad(-14); // where the sun stands, to the right of the way ahead; behind the name it stands straight ahead
 const SUNRISE = Math.PI; // where the sun is in the painted picture
 const DECK = -36; // m: how far below the bird the clouds lie
-const RAISED = 40; // m, so that the sun in the painted picture stands between the letters
+const RAISED = 24; // m, so that the sun in the painted picture stands between the letters
 const SPEED = 12; // m/s
 const EXPOSURE = 1.05;
 const GUSTS = 150; // m
@@ -77,10 +77,13 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
   const [sunrise, puffs] = await Promise.all(["sunrise", "clouds"].map((name) => stock.picture(files[name], { turned: true, plain: true })));
   await stock.want([]);
 
-  const ring = createBackdrop(scene, sunrise, { radius: 900, height: 942, bottom: -400 });
-  ring.rotation.y = SUN + SUNRISE;
+  // Behind the name one sees more of the picture, up to where it is violet
+  const around = titled ? 3 : 2;
+  const size = 1884 / around;
+  const ring = createBackdrop(scene, sunrise, { radius: 900, height: size, bottom: -0.425 * size, around });
+  ring.rotation.y = SUN + (titled ? SUNRISE + Math.PI / 6 : SUNRISE);
   shade(ring.material, "dawn", {
-    uniforms: { ringSun: uniform(toSun), ringGlow: uniform(colour(look.glow, look.gleam)), ringMist: uniform(colour(look.mist)), ringTint: uniform(colour(look.tint)), ringDeep: uniform(deep), ringHaze: uniform(look.haze), ringWhite: uniform(white), ringInside: inside },
+    uniforms: { ringSun: uniform(toSun), ringGlow: uniform(colour(look.glow, look.gleam)), ringMist: uniform(colour(look.mist)), ringTint: uniform(colour(look.tint)), ringDeep: uniform(deep), ringHaze: uniform(look.haze), ringLow: uniform(-0.52 / around), ringWhite: uniform(white), ringInside: inside },
     vertex: { pars: "varying vec3 ringAt;", end: "ringAt = mat3(finalWorld) * position;" },
     fragment: {
       pars: "varying vec3 ringAt;",
@@ -90,7 +93,7 @@ export async function createFlight(canvas, { files, region = "dawn", seed = 0, p
         float to = max(dot(d, ringSun), 0.0);
         surfaceAlbedo *= ringTint;
         surfaceAlbedo = mix(surfaceAlbedo, ringMist, ringHaze * low);
-        surfaceAlbedo = mix(surfaceAlbedo, ringDeep, smoothstep(-0.26, -0.42, d.y)); // below there are only clouds
+        surfaceAlbedo = mix(surfaceAlbedo, ringDeep, smoothstep(ringLow, ringLow * 1.6, d.y)); // below there are only clouds
         surfaceAlbedo += ringGlow * (0.12 * pow(to, 6.0) + 0.3 * pow(to, 60.0));
         surfaceAlbedo = mix(surfaceAlbedo, ringWhite, ringInside);
       }`,

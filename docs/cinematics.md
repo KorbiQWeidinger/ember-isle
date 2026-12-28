@@ -30,7 +30,7 @@ Everything an event leaves behind also happens when it is skipped. Holding the b
 
 ## Sequence 001, The Dawnwing and the Morning Bell
 
-To 5.2 s the flight's dive, then the valley. `src/town/gate.js` holds gate, bar, tower, bell and rope, and stays in the game; everything else of `dawn.js` is gone when the sequence ends. SC002 goes on from its last picture.
+To 5.2 s the flight's dive, then out of the clouds close to the town (Korbi, 2026-12-28: not so high that one sees the empty land around it). The name is not shown again, the start screen has just had it. The theme was cut by the same 6.7 s, where its melody repeats itself (project files, aythra/scripts/theme-short.py). `src/town/gate.js` holds gate, bar, tower, bell and rope, and stays in the game; everything else of `dawn.js` is gone when the sequence ends. SC002 goes on from its last picture.
 
 ## Sequence 002, A Village Awakens
 

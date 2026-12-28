@@ -1,4 +1,4 @@
-// Clouds out of Korbi's painted sunrise: single ones cut out of the picture, on plain surfaces that turn to whoever looks.
+// Korbi's painted clouds: single ones, on plain surfaces that turn to whoever looks.
 // They come up out of the haze far away and melt before one is in them, so none of them ever appears or vanishes.
 import { Color3, CreatePlane, Material, Matrix, PBRMaterial, Vector3 } from "../core/babylon.js";
 import { colour } from "../core/numbers.js";

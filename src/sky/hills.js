@@ -4,16 +4,17 @@ import { bake } from "../boss/pieces.js";
 import { DirectionalLight, HemisphericLight, Vector3 } from "../core/babylon.js";
 import { sway } from "../core/dawnwing.js";
 import { colour, lerp, smoothstep } from "../core/numbers.js";
-import { find, many, matrixOf } from "../core/space.js";
+import { find, holder, many, matrixOf } from "../core/space.js";
 import { CLOUDS } from "./clouds.js";
-import { setName } from "./title.js";
 
-const GAP = 0.1; // between two letters
+const LETTERS = 6; // as they lie in their file: letter-0 to letter-5
+const GAP = 0.1; // between two of them
 const AWAY = { wide: 240, slim: 330 }; // m, on a screen that lies or stands
 const ACROSS = { wide: 0.8, slim: 0.85 }; // how much of the picture's width the name takes at most
 const HIGH = 0.25; // and of its height
 const FOOT = -0.05; // where the letters stand, from the horizon, by the height of the picture
 const FOLLOWS = 0.85; // how much of the camera's turning they go along with, so that the name never leaves the picture
+const DEEP = 1.25; // how far the rocks are stretched downwards, so that nobody sees them end above the clouds
 const CLEARS = 2.6; // s the clouds before the name take to give way
 
 const [FEET, VEIL] = [26, 24];
@@ -37,6 +38,25 @@ const PLANTS = {
 /** Always the same number for a thing, 0 to 1. */
 const chance = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
+/** The letters side by side, 1 high, their feet at 0. letters: the model. gap: by their height. Returns { root, wide, signs: [mesh] }. */
+function setName(scene, letters, gap) {
+  const root = holder("name", scene);
+  let wide = -gap;
+  const signs = Array.from({ length: LETTERS }, (_, i) => {
+    const mesh = bake(scene, { meshes: [find(letters, `letter-${i}`)] });
+    const { minimum, maximum } = mesh.getBoundingInfo();
+    const half = (maximum.x - minimum.x) / 2;
+    mesh.parent = root;
+    mesh.position.x = wide + gap + half;
+    wide = mesh.position.x + half;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.material.fogEnabled = false;
+    return mesh;
+  });
+  for (const mesh of signs) mesh.position.x -= wide / 2;
+  return { root, wide, signs };
+}
+
 /**
  * letters, rocks, plants: roots of the models. look: a region, see regions.js.
  * Returns { ahead: m, meshes, update(dt, view, way, open), clouds(put) }. view: { camera, lens }, lens: how high it sees when nobody dives, rad.
@@ -45,7 +65,7 @@ const chance = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.545
 export function createHills(scene, look, { letters, rocks, plants }) {
   const { root, wide, signs } = setName(scene, letters, GAP);
   root.rotation.y = Math.PI; // they look at whoever comes
-  const meshes = signs.map(({ mesh }) => mesh);
+  const meshes = [...signs];
   function lay(model, places, spot) {
     for (const [name, all] of Object.entries(places)) {
       const mesh = bake(scene, { meshes: [find(model, name)] }); // 1 high
@@ -57,7 +77,7 @@ export function createHills(scene, look, { letters, rocks, plants }) {
       meshes.push(mesh);
     }
   }
-  lay(rocks, ROCKS, ([x, top, z, high, turn, broad], _, { y }) => matrixOf(x, top - y * high, z, turn, [high * broad, high, high * broad]));
+  lay(rocks, ROCKS, ([x, top, z, high, turn, broad], _, { y }) => matrixOf(x, top - y * high * DEEP, z, turn, [high * broad, high * DEEP, high * broad]));
   lay(plants, PLANTS, ([x, foot, z, high, turn], { y }) => matrixOf(x, foot - y * high, z, turn, high));
 
   // They stand against the light: a golden edge from behind, and enough of the bright clouds before them to see the stone
@@ -71,7 +91,7 @@ export function createHills(scene, look, { letters, rocks, plants }) {
   const feet = Array.from({ length: FEET }, (_, i) => {
     const front = i < 17;
     const n = front ? i / 16 : (i - 17) / 8;
-    return { kind: Math.floor(chance(i, 1) * CLOUDS), turned: i % 2 ? 1 : -1, size: lerp(1.3, 2.1, chance(i, 2)), side: (n - 0.5) * 9.6 + 0.5 * (chance(i, 3) - 0.5), up: lerp(-0.86, -0.6, chance(i, 4)), out: front ? 1.0 + 0.5 * chance(i, 5) : -1.2 };
+    return { kind: Math.floor(chance(i, 1) * CLOUDS), turned: i % 2 ? 1 : -1, size: lerp(1.3, 2.1, chance(i, 2)), side: (n - 0.5) * 9.6 + 0.5 * (chance(i, 3) - 0.5), up: lerp(-0.76, -0.5, chance(i, 4)), out: front ? 1.0 + 0.5 * chance(i, 5) : -1.2 };
   });
   const veil = Array.from({ length: VEIL }, (_, i) => ({ kind: Math.floor(chance(i, 11) * CLOUDS), turned: i % 2 ? 1 : -1, size: lerp(2, 3, chance(i, 12)), side: ((i % 12) / 11 - 0.5) * 8, up: (i < 12 ? 0.5 : 0) + 0.2 * chance(i, 14), out: 1.7 + 0.4 * chance(i, 15) }));
 
